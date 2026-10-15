@@ -1,5 +1,6 @@
 import { OnboardingLayout } from '@/features/onboarding/components/onboarding-layout';
 import { isOnboardingDevBypassEnabled } from '@/features/onboarding/onboarding-dev-bypass';
+import { recordOnboardingStep } from '@/features/onboarding/onboarding-step.server';
 import {
   hasAnyOrganizations,
   loadOnboardingUser,
@@ -29,6 +30,8 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
       return redirect(hasExistingOrgs ? paths.home : paths.onboarding.account);
     }
 
+    // A name review can also bring back a user who finished onboarding long ago.
+    if (!hasExistingOrgs) recordOnboardingStep('profile', sub);
     return {
       userId: sub,
       givenName: user.givenName ?? '',

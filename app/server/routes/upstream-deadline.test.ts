@@ -15,6 +15,7 @@ vi.mock('@/utils/env/env.server', () => ({
   env: { public: { apiUrl: 'http://api.test', graphqlUrl: 'http://gql.test' } },
 }));
 vi.mock('@/utils/auth', () => ({ AuthService: {} }));
+vi.mock('@/modules/redis', () => ({ redisClient: null }));
 const { warn, error: logError } = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn() }));
 vi.mock('@/modules/logger', () => ({
   logger: { warn, error: logError, info: vi.fn(), debug: vi.fn() },

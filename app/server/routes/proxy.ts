@@ -9,6 +9,7 @@ import { upstreamFetch } from '@/modules/axios/upstream-agent.server';
 import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { logger } from '@/modules/logger';
 import { getClientIP } from '@/server/middleware/client-ip';
+import { recordResourceMutation } from '@/server/observability/engagement-metrics';
 import { extractQuotaDenialLabels, quotaDeniedTotal } from '@/server/observability/quota-metrics';
 import type { Variables } from '@/server/types';
 import { AuthService } from '@/utils/auth';
@@ -37,6 +38,8 @@ proxyRoutes.all('/*', async (c) => {
   if (path.includes('/users/me/')) {
     path = path.replace('/users/me/', `/users/${session.sub}/`);
   }
+
+  const upstreamUrl = `${path}${queryString}`;
 
   try {
     // Cancel the upstream request when the client disconnects or the upstream
@@ -67,7 +70,7 @@ proxyRoutes.all('/*', async (c) => {
     const requestBody = c.req.method !== 'GET' ? await c.req.text() : undefined;
 
     const callUpstream = (accessToken: string) =>
-      upstreamFetch(`${env.public.apiUrl}${path}${queryString}`, {
+      upstreamFetch(`${env.public.apiUrl}${upstreamUrl}`, {
         method: c.req.method,
         headers: { ...upstreamHeaders, Authorization: `Bearer ${accessToken}` },
         body: requestBody,
@@ -131,8 +134,11 @@ proxyRoutes.all('/*', async (c) => {
       const outHeaders = withRotatedCookies(new Headers(response.headers), rotatedCookies);
       outHeaders.delete('content-encoding');
       outHeaders.delete('transfer-encoding');
+      recordResourceMutation({ method: c.req.method, url: upstreamUrl, status: response.status });
       return new Response(text, { status: response.status, headers: outHeaders });
     }
+
+    recordResourceMutation({ method: c.req.method, url: upstreamUrl, status: response.status });
 
     // A watch has no deadline; any other body can be cut off mid-stream.
     const body =
@@ -155,6 +161,9 @@ proxyRoutes.all('/*', async (c) => {
     if (error instanceof Error && error.name === 'AbortError') {
       return new Response(null, { status: 499 }); // Client Closed Request
     }
+
+    // No response, timeouts included.
+    recordResourceMutation({ method: c.req.method, url: upstreamUrl, status: 'network' });
 
     if (isUpstreamTimeout(error)) {
       logger.warn('[proxy] Upstream timed out', {

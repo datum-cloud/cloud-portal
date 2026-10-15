@@ -1,6 +1,7 @@
 import { AccountPage } from '@/features/onboarding/account/account-page';
 import { OnboardingLayout } from '@/features/onboarding/components/onboarding-layout';
 import { isOnboardingDevBypassEnabled } from '@/features/onboarding/onboarding-dev-bypass';
+import { recordOnboardingStep } from '@/features/onboarding/onboarding-step.server';
 import {
   hasAnyOrganizations,
   listJoinableInvitations,
@@ -42,6 +43,7 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
     const nextPath =
       invitations.length > 0 ? paths.onboarding.invitations : paths.onboarding.billing;
 
+    recordOnboardingStep('account', sub);
     return {
       nextPath,
       userId: sub,

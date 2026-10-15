@@ -7,6 +7,7 @@ import {
   hasActiveInvoiceTerms,
   isOrgContactSetupComplete,
 } from '@/features/onboarding/legacy-setup/org-setup-status';
+import { recordOnboardingStep } from '@/features/onboarding/onboarding-step.server';
 import {
   loadOnboardingUser,
   onboardingAccessRedirect,
@@ -185,6 +186,11 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
       } satisfies BillingPageData;
     }
 
+    // New users only: an owner finishing an existing org's setup skipped the earlier
+    // steps, and the layout sends anyone else with an org home.
+    if (!requestedOrgId && organizations.items.length === 0) {
+      recordOnboardingStep('billing', sub);
+    }
     return {
       contactDefaults,
       stripePublishableKey,

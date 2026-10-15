@@ -1,5 +1,6 @@
 import { OnboardingLayout } from '@/features/onboarding/components/onboarding-layout';
 import { isOnboardingDevBypassEnabled } from '@/features/onboarding/onboarding-dev-bypass';
+import { recordOnboardingStep } from '@/features/onboarding/onboarding-step.server';
 import {
   loadOnboardingUser,
   onboardingAccessRedirect,
@@ -30,6 +31,8 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
       return redirect(getPathWithParams(paths.org.detail.setupRequired, { orgId: requestedOrgId }));
     }
 
+    // With an orgId this is an existing org's setup, not onboarding.
+    if (!requestedOrgId) recordOnboardingStep('provisioning', sub);
     return { devBypass: isOnboardingDevBypassEnabled() };
   } catch (userError) {
     if (userError instanceof NotFoundError || userError instanceof AuthorizationError) {

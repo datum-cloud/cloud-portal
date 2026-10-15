@@ -271,6 +271,27 @@ async function complexOperation() {
 | `http_requests_in_flight`       | Gauge     | Concurrent requests |
 | `nodejs_heap_size_bytes`        | Gauge     | Memory usage        |
 
+### Product Engagement Metrics
+
+Who uses the portal, and where new users stop.
+
+| Metric                                 | Labels                                                 | Description                                             |
+| -------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------- |
+| `portal_active_users`                  | `window` (`1d`, `7d`, `30d`)                           | Distinct signed-in users                                |
+| `portal_active_orgs`                   | `window`                                               | Distinct organizations opened                           |
+| `portal_active_projects`               | `window`                                               | Distinct projects opened                                |
+| `portal_resource_mutations_total`      | `resource_group`, `resource_kind`, `action`, `outcome` | Creates, updates and deletes users asked for            |
+| `portal_onboarding_step_reached_total` | `step`                                                 | New users who reached each step, once per user per step |
+
+- Every pod reports the same active counts. Aggregate them with `max()`, never `sum()`.
+- `action` is `create`, `update` or `delete`. `outcome` is `success`, `rejected` (4xx) or `failed`.
+- `step` is `profile`, `account`, `billing` or `provisioning`.
+- `resource_group` and `resource_kind` are shared names from
+  [milo-os/instrumentation](https://github.com/milo-os/instrumentation/blob/main/labels.yaml). The
+  core group is empty. `resource_kind` holds the plural from the API path, such as `dnszones`.
+- Both read `unknown` until the pod has seen the API serve that resource, so a made-up path cannot
+  add a series. No label carries a user, email, organization, project or resource name.
+
 ### Custom Metrics
 
 ```typescript
