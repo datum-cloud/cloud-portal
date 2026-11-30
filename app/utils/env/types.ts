@@ -28,7 +28,10 @@ export interface PublicEnv {
   // Optional: Observability
   sentryDsn?: string;
   sentryEnv?: string;
-  otelEnabled: boolean;
+  // OTEL_ENABLED alone: serve Prometheus /metrics (pull-based, no OTLP endpoint needed).
+  otelMetricsEnabled: boolean;
+  // OTEL_ENABLED and OTEL_EXPORTER_OTLP_ENDPOINT: push traces over OTLP.
+  otelTracingEnabled: boolean;
   otelLogLevel?: 'debug' | 'info' | 'warn' | 'error';
 
   // Optional: Analytics & Support
