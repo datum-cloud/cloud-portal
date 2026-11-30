@@ -18,7 +18,7 @@ export class OtelProvider extends BaseProvider {
   // PRIVATE PROPERTIES
   // ============================================================================
 
-  private isEnabled = env.public.otelEnabled;
+  private isEnabled = env.public.otelTracingEnabled;
   private circuitBreakerOpen = false;
   private exportErrorCount = 0;
   private readonly MAX_ERRORS = 5;
@@ -140,7 +140,7 @@ export class OtelProvider extends BaseProvider {
 
   private logDisabledStatus(): void {
     console.log('📊 OpenTelemetry is disabled or endpoint not configured');
-    console.log('📊 OTEL_ENABLED:', env.public.otelEnabled);
+    console.log('📊 OTEL_ENABLED:', env.public.otelMetricsEnabled);
     console.log('📊 OTEL_EXPORTER_OTLP_ENDPOINT:', env.server.otelExporterEndpoint);
   }
 

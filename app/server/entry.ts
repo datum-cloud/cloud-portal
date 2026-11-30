@@ -175,7 +175,7 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 // Prometheus metrics (OpenTelemetry handled by observability factory)
-if (env.public.otelEnabled) {
+if (env.public.otelMetricsEnabled) {
   // Prometheus metrics — pass prom-client's global default registry so that
   // RBAC and any other module-level metrics (auto-registered to `register`)
   // are serialized alongside Hono's own HTTP metrics on /metrics.
