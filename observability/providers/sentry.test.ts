@@ -65,6 +65,37 @@ describe('Sentry server-side scrubbing', () => {
     expect(result.request.headers).toEqual({ host: 'cloud.datum.net', 'user-agent': 'test-agent' });
   });
 
+  it('redacts the sign-in code from the request URL and query string', () => {
+    const event = {
+      type: 'transaction',
+      request: {
+        url: 'https://cloud.datum.net/auth/callback?code=one-time-code&state=s&lang=en',
+        query_string: 'code=one-time-code&state=s&lang=en',
+      },
+    };
+
+    const result = hooks().beforeSendTransaction(event);
+
+    expect(result.request.url).toBe(
+      'https://cloud.datum.net/auth/callback?code=[REDACTED]&state=[REDACTED]&lang=en'
+    );
+    expect(result.request.query_string).toBe('code=[REDACTED]&state=[REDACTED]&lang=en');
+  });
+
+  it('redacts a query string sent as key/value pairs', () => {
+    const event = {
+      exception: { values: [{ type: 'Error', value: 'callback failed' }] },
+      request: {
+        query_string: [
+          ['code', 'one-time-code'],
+          ['lang', 'en'],
+        ],
+      },
+    };
+
+    expect(hooks().beforeSend(event, {}).request.query_string).toBe('code=[REDACTED]&lang=en');
+  });
+
   it('passes events without request data through unchanged', () => {
     const event = { type: 'transaction', transaction: 'GET /_healthz' };
 
