@@ -157,11 +157,15 @@ proxyRoutes.all('/*', async (c) => {
     }
 
     if (isUpstreamTimeout(error)) {
-      console.error('[proxy] Upstream timed out:', c.req.method, path);
+      logger.error('[proxy] Upstream timed out', {
+        method: c.req.method,
+        path,
+        requestId: c.get('requestId'),
+      });
       return c.json(UPSTREAM_TIMEOUT_BODY, 504);
     }
 
-    console.error('[proxy] Error:', isWatch ? '(watch)' : '', error);
+    logger.error('[proxy] Error', error as Error, { isWatch, requestId: c.get('requestId') });
     return c.json({ error: error instanceof Error ? error.message : 'Proxy error' }, 502);
   }
 });

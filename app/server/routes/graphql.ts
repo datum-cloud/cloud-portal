@@ -1,6 +1,7 @@
 // app/server/routes/graphql.ts
 import { isUpstreamTimeout, UPSTREAM_TIMEOUT_BODY, upstreamSignal } from './upstream-deadline';
 import { parseScope, buildScopedEndpoint } from '@/modules/graphql/endpoints';
+import { logger } from '@/modules/logger';
 import type { Variables } from '@/server/types';
 import { AuthService } from '@/utils/auth';
 import type { IAccessTokenSession } from '@/utils/auth/auth.types';
@@ -40,11 +41,11 @@ graphqlRoutes.all('/:scopeType/:scopeId', async (c) => {
       }
     }
     if (isUpstreamTimeout(error)) {
-      console.error('[graphql-proxy] Upstream timed out');
+      logger.error('[graphql-proxy] Upstream timed out', { requestId: c.get('requestId') });
       return c.json(UPSTREAM_TIMEOUT_BODY, 504);
     }
 
-    console.error('[graphql-proxy] Error:', error);
+    logger.error('[graphql-proxy] Error', error as Error, { requestId: c.get('requestId') });
     return c.json({ error: error instanceof Error ? error.message : 'Proxy error' }, 502);
   }
 });
@@ -66,11 +67,11 @@ graphqlRoutes.all('/', async (c) => {
       return new Response(null, { status: 499 });
     }
     if (isUpstreamTimeout(error)) {
-      console.error('[graphql-proxy] Upstream timed out');
+      logger.error('[graphql-proxy] Upstream timed out', { requestId: c.get('requestId') });
       return c.json(UPSTREAM_TIMEOUT_BODY, 504);
     }
 
-    console.error('[graphql-proxy] Error:', error);
+    logger.error('[graphql-proxy] Error', error as Error, { requestId: c.get('requestId') });
     return c.json({ error: error instanceof Error ? error.message : 'Proxy error' }, 502);
   }
 });

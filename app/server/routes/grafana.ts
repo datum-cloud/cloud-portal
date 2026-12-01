@@ -1,5 +1,6 @@
 // app/server/routes/grafana.ts
 import type { Variables } from '../types';
+import { logger } from '@/modules/logger';
 import { env } from '@/utils/env/env.server';
 import { Hono } from 'hono';
 
@@ -27,10 +28,7 @@ grafana.get('/test-connection', async (c) => {
       status: response.status,
     });
   } catch (error) {
-    console.error(
-      'Grafana connection error:',
-      error instanceof Error ? error.message : 'Unknown error'
-    );
+    logger.error('Grafana connection error', error as Error, { requestId: c.get('requestId') });
     return c.json({ configured: true, connected: false, error: 'Connection failed' }, 503);
   }
 });

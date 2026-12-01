@@ -9,9 +9,9 @@ vi.mock('@/utils/env/env.server', () => ({
   env: { public: { apiUrl: 'http://api.test', graphqlUrl: 'http://gql.test' } },
 }));
 vi.mock('@/utils/auth', () => ({ AuthService: {} }));
-const { warn } = vi.hoisted(() => ({ warn: vi.fn() }));
+const { warn, error: logError } = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn() }));
 vi.mock('@/modules/logger', () => ({
-  logger: { warn, error: vi.fn(), info: vi.fn(), debug: vi.fn() },
+  logger: { warn, error: logError, info: vi.fn(), debug: vi.fn() },
 }));
 
 const { proxyRoutes } = await import('./proxy');
@@ -76,6 +76,19 @@ describe('upstream deadline', () => {
     expect(global.status).toBe(504);
     expect(await global.json()).toEqual({ error: 'Upstream request timed out' });
     expect(scoped.status).toBe(504);
+  });
+
+  test('a hung GraphQL gateway logs the timeout with the request ID', async () => {
+    logError.mockClear();
+    vi.stubGlobal('fetch', hangingFetch());
+    const init = { method: 'POST', body: JSON.stringify({ query: '{ __typename }' }) };
+
+    await appWithSession().request('/api/graphql', init);
+
+    expect(logError).toHaveBeenCalledWith(
+      expect.stringContaining('timed out'),
+      expect.objectContaining({ requestId: 'req-1' })
+    );
   });
 
   test('a client disconnect is still a 499, not a timeout', async () => {

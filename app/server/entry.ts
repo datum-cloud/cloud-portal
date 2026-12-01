@@ -23,7 +23,7 @@ import type { Variables } from './types';
 // Token and requestId will be auto-injected via AsyncLocalStorage
 import { configureServerClient } from '@/modules/control-plane/setup.server';
 import { ensureFeatureFlagProvider } from '@/modules/feature-flags/setup.server';
-import { Logger } from '@/modules/logger';
+import { Logger, logger as serverLogger } from '@/modules/logger';
 import { getPlugins, initPluginRegistry } from '@/modules/plugins/server';
 import { createPluginCspResolver } from '@/modules/plugins/server/csp';
 import { createDevSessionRoutes, isDevSessionEnabled } from '@/modules/plugins/server/dev-session';
@@ -77,7 +77,7 @@ const beginShutdown = () => {
   if (isShuttingDown) return;
   isShuttingDown = true;
   setTimeout(() => {
-    console.warn('⚠️ Shutdown timeout reached with requests still in-flight');
+    serverLogger.warn('Shutdown timeout reached with requests still in-flight');
     shutdownObservability();
     process.exit(0);
   }, SHUTDOWN_TIMEOUT_MS).unref();
@@ -86,7 +86,7 @@ const beginShutdown = () => {
     watchHub.shutdown();
     // After the hub, so the relay waits for the ownership releases it just sent.
     watchRelay.stop().catch((error: unknown) => {
-      console.error('❌ Failed to stop the watch relay:', error);
+      serverLogger.error('Failed to stop the watch relay', error as Error);
     });
     // Also closes the connections with no request in flight.
     httpServer?.close(() => {
@@ -109,7 +109,7 @@ sessionManager.registerRefreshHook(({ userId, accessToken }) => {
 // No-ops unless WATCH_RELAY_ENABLED and Redis are set.
 watchHub.setOwnerRegistry(watchRelay);
 watchRelay.start().catch((error: unknown) => {
-  console.error('❌ Failed to start the watch relay:', error);
+  serverLogger.error('Failed to start the watch relay', error as Error);
 });
 
 // Configure the shared control-plane client at startup. Called explicitly
@@ -134,19 +134,19 @@ initPluginRegistry();
 
 // Initialize observability (OTEL + Sentry + error handlers)
 initializeObservability().catch((error: unknown) => {
-  console.error('❌ Failed to initialize observability:', error);
+  serverLogger.error('Failed to initialize observability', error as Error);
 });
 
 // Check Redis connection on startup (non-blocking)
 checkRedisHealth()
   .then((result) => {
     if (!result.available && result.error !== 'Redis not configured') {
-      console.warn('⚠️  Redis health check failed:', result.error);
-      console.warn('⚠️  Falling back to in-memory rate limiting');
+      serverLogger.warn('Redis health check failed', { error: result.error });
+      serverLogger.warn('Falling back to in-memory rate limiting');
     }
   })
   .catch((error: unknown) => {
-    console.error('❌ Unexpected error during Redis health check:', error);
+    serverLogger.error('Unexpected error during Redis health check', error as Error);
   });
 
 const app = new Hono<{ Variables: Variables }>();
@@ -220,7 +220,7 @@ app.route('/api/plugins', createPluginRoutes());
 
 if (isDevSessionEnabled()) {
   app.route('/api/auth', createDevSessionRoutes());
-  console.info('[plugins] dev session exchange enabled at POST /api/auth/dev-session');
+  serverLogger.info('[plugins] dev session exchange enabled at POST /api/auth/dev-session');
 }
 
 // ============================================================================
