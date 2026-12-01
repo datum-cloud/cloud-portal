@@ -54,6 +54,9 @@ overrides:
   # GHSA-rj75-hqrm-r3gf: @tailwindcss/typography pins 6.0.10 exactly and its
   # latest release has not moved, so floor the version here.
   postcss-selector-parser@<6.1.5: ^6.1.5
+  # GHSA-ghv9-86vm-4v8m: @hey-api/shared pins 7.0.6 exactly, so floor the
+  # version here.
+  cross-spawn@<7.1.0: ^7.1.2
   '@graphql-tools/utils': ^12.0.2
   # GHSA-g3hv-75wg-m249: glob 13 bundles minimatch 10, so both move.
   minimatch: 11.0.9
