@@ -81,7 +81,12 @@ export const errorHandler: HonoErrorHandler<{ Variables: Variables }> = (
 
   if (error instanceof AppError) {
     if (error.status >= 500) {
-      logger.error(`[${error.code}] ${error.message}`, error, { requestId });
+      // logger.error reaches Sentry; an error that opted out is only logged.
+      if (error.reportToSentry) {
+        logger.error(`[${error.code}] ${error.message}`, error, { requestId });
+      } else {
+        logger.warn(`[${error.code}] ${error.message}`, { requestId, code: error.code });
+      }
     }
 
     if (error instanceof RateLimitError && error.retryAfter) {
@@ -90,7 +95,10 @@ export const errorHandler: HonoErrorHandler<{ Variables: Variables }> = (
 
     stageAuthChallenge(error.status);
 
-    return c.json(error.toJSON(), error.status as ContentfulStatusCode);
+    return c.json(
+      { ...error.toJSON(), requestId: error.requestId ?? requestId },
+      error.status as ContentfulStatusCode
+    );
   }
 
   if (isRouteErrorResponse(error)) {

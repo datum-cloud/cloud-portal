@@ -3,6 +3,12 @@ import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest';
 
 const TEST_TIMEOUT_MS = 30;
+const TIMEOUT_BODY = {
+  code: 'UPSTREAM_TIMEOUT',
+  message: 'Upstream request timed out',
+  status: 504,
+  requestId: 'req-1',
+};
 
 vi.mock('@/modules/axios/upstream-timeout', () => ({ UPSTREAM_TIMEOUT_MS: 30 }));
 vi.mock('@/utils/env/env.server', () => ({
@@ -17,9 +23,11 @@ vi.mock('@/modules/logger', () => ({
 const { proxyRoutes } = await import('./proxy');
 const { graphqlRoutes } = await import('./graphql');
 const { reportDeadlineCutoff } = await import('./upstream-deadline');
+const { errorHandler } = await import('@/server/middleware/error-handler');
 
 function appWithSession() {
   const app = new Hono<{ Variables: Variables }>();
+  app.onError(errorHandler);
   app.use('*', async (c, next) => {
     c.set('session', { sub: 'u1', accessToken: 't' } as Variables['session']);
     c.set('requestId', 'req-1');
@@ -55,14 +63,14 @@ describe('upstream deadline', () => {
     vi.unstubAllGlobals();
   });
 
-  test('a hung API server is a 504 with the proxy error shape', async () => {
+  test('a hung API server is a 504 with the AppError shape', async () => {
     const fetchMock = hangingFetch();
     vi.stubGlobal('fetch', fetchMock);
 
     const res = await appWithSession().request('/api/proxy/apis/example/v1/things');
 
     expect(res.status).toBe(504);
-    expect(await res.json()).toEqual({ error: 'Upstream request timed out' });
+    expect(await res.json()).toEqual(TIMEOUT_BODY);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -74,20 +82,38 @@ describe('upstream deadline', () => {
     const scoped = await appWithSession().request('/api/graphql/org/acme', init);
 
     expect(global.status).toBe(504);
-    expect(await global.json()).toEqual({ error: 'Upstream request timed out' });
+    expect(await global.json()).toEqual(TIMEOUT_BODY);
     expect(scoped.status).toBe(504);
   });
 
   test('a hung GraphQL gateway logs the timeout with the request ID', async () => {
-    logError.mockClear();
+    warn.mockClear();
     vi.stubGlobal('fetch', hangingFetch());
     const init = { method: 'POST', body: JSON.stringify({ query: '{ __typename }' }) };
 
     await appWithSession().request('/api/graphql', init);
 
-    expect(logError).toHaveBeenCalledWith(
+    expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('timed out'),
       expect.objectContaining({ requestId: 'req-1' })
+    );
+  });
+
+  test('a timeout is logged at warn and never reaches Sentry', async () => {
+    logError.mockClear();
+    warn.mockClear();
+    vi.stubGlobal('fetch', hangingFetch());
+
+    await appWithSession().request('/api/proxy/apis/example/v1/things');
+
+    expect(logError).not.toHaveBeenCalled();
+    const handlerWarns = warn.mock.calls.filter(([message]) =>
+      String(message).includes('UPSTREAM_TIMEOUT')
+    );
+    expect(handlerWarns).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('UPSTREAM_TIMEOUT'),
+      expect.objectContaining({ requestId: 'req-1', code: 'UPSTREAM_TIMEOUT' })
     );
   });
 

@@ -27,6 +27,12 @@ import {
   watchUnsubscribeSchema,
 } from '@/server/watch/watch-hub.types';
 import type { RelayResult, WatchRelay } from '@/server/watch/watch-relay';
+import {
+  AuthenticationError,
+  AuthorizationError,
+  ConflictError,
+  ValidationError,
+} from '@/utils/errors/app-error';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
@@ -41,9 +47,9 @@ function relayResponse(c: Context<{ Variables: Variables }>, result: RelayResult
     case 'relayed':
       return c.json({ channel: result.channel, relayed: true }, 202);
     case 'forbidden':
-      return c.json({ error: 'Client not owned by this user' }, 403);
+      throw new AuthorizationError('Client not owned by this user');
     case 'not_owner':
-      return c.json({ error: 'not-owner' }, 409);
+      throw new ConflictError('not-owner');
   }
 }
 
@@ -58,17 +64,17 @@ export function createWatchRoutes({ hub: watchHub, relay }: WatchRouteDeps) {
   watchRoutes.get('/stream', (c) => {
     const clientId = c.req.query('cid');
     if (!clientId || !clientIdSchema.safeParse(clientId).success) {
-      return c.json({ error: 'Missing or invalid cid query parameter' }, 400);
+      throw new ValidationError('Missing or invalid cid query parameter');
     }
 
     const session = c.get('session');
     if (!session) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new AuthenticationError('Unauthorized');
     }
 
     // Another user's stream with this ID stays put; only a guessed or copied ID lands here.
     if (watchHub.hasClient(clientId) && !watchHub.isClientOwnedBy(clientId, session.sub)) {
-      return c.json({ error: 'Client ID in use' }, 409);
+      throw new ConflictError('Client ID in use');
     }
 
     return streamSSE(c, async (stream) => {
@@ -117,7 +123,7 @@ export function createWatchRoutes({ hub: watchHub, relay }: WatchRouteDeps) {
   watchRoutes.post('/subscribe', async (c) => {
     const session = c.get('session');
     if (!session) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new AuthenticationError('Unauthorized');
     }
 
     let body: unknown;
@@ -125,15 +131,14 @@ export function createWatchRoutes({ hub: watchHub, relay }: WatchRouteDeps) {
       body = await c.req.json();
     } catch {
       countWatchSubscribe('invalid');
-      return c.json({ error: 'Invalid JSON body' }, 400);
+      throw new ValidationError('Invalid JSON body');
     }
 
     const parsed = watchSubscribeSchema.safeParse(body);
     if (!parsed.success) {
       countWatchSubscribe('invalid');
-      return c.json(
-        { error: `Invalid request: ${parsed.error.issues.map((e) => e.message).join(', ')}` },
-        400
+      throw new ValidationError(
+        `Invalid request: ${parsed.error.issues.map((e) => e.message).join(', ')}`
       );
     }
 
@@ -142,7 +147,7 @@ export function createWatchRoutes({ hub: watchHub, relay }: WatchRouteDeps) {
     if (!watchHub.isClientOwnedBy(req.clientId, session.sub)) {
       if (watchHub.hasClient(req.clientId)) {
         countWatchSubscribe('forbidden');
-        return c.json({ error: 'Client not owned by this user' }, 403);
+        throw new AuthorizationError('Client not owned by this user');
       }
       // Tokens never cross Redis, so the owner keeps its stream's token; on
       // expiry a 401 triggers an `auth` resync and the client reopens.
@@ -160,7 +165,7 @@ export function createWatchRoutes({ hub: watchHub, relay }: WatchRouteDeps) {
       return c.json({ channel });
     } catch (err) {
       countWatchSubscribe('invalid');
-      return c.json({ error: (err as Error).message }, 400);
+      throw new ValidationError((err as Error).message);
     }
   });
 
@@ -172,21 +177,20 @@ export function createWatchRoutes({ hub: watchHub, relay }: WatchRouteDeps) {
   watchRoutes.post('/unsubscribe', async (c) => {
     const session = c.get('session');
     if (!session) {
-      return c.json({ error: 'Unauthorized' }, 401);
+      throw new AuthenticationError('Unauthorized');
     }
 
     let body: unknown;
     try {
       body = await c.req.json();
     } catch {
-      return c.json({ error: 'Invalid JSON body' }, 400);
+      throw new ValidationError('Invalid JSON body');
     }
 
     const parsed = watchUnsubscribeSchema.safeParse(body);
     if (!parsed.success) {
-      return c.json(
-        { error: `Invalid request: ${parsed.error.issues.map((e) => e.message).join(', ')}` },
-        400
+      throw new ValidationError(
+        `Invalid request: ${parsed.error.issues.map((e) => e.message).join(', ')}`
       );
     }
 
@@ -194,7 +198,7 @@ export function createWatchRoutes({ hub: watchHub, relay }: WatchRouteDeps) {
 
     if (!watchHub.isClientOwnedBy(req.clientId, session.sub)) {
       if (watchHub.hasClient(req.clientId)) {
-        return c.json({ error: 'Client not owned by this user' }, 403);
+        throw new AuthorizationError('Client not owned by this user');
       }
       return relayResponse(c, await relay.relayUnsubscribe(req.clientId, req.channel, session.sub));
     }

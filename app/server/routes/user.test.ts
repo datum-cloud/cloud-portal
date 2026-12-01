@@ -1,3 +1,4 @@
+import { errorHandler } from '@/server/middleware/error-handler';
 import type { Variables } from '@/server/types';
 import { csrf } from '@/utils/cookies';
 import { Hono } from 'hono';
@@ -16,6 +17,7 @@ const { userRoutes } = await import('./user');
 
 function appWithSession() {
   const app = new Hono<{ Variables: Variables }>();
+  app.onError(errorHandler);
   app.use('*', async (c, next) => {
     c.set('session', { sub: 'u1' } as Variables['session']);
     await next();

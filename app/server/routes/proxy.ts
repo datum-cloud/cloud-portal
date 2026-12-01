@@ -1,7 +1,7 @@
 import {
   isUpstreamTimeout,
   reportDeadlineCutoff,
-  UPSTREAM_TIMEOUT_BODY,
+  UpstreamTimeoutError,
   upstreamSignal,
 } from './upstream-deadline';
 import { isEmailNotVerifiedDenial } from '@/features/account/email-verification/email-verification-error';
@@ -11,6 +11,7 @@ import { extractQuotaDenialLabels, quotaDeniedTotal } from '@/server/observabili
 import type { Variables } from '@/server/types';
 import { AuthService } from '@/utils/auth';
 import { env } from '@/utils/env/env.server';
+import { AppError, AuthenticationError } from '@/utils/errors/app-error';
 import { Hono } from 'hono';
 
 /**
@@ -27,7 +28,7 @@ proxyRoutes.all('/*', async (c) => {
   const isWatch = url.searchParams.get('watch') === 'true';
 
   if (!session) {
-    return c.json({ error: 'Unauthorized' }, 401);
+    throw new AuthenticationError('Unauthorized');
   }
 
   // Replace /users/me/ with actual user ID from session
@@ -157,16 +158,21 @@ proxyRoutes.all('/*', async (c) => {
     }
 
     if (isUpstreamTimeout(error)) {
-      logger.error('[proxy] Upstream timed out', {
+      logger.warn('[proxy] Upstream timed out', {
         method: c.req.method,
         path,
         requestId: c.get('requestId'),
       });
-      return c.json(UPSTREAM_TIMEOUT_BODY, 504);
+      throw new UpstreamTimeoutError();
     }
 
-    logger.error('[proxy] Error', error as Error, { isWatch, requestId: c.get('requestId') });
-    return c.json({ error: error instanceof Error ? error.message : 'Proxy error' }, 502);
+    logger.warn('[proxy] Error', { error: String(error), isWatch, requestId: c.get('requestId') });
+    throw new AppError(error instanceof Error ? error.message : 'Proxy error', {
+      code: 'UPSTREAM_UNAVAILABLE',
+      status: 502,
+      cause: error,
+      captureToSentry: false,
+    });
   }
 });
 
