@@ -1,7 +1,17 @@
 import { errorHandler } from './error-handler';
-import { AuthenticationError, NotFoundError } from '@/utils/errors/app-error';
+import {
+  AppError,
+  AuthenticationError,
+  NotFoundError,
+  ValidationError,
+} from '@/utils/errors/app-error';
 import { Hono } from 'hono';
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+
+const { logError, logWarn } = vi.hoisted(() => ({ logError: vi.fn(), logWarn: vi.fn() }));
+vi.mock('@/modules/logger', () => ({
+  logger: { error: logError, warn: logWarn, info: vi.fn(), debug: vi.fn() },
+}));
 
 /**
  * A 401 reaches this handler by three different routes, and the caller cannot
@@ -81,5 +91,66 @@ describe('errorHandler auth challenge', () => {
     expect(res.headers.get('WWW-Authenticate')).toBe(
       'Bearer resource_metadata="https://portal.example.test/.well-known/oauth-protected-resource"'
     );
+  });
+});
+
+describe('errorHandler request ID', () => {
+  test("an AppError without a request ID gets the request's ID", async () => {
+    const app = new Hono<{ Variables: { requestId: string } }>();
+    app.onError(errorHandler as never);
+    app.use('*', async (c, next) => {
+      c.set('requestId', 'req-1');
+      await next();
+    });
+    app.get('/boom', () => {
+      throw new ValidationError('bad');
+    });
+
+    const res = await app.request('/boom');
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      code: 'VALIDATION_ERROR',
+      message: 'bad',
+      status: 400,
+      requestId: 'req-1',
+    });
+  });
+
+  test('an AppError keeps a request ID of its own', async () => {
+    const res = await appThatThrows(new NotFoundError('Thing', 'x', 'own-id')).request('/boom');
+
+    expect(await res.json()).toMatchObject({ requestId: 'own-id' });
+  });
+});
+
+describe('errorHandler Sentry reporting', () => {
+  beforeEach(() => {
+    logError.mockClear();
+    logWarn.mockClear();
+  });
+
+  test('a 5xx that opted out of Sentry is logged at warn only', async () => {
+    const error = new AppError('gateway down', {
+      code: 'UPSTREAM_UNAVAILABLE',
+      status: 502,
+      captureToSentry: false,
+    });
+
+    const res = await appThatThrows(error).request('/boom');
+
+    expect(res.status).toBe(502);
+    expect(logError).not.toHaveBeenCalled();
+    expect(logWarn).toHaveBeenCalledWith(
+      '[UPSTREAM_UNAVAILABLE] gateway down',
+      expect.objectContaining({ code: 'UPSTREAM_UNAVAILABLE' })
+    );
+  });
+
+  test('a plain 5xx AppError still reaches logger.error', async () => {
+    const res = await appThatThrows(new AppError('x', { status: 500 })).request('/boom');
+
+    expect(res.status).toBe(500);
+    expect(logError).toHaveBeenCalledTimes(1);
   });
 });

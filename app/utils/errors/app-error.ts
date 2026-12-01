@@ -64,6 +64,12 @@ export class AppError extends Error {
    * describes how this error is presented to the caller (502).
    */
   public readonly upstreamStatus?: number;
+  /**
+   * Whether this error belongs in Sentry: `captureToSentry` when given, else
+   * any 5xx. The global handler reads it so a 5xx that opted out is logged
+   * without reaching Sentry.
+   */
+  public readonly reportToSentry: boolean;
 
   constructor(
     message: string,
@@ -108,6 +114,7 @@ export class AppError extends Error {
     this.k8sDetails = options.k8sDetails;
     this.upstreamStatus = options.upstreamStatus;
     this.sentryEventId = options.sentryEventId;
+    this.reportToSentry = options.captureToSentry ?? status >= 500;
 
     if (Error.captureStackTrace) {
       Error.captureStackTrace(this, this.constructor);

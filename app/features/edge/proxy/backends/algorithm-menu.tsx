@@ -4,7 +4,7 @@ import {
   algorithmValue,
   type AlgorithmValue,
 } from './backend-pool';
-import { showMutationErrorToast } from '@/modules/quota';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import {
   type HttpProxy,
   type HttpProxyLoadBalancer,

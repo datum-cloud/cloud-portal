@@ -1,6 +1,7 @@
 import { StatusChip } from '@/components/card/status-chip';
 import { ValueRow } from '@/components/card/value-row';
 import { useConfirmationDialog } from '@/components/confirmation-dialog/confirmation-dialog.provider';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import {
   ProxyZoneRecordsWatch,
   useProxyZoneRecords,
@@ -17,7 +18,6 @@ import { findZoneForHostname } from '@/features/edge/proxy/utils/delete-dns-prev
 import { buildHostnameState, type HostnameState } from '@/features/edge/proxy/utils/hostname-state';
 import { requestWildcardHostnames } from '@/features/edge/proxy/utils/request-wildcards';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
-import { showMutationErrorToast } from '@/modules/quota';
 import { PermissionButton, usePermission } from '@/modules/rbac';
 import { ControlPlaneStatus } from '@/resources/base';
 import { useDomains } from '@/resources/domains';
@@ -73,8 +73,7 @@ type HostnameRow = HostnameState & {
 type DomainCondition = { type?: string; status?: string };
 
 function isVerifiedByZoneOnly(status: unknown): boolean {
-  const conditions = ((status as { conditions?: DomainCondition[] } | undefined)?.conditions ??
-    []) as DomainCondition[];
+  const conditions = (status as { conditions?: DomainCondition[] } | undefined)?.conditions ?? [];
   const isTrue = (type: string) => conditions.some((c) => c.type === type && c.status === 'True');
   return isTrue('VerifiedDNSZone') && !isTrue('VerifiedDNS');
 }

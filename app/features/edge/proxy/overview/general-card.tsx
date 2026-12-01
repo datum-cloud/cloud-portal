@@ -1,8 +1,8 @@
 import { BadgeCopy } from '@/components/badge/badge-copy';
 import { FieldLabel } from '@/components/card/field-label';
 import { DateTime } from '@/components/date-time/date-time';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { LazyNoteEditor } from '@/features/notes/lazy-note-editor';
-import { showMutationErrorToast } from '@/modules/quota';
 import { useResourcePermissions } from '@/modules/rbac';
 import { type HttpProxy, useUpdateHttpProxy } from '@/resources/http-proxies';
 import {

@@ -1,10 +1,12 @@
 // app/server/routes/graphql.ts
-import { isUpstreamTimeout, UPSTREAM_TIMEOUT_BODY, upstreamSignal } from './upstream-deadline';
+import { isUpstreamTimeout, UpstreamTimeoutError, upstreamSignal } from './upstream-deadline';
 import { parseScope, buildScopedEndpoint } from '@/modules/graphql/endpoints';
+import { logger } from '@/modules/logger';
 import type { Variables } from '@/server/types';
 import { AuthService } from '@/utils/auth';
 import type { IAccessTokenSession } from '@/utils/auth/auth.types';
 import { env } from '@/utils/env/env.server';
+import { AppError, AuthenticationError, ValidationError } from '@/utils/errors/app-error';
 import { appendSetCookieHeaders } from '@/utils/fraud/user-access';
 import { type Context, Hono } from 'hono';
 
@@ -20,7 +22,7 @@ graphqlRoutes.all('/:scopeType/:scopeId', async (c) => {
   const session = c.get('session');
 
   if (!session) {
-    return c.json({ error: 'Unauthorized' }, 401);
+    throw new AuthenticationError('Unauthorized');
   }
 
   try {
@@ -36,16 +38,21 @@ graphqlRoutes.all('/:scopeType/:scopeId', async (c) => {
         return new Response(null, { status: 499 });
       }
       if (error.message.includes('Unknown scope type')) {
-        return c.json({ error: error.message }, 400);
+        throw new ValidationError(error.message);
       }
     }
     if (isUpstreamTimeout(error)) {
-      console.error('[graphql-proxy] Upstream timed out');
-      return c.json(UPSTREAM_TIMEOUT_BODY, 504);
+      logger.warn('[graphql-proxy] Upstream timed out', { requestId: c.get('requestId') });
+      throw new UpstreamTimeoutError();
     }
 
-    console.error('[graphql-proxy] Error:', error);
-    return c.json({ error: error instanceof Error ? error.message : 'Proxy error' }, 502);
+    logger.warn('[graphql-proxy] Error', { error: String(error), requestId: c.get('requestId') });
+    throw new AppError(error instanceof Error ? error.message : 'Proxy error', {
+      code: 'UPSTREAM_UNAVAILABLE',
+      status: 502,
+      cause: error,
+      captureToSentry: false,
+    });
   }
 });
 
@@ -54,7 +61,7 @@ graphqlRoutes.all('/', async (c) => {
   const session = c.get('session');
 
   if (!session) {
-    return c.json({ error: 'Unauthorized' }, 401);
+    throw new AuthenticationError('Unauthorized');
   }
 
   try {
@@ -66,12 +73,17 @@ graphqlRoutes.all('/', async (c) => {
       return new Response(null, { status: 499 });
     }
     if (isUpstreamTimeout(error)) {
-      console.error('[graphql-proxy] Upstream timed out');
-      return c.json(UPSTREAM_TIMEOUT_BODY, 504);
+      logger.warn('[graphql-proxy] Upstream timed out', { requestId: c.get('requestId') });
+      throw new UpstreamTimeoutError();
     }
 
-    console.error('[graphql-proxy] Error:', error);
-    return c.json({ error: error instanceof Error ? error.message : 'Proxy error' }, 502);
+    logger.warn('[graphql-proxy] Error', { error: String(error), requestId: c.get('requestId') });
+    throw new AppError(error instanceof Error ? error.message : 'Proxy error', {
+      code: 'UPSTREAM_UNAVAILABLE',
+      status: 502,
+      cause: error,
+      captureToSentry: false,
+    });
   }
 });
 

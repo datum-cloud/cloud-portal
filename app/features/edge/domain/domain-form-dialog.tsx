@@ -1,4 +1,4 @@
-import { showMutationErrorToast } from '@/modules/quota';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { AnalyticsAction, useAnalytics } from '@/modules/rybbit';
 import { type DomainSchema, domainSchema, useCreateDomain, type Domain } from '@/resources/domains';
 import { Form } from '@datum-cloud/datum-ui/form';

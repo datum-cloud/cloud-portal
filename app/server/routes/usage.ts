@@ -6,6 +6,7 @@ import {
 } from '@/modules/billing/usage.server';
 import { resolveEntitledServiceIds } from '@/modules/entitlements/entitled-services.server';
 import { createProjectService } from '@/resources/projects';
+import { ValidationError } from '@/utils/errors/app-error';
 import { isResourceName } from '@/utils/helpers/validation.helper';
 import { Hono } from 'hono';
 
@@ -23,7 +24,7 @@ usage.get('/', async (c) => {
   // not a plain resource name (e.g. `x/../..`) is rejected outright.
   const orgId = c.req.query('orgId');
   if (!orgId || !isResourceName(orgId)) {
-    return c.json({ message: 'orgId must be an organization name' }, 400);
+    throw new ValidationError('orgId must be an organization name');
   }
 
   const projectParam = c.req.query('project');
@@ -35,7 +36,7 @@ usage.get('/', async (c) => {
   let projectNames: string[] = [];
   if (isProjectScope) {
     if (!projectParam || projectParam === 'all' || !isResourceName(projectParam)) {
-      return c.json({ message: 'project must be a project name for project scope' }, 400);
+      throw new ValidationError('project must be a project name for project scope');
     }
     selectedProject = projectParam;
   } else {

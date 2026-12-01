@@ -58,50 +58,6 @@
     }
   },
   {
-    "type": "dependency",
-    "from": "app/modules/quota/quota-toast.tsx",
-    "to": "app/features/account/email-verification/email-verification-error.ts",
-    "unresolvedTo": "@/features/account/email-verification/email-verification-error",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "modules-not-to-features"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "app/modules/quota/quota-toast.tsx",
-    "to": "app/features/project/read-only/project-read-only-error.ts",
-    "unresolvedTo": "@/features/project/read-only/project-read-only-error",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "modules-not-to-features"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "app/modules/quota/quota-toast.tsx",
-    "to": "app/features/project/suspension/classify-suspension-error.ts",
-    "unresolvedTo": "@/features/project/suspension/classify-suspension-error",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "modules-not-to-features"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "app/modules/quota/quota-toast.tsx",
-    "to": "app/features/project/suspension/suspension-toast.ts",
-    "unresolvedTo": "@/features/project/suspension/suspension-toast",
-    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "modules-not-to-features"
-    }
-  },
-  {
     "type": "cycle",
     "from": "app/features/edge/proxy/overview/active-pops-globe.tsx",
     "to": "app/features/edge/proxy/overview/active-pops-map.tsx",

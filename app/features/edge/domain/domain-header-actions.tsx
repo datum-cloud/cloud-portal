@@ -1,6 +1,6 @@
 import { useConfirmationDialog } from '@/components/confirmation-dialog/confirmation-dialog.provider';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { showDomainInUseToast } from '@/features/edge/domain/domain-in-use-toast';
-import { showMutationErrorToast } from '@/modules/quota';
 import { PermissionGate } from '@/modules/rbac';
 import { type DnsZone } from '@/resources/dns-zones';
 import {

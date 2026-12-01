@@ -1,11 +1,11 @@
-import { buildQuotaIncreaseRequest } from './build-quota-increase-request';
-import { classifyQuotaError, parseQuotaError } from './quota-error';
 import { toastApiError } from '@/components/error/toast-api-error';
 import { isEmailNotVerifiedError } from '@/features/account/email-verification/email-verification-error';
 import { isProjectReadOnlyError } from '@/features/project/read-only/project-read-only-error';
 import { isProjectSuspendedError } from '@/features/project/suspension/classify-suspension-error';
 import { showProjectSuspendedToast } from '@/features/project/suspension/suspension-toast';
 import { logger } from '@/modules/logger';
+import { buildQuotaIncreaseRequest } from '@/modules/quota/build-quota-increase-request';
+import { classifyQuotaError, parseQuotaError } from '@/modules/quota/quota-error';
 import { paths } from '@/utils/config/paths.config';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { openSupportMessage } from '@/utils/open-support-message';

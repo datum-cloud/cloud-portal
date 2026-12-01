@@ -23,6 +23,17 @@ export interface BulkCheckResult extends IPermissionResult {
   };
 }
 
+/** Error body every `/api` route answers a failure with (a serialized `AppError`). */
+interface ApiErrorBody {
+  code?: string;
+  message?: string;
+}
+
+async function readFailure(response: Response): Promise<Error> {
+  const body = (await response.json().catch(() => ({}))) as ApiErrorBody;
+  return new Error(body.message || 'Permission check failed');
+}
+
 /** Single precise check (escape hatch — useAccessReview / usePermission). */
 export async function checkPermissionAPI(check: CheckPermissionInput): Promise<IPermissionResult> {
   const response = await gatedFetch('/api/permissions/check', {
@@ -31,10 +42,10 @@ export async function checkPermissionAPI(check: CheckPermissionInput): Promise<I
     body: JSON.stringify(check),
     credentials: 'same-origin',
   });
-  const data: { success: boolean; data?: IPermissionResult; error?: string } =
-    await response.json();
-  if (!response.ok || !data.success || !data.data) {
-    throw new Error(data.error || 'Permission check failed');
+  if (!response.ok) throw await readFailure(response);
+  const data: { success: boolean; data?: IPermissionResult } = await response.json();
+  if (!data.success || !data.data) {
+    throw new Error('Permission check failed');
   }
   return data.data;
 }
@@ -50,10 +61,10 @@ export async function checkPermissionsBulkAPI(
     body: JSON.stringify({ organizationId, checks }),
     credentials: 'same-origin',
   });
-  const data: { success: boolean; data?: { results: BulkCheckResult[] }; error?: string } =
-    await response.json();
-  if (!response.ok || !data.success || !data.data) {
-    throw new Error(data.error || 'Permission check failed');
+  if (!response.ok) throw await readFailure(response);
+  const data: { success: boolean; data?: { results: BulkCheckResult[] } } = await response.json();
+  if (!data.success || !data.data) {
+    throw new Error('Permission check failed');
   }
   return data.data.results;
 }

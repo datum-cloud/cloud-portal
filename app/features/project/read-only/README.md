@@ -128,6 +128,6 @@ deliberate exceptions keep deep paths:
 - `app/resources/*/*.queries.ts` import `use-guarded-mutation` directly. The
   barrel re-exports React components, and dragging those into every data-layer
   module is a real bundle cost on a hot path.
-- `app/modules/quota/quota-toast.tsx` imports the leaf error/toast modules.
+- `app/components/error/mutation-error-toast.tsx` imports the leaf error/toast modules.
   Going through the barrel would create a cycle, since `GuardedWriteButton`
   imports `@/modules/quota`.

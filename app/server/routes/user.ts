@@ -3,6 +3,7 @@ import type { Variables } from '../types';
 import { createUserService, userSchema, userPreferencesSchema } from '@/resources/users';
 import { paths } from '@/utils/config/paths.config';
 import { validateCSRF } from '@/utils/cookies';
+import { AppError, ValidationError } from '@/utils/errors/app-error';
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
@@ -15,6 +16,32 @@ const user = new Hono<{ Variables: Variables }>();
  */
 function errorStatus(error: any): ContentfulStatusCode {
   return error?.status || error?.statusCode || 500;
+}
+
+/** Codes the shared error classes use, for errors that arrive without one. */
+const CODE_BY_STATUS: Partial<Record<number, string>> = {
+  400: 'VALIDATION_ERROR',
+  401: 'AUTHENTICATION_ERROR',
+  403: 'AUTHORIZATION_ERROR',
+  404: 'NOT_FOUND',
+  409: 'CONFLICT',
+  429: 'RATE_LIMIT_EXCEEDED',
+};
+
+/**
+ * The error a failed request answers with, keeping its status and message.
+ * Errors that are not an `AppError` (such as `HttpError`, which a failed CSRF
+ * check throws) are wrapped so the global handler serializes them too.
+ */
+function toAppError(error: unknown): AppError {
+  if (error instanceof AppError) return error;
+  const status = errorStatus(error);
+  return new AppError(error instanceof Error ? error.message : 'Request failed', {
+    code: CODE_BY_STATUS[status] ?? 'INTERNAL_ERROR',
+    status,
+    cause: error,
+    captureToSentry: false,
+  });
 }
 
 /** Checks the `csrf` field of a JSON body against the CSRF cookie; 403 when it does not match. */
@@ -39,7 +66,7 @@ user.get('/', async (c) => {
 
     return c.json({ success: true, data: userData });
   } catch (error: any) {
-    return c.json({ success: false, error: error.message }, errorStatus(error));
+    throw toAppError(error);
   }
 });
 
@@ -58,7 +85,7 @@ user.patch('/', async (c) => {
     const parsed = userSchema.safeParse(payload);
 
     if (!parsed.success) {
-      return c.json({ success: false, error: 'Invalid form data' }, 400);
+      throw new ValidationError('Invalid form data');
     }
 
     const userService = createUserService();
@@ -66,7 +93,7 @@ user.patch('/', async (c) => {
 
     return c.json({ success: true, data: res });
   } catch (error: any) {
-    return c.json({ success: false, error: error.message }, errorStatus(error));
+    throw toAppError(error);
   }
 });
 
@@ -89,7 +116,7 @@ user.delete('/', async (c) => {
 
     return c.redirect(paths.auth.logOut);
   } catch (error: any) {
-    return c.json({ success: false, error: error.message }, errorStatus(error));
+    throw toAppError(error);
   }
 });
 
@@ -108,7 +135,7 @@ user.patch('/preferences', async (c) => {
     const parsed = userPreferencesSchema.safeParse(payload);
 
     if (!parsed.success) {
-      return c.json({ success: false, error: 'Invalid form data' }, 400);
+      throw new ValidationError('Invalid form data');
     }
 
     const userService = createUserService();
@@ -116,7 +143,7 @@ user.patch('/preferences', async (c) => {
 
     return c.json({ success: true, data: res });
   } catch (error: any) {
-    return c.json({ success: false, error: error.message }, errorStatus(error));
+    throw toAppError(error);
   }
 });
 

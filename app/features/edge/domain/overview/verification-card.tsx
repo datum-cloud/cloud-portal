@@ -1,5 +1,5 @@
 import { DateTime } from '@/components/date-time';
-import { showMutationErrorToast } from '@/modules/quota';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { useResourcePermissions } from '@/modules/rbac';
 import {
   type Domain,

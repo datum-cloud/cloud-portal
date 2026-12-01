@@ -2,9 +2,9 @@ import { FieldLabel } from '@/components/card/field-label';
 import { UnavailableBadge } from '@/components/card/inline-controls';
 import { StatusChip, type StatusChipTone } from '@/components/card/status-chip';
 import { useConfirmationDialog } from '@/components/confirmation-dialog/confirmation-dialog.provider';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { planSecurityUpdate } from '@/features/edge/proxy/overview/security-update';
 import { WafCategoryList } from '@/features/edge/proxy/overview/waf-category-list';
-import { showMutationErrorToast } from '@/modules/quota';
 import { useResourcePermissions } from '@/modules/rbac';
 import {
   type HttpProxy,

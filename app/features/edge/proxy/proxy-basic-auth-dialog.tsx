@@ -1,4 +1,4 @@
-import { showMutationErrorToast } from '@/modules/quota';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import {
   basicAuthSchema,
   type BasicAuthSchema,

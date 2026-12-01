@@ -1,4 +1,5 @@
 import { zitadelIssuer } from '@/modules/auth/strategies/zitadel.server';
+import { logger } from '@/modules/logger';
 import { rateLimiter } from '@/server/middleware/rate-limit';
 import type { Variables } from '@/server/types';
 import { AuthService, destroyAllAuthCookies } from '@/utils/auth';
@@ -71,7 +72,9 @@ export function createWebsiteLogoutRoute(options: WebsiteLogoutRouteOptions = {}
       // No idToken means no RP-initiated logout; local cookies still go.
       return clearCookiesAndRedirect(request, endSessionUrl ?? fallbackUrl);
     } catch (error) {
-      console.error('[Auth] Error during website sign out process:', error);
+      logger.error('[Auth] Error during website sign out process', error as Error, {
+        requestId: c.get('requestId'),
+      });
       return clearCookiesAndRedirect(request, fallbackUrl);
     }
   });

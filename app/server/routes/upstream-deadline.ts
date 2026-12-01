@@ -1,4 +1,5 @@
 import { UPSTREAM_TIMEOUT_MS } from '@/modules/axios/upstream-timeout';
+import { AppError } from '@/utils/errors/app-error';
 
 /**
  * Signal for an upstream `fetch`: aborts when the browser disconnects and,
@@ -49,5 +50,14 @@ export function reportDeadlineCutoff(
   );
 }
 
-/** Body of the 504 the proxies answer with when the upstream deadline fires. */
-export const UPSTREAM_TIMEOUT_BODY = { error: 'Upstream request timed out' } as const;
+/** The 504 the proxies answer with when the upstream deadline fires. */
+export class UpstreamTimeoutError extends AppError {
+  constructor() {
+    super('Upstream request timed out', {
+      code: 'UPSTREAM_TIMEOUT',
+      status: 504,
+      captureToSentry: false,
+    });
+    this.name = 'UpstreamTimeoutError';
+  }
+}

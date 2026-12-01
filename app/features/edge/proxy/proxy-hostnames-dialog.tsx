@@ -1,6 +1,6 @@
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { ProxyHostnamesField } from '@/features/edge/proxy/form/hostnames-field';
 import { getUnverifiedHostnameError } from '@/features/edge/proxy/utils/hostname-verification';
-import { showMutationErrorToast } from '@/modules/quota';
 import { type Domain, useDomains } from '@/resources/domains';
 import { type HttpProxy, useUpdateHttpProxy } from '@/resources/http-proxies';
 import { httpProxyHostnameSchema } from '@/resources/http-proxies/http-proxy.schema';

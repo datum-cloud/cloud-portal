@@ -1,4 +1,4 @@
-import { showMutationErrorToast } from '@/modules/quota/quota-toast';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { AppError } from '@/utils/errors/app-error';
 import { PERMISSION_DENIED_MESSAGE } from '@/utils/errors/authorization-message';
 import { rbacDenial } from '@/utils/errors/rbac-denial.fixture';

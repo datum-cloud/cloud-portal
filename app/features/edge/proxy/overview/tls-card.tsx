@@ -1,9 +1,9 @@
 import { FieldLabel } from '@/components/card/field-label';
 import { StatusChip } from '@/components/card/status-chip';
 import { ToggleState } from '@/components/card/toggle-state';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { WildcardsNotEnabledChip } from '@/features/edge/proxy/overview/hostname-status-chips';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
-import { showMutationErrorToast } from '@/modules/quota';
 import { PermissionGate } from '@/modules/rbac';
 import {
   type HttpProxy,

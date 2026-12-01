@@ -1,8 +1,8 @@
 import { annotateSummaryItems } from './annotate-summary';
 import { renderBulkSummaryContent } from './bulk-summary-content';
 import { DuplicateDomainNotice } from './duplicate-domain-notice';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { toastApiError } from '@/components/error/toast-api-error';
-import { showMutationErrorToast } from '@/modules/quota';
 import { AnalyticsAction, useAnalytics } from '@/modules/rybbit';
 import { useApp } from '@/providers/app.provider';
 import {

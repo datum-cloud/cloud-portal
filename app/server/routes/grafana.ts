@@ -1,17 +1,20 @@
 // app/server/routes/grafana.ts
 import type { Variables } from '../types';
+import { logger } from '@/modules/logger';
 import { env } from '@/utils/env/env.server';
+import { AuthenticationError } from '@/utils/errors/app-error';
 import { Hono } from 'hono';
 
 const grafana = new Hono<{ Variables: Variables }>();
 
 grafana.get('/test-connection', async (c) => {
-  try {
-    const session = c.get('session');
-    if (!session?.accessToken) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
+  // Outside the try: its catch reports any failure as a Grafana outage.
+  const session = c.get('session');
+  if (!session?.accessToken) {
+    throw new AuthenticationError('Unauthorized');
+  }
 
+  try {
     const grafanaUrl = env.server.grafanaUrl;
     if (!grafanaUrl) {
       return c.json({ configured: false });
@@ -27,10 +30,7 @@ grafana.get('/test-connection', async (c) => {
       status: response.status,
     });
   } catch (error) {
-    console.error(
-      'Grafana connection error:',
-      error instanceof Error ? error.message : 'Unknown error'
-    );
+    logger.error('Grafana connection error', error as Error, { requestId: c.get('requestId') });
     return c.json({ configured: true, connected: false, error: 'Connection failed' }, 503);
   }
 });

@@ -1,7 +1,7 @@
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { InputName } from '@/components/input-name/input-name';
 import { SECRET_TYPES } from '@/features/secret/constants';
 import { KeyValueFieldArray } from '@/features/secret/form/key-value-field-array';
-import { showMutationErrorToast } from '@/modules/quota';
 import { AnalyticsAction, useAnalytics } from '@/modules/rybbit';
 import {
   type SecretCreateSchema,
