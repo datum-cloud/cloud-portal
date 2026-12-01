@@ -1,3 +1,4 @@
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import {
   OriginTypeCards,
   WorkloadServiceFields,
@@ -6,7 +7,6 @@ import {
 import { ProtocolEndpointInput } from '@/features/edge/proxy/form/protocol-endpoint-input';
 import { ProxyTlsField } from '@/features/edge/proxy/form/tls-field';
 import { useComputePluginSlug } from '@/features/edge/proxy/overview/compute-backend';
-import { showMutationErrorToast } from '@/modules/quota';
 import { AnalyticsAction, useAnalytics } from '@/modules/rybbit';
 import {
   type HttpProxySchema,

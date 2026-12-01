@@ -1,7 +1,7 @@
 import { formatDuration, GATEWAY_DURATION_PATTERN, resolvedPassive } from './backend-pool';
 import { FieldLabel } from '@/components/card/field-label';
 import { ToggleState } from '@/components/card/toggle-state';
-import { showMutationErrorToast } from '@/modules/quota';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { PermissionButton } from '@/modules/rbac';
 import {
   PASSIVE_HEALTH_CHECK_DEFAULTS,

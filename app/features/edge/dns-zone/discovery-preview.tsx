@@ -1,6 +1,6 @@
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { toastApiError } from '@/components/error/toast-api-error';
 import { DnsRecordTable } from '@/features/edge/dns-records';
-import { showMutationErrorToast } from '@/modules/quota';
 import { type IFlattenedDnsRecord, useBulkImportDnsRecords } from '@/resources/dns-records';
 import { useCreateDnsZoneDiscovery, useDnsZoneDiscovery } from '@/resources/dns-zone-discoveries';
 import { paths } from '@/utils/config/paths.config';

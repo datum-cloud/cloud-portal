@@ -1,8 +1,8 @@
 import { StatusChip } from '@/components/card/status-chip';
 import { useConfirmationDialog } from '@/components/confirmation-dialog/confirmation-dialog.provider';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { planZoneRecord } from '@/features/edge/proxy/utils/zone-record-plan';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
-import { showMutationErrorToast } from '@/modules/quota';
 import { PermissionButton } from '@/modules/rbac';
 import {
   type CreateDnsRecordSchema,

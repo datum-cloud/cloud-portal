@@ -1,5 +1,5 @@
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { KeyValueFieldArray } from '@/features/secret/form/key-value-field-array';
-import { showMutationErrorToast } from '@/modules/quota';
 import type { SecretVariablesSchema } from '@/resources/secrets';
 import { secretVariablesSchema, toSecretData, useUpdateSecret } from '@/resources/secrets';
 import { Form } from '@datum-cloud/datum-ui/form';

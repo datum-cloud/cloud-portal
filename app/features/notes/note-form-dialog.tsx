@@ -1,6 +1,6 @@
 import { LazyNoteEditor } from './lazy-note-editor';
 import { NoteMeta } from './note-meta';
-import { showMutationErrorToast } from '@/modules/quota';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { useCreateNote, useUpdateNote } from '@/resources/notes/note.queries';
 import type { Note, SubjectRef } from '@/resources/notes/note.schema';
 import {

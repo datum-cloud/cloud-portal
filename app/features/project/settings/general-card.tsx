@@ -1,5 +1,5 @@
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { ReadOnlyGuard } from '@/features/project/read-only';
-import { showMutationErrorToast } from '@/modules/quota';
 import { useApp } from '@/providers/app.provider';
 import type { Project } from '@/resources/projects';
 import { projectKeys, updateProjectSchema, useUpdateProject } from '@/resources/projects';

@@ -6,6 +6,7 @@ import {
   toBackendRows,
   type BackendRow,
 } from './backend-pool';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import {
   OriginTypeCards,
   WorkloadServiceFields,
@@ -13,7 +14,6 @@ import {
 } from '@/features/edge/proxy/form/origin-type-fields';
 import { ProtocolEndpointInput } from '@/features/edge/proxy/form/protocol-endpoint-input';
 import { useComputePluginSlug } from '@/features/edge/proxy/overview/compute-backend';
-import { showMutationErrorToast } from '@/modules/quota';
 import {
   HTTP_PROXY_MAX_WEIGHT,
   type HttpProxy,
@@ -309,7 +309,7 @@ export const BackendFormDialog = forwardRef<
 
     let backend: HttpProxyBackendInput;
     if (originLocked) {
-      backend = { raw: editing!.backend.raw, weight: nextWeight };
+      backend = { raw: editing.backend.raw, weight: nextWeight };
     } else if (data.originType === 'networkService') {
       const { tls: _tls, endpoint: _endpoint, ...raw } = keepRaw('networkService') ?? {};
       backend = {

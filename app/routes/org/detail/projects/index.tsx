@@ -2,15 +2,11 @@ import type { Route } from './+types/index';
 import { BadgeCopy } from '@/components/badge/badge-copy';
 import { CardList } from '@/components/card-list';
 import { DateTime } from '@/components/date-time';
+import { showQuotaExceededToast } from '@/components/error/mutation-error-toast';
 import { NoteCard } from '@/components/note-card/note-card';
 import { RowSyncName } from '@/components/table';
 import { ProjectStatus } from '@/features/project/status';
-import {
-  QuotaGuard,
-  classifyQuotaError,
-  showQuotaExceededToast,
-  useResourceQuota,
-} from '@/modules/quota';
+import { QuotaGuard, classifyQuotaError, useResourceQuota } from '@/modules/quota';
 import { PermissionButton, useGuardedRouteData, useResourcePermissions } from '@/modules/rbac';
 import { defineResourceRoute } from '@/modules/rbac/define-resource-route';
 import { runListLoader } from '@/modules/rbac/run-resource-loader';

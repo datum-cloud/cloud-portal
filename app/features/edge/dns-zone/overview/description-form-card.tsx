@@ -1,5 +1,5 @@
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { ReadOnlyGuard } from '@/features/project/read-only';
-import { showMutationErrorToast } from '@/modules/quota';
 import { PermissionGate } from '@/modules/rbac';
 import type { DnsZone } from '@/resources/dns-zones';
 import { createDnsZoneSchema, useUpdateDnsZone } from '@/resources/dns-zones';

@@ -1,10 +1,10 @@
 import { EditKeyValueDialog, EditKeyValueDialogRef } from './edit-key-value-dialog';
 import { useConfirmationDialog } from '@/components/confirmation-dialog/confirmation-dialog.provider';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import {
   KeysFormDialog,
   VariablesFormDialogRef,
 } from '@/features/secret/form/keys/keys-form-dialog';
-import { showMutationErrorToast } from '@/modules/quota';
 import { type Secret, useUpdateSecret } from '@/resources/secrets';
 import { Button } from '@datum-cloud/datum-ui/button';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@datum-cloud/datum-ui/card';

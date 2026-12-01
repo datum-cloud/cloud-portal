@@ -1,8 +1,8 @@
 import { poolWith, type BackendRow } from './backend-pool';
 import { StatusChip } from '@/components/card/status-chip';
 import { useConfirmationDialog } from '@/components/confirmation-dialog/confirmation-dialog.provider';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
-import { showMutationErrorToast } from '@/modules/quota';
 import { usePermission } from '@/modules/rbac';
 import { type HttpProxy, useUpdateHttpProxy } from '@/resources/http-proxies';
 import { Badge } from '@datum-cloud/datum-ui/badge';

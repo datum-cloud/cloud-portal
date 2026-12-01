@@ -1,9 +1,9 @@
 import { SinksForm } from './sink/sinks-form';
 import { SourcesForm } from './source/sources-form';
 import { useConfirmationDialog } from '@/components/confirmation-dialog/confirmation-dialog.provider';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { toastApiError } from '@/components/error/toast-api-error';
 import { MetadataForm } from '@/components/metadata/metadata-form';
-import { showMutationErrorToast } from '@/modules/quota';
 import {
   ExportPolicyAuthenticationType,
   ExportPolicySinkTypeEnum,

@@ -1,4 +1,5 @@
 import { useConfirmationDialog } from '@/components/confirmation-dialog/confirmation-dialog.provider';
+import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { toastApiError } from '@/components/error/toast-api-error';
 import {
   DnsRecordAlbCell,
@@ -18,7 +19,7 @@ import {
   isRowLocked,
 } from '@/features/edge/dns-records/utils';
 import { ReadOnlyGuard, useGuardedMutation, useProjectMode } from '@/features/project/read-only';
-import { QuotaGuard, showMutationErrorToast } from '@/modules/quota';
+import { QuotaGuard } from '@/modules/quota';
 import {
   PermissionButton,
   PermissionGate,
