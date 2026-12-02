@@ -14,9 +14,9 @@ export const RATE_LIMIT_MAX_RETRIES = 3;
 export const RATE_LIMIT_MAX_RETRY_AFTER_MS = 5_000;
 
 /**
- * A list or a get that the API refused with 429 and a `Retry-After`. As
- * client-go does, a 429 with no `Retry-After` is not retried, and neither is a
- * write.
+ * A list or a get that the API refused with 429 and a `Retry-After` in whole
+ * seconds. As client-go does, a 429 with no `Retry-After`, or with a date, is
+ * not retried, and neither is a write.
  *
  * Only a Kubernetes Status with reason TooManyRequests is the API's refusal.
  * The portal's own rate limiter answers 429 in its own error format, and its
@@ -29,7 +29,7 @@ function isRefusedRead(error: AxiosError): boolean {
   return (
     error.config?.method?.toUpperCase() === 'GET' &&
     error.response?.status === 429 &&
-    error.response.headers['retry-after'] != null &&
+    /^\d+$/.test(String(error.response.headers['retry-after'] ?? '')) &&
     isK8sStatus(data) &&
     data.reason === 'TooManyRequests'
   );

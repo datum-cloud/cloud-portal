@@ -167,6 +167,16 @@ describe('the browser client, under the portal query client', () => {
     expect(result.error).toMatchObject({ status: 429, retryAfter: 6 });
   });
 
+  it('does not retry a Retry-After that is a date, as client-go does not', async () => {
+    const inTwoSeconds = new Date(Date.now() + 2_000).toUTCString();
+    const api = scriptedApi(coldCache(inTwoSeconds), ok);
+
+    const { result } = await renderQuery(listSecrets(api.adapter));
+
+    expect(api.calls).toHaveLength(1);
+    expect(result.error).toMatchObject({ status: 429 });
+  });
+
   it('does not retry a 429 with no Retry-After, as client-go does not', async () => {
     const api = scriptedApi(coldCache(), ok);
 
