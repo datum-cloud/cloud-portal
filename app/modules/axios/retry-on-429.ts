@@ -1,3 +1,4 @@
+import { isK8sStatus } from './k8s-error';
 import type { AxiosError, AxiosInstance } from 'axios';
 import { attach } from 'retry-axios';
 
@@ -13,15 +14,24 @@ export const RATE_LIMIT_MAX_RETRIES = 3;
 export const RATE_LIMIT_MAX_RETRY_AFTER_MS = 5_000;
 
 /**
- * A list or a get that the server refused with 429 and a `Retry-After`. As
+ * A list or a get that the API refused with 429 and a `Retry-After`. As
  * client-go does, a 429 with no `Retry-After` is not retried, and neither is a
  * write.
+ *
+ * Only a Kubernetes Status with reason TooManyRequests is the API's refusal.
+ * The portal's own rate limiter answers 429 in its own error format, and its
+ * `Retry-After` is short at the end of a window. That 429 must reach the rate
+ * limit gate at once, so it is not retried. The `X-RateLimit-Class` header
+ * cannot tell the two apart: the limiter sets it before the proxy runs.
  */
 function isRefusedRead(error: AxiosError): boolean {
+  const data: unknown = error.response?.data;
   return (
     error.config?.method?.toUpperCase() === 'GET' &&
     error.response?.status === 429 &&
-    error.response.headers['retry-after'] != null
+    error.response.headers['retry-after'] != null &&
+    isK8sStatus(data) &&
+    data.reason === 'TooManyRequests'
   );
 }
 

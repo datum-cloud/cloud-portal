@@ -1,5 +1,6 @@
-import { resetRateLimitGate } from '@/modules/rate-limit';
+import { pausedFor, resetRateLimitGate } from '@/modules/rate-limit';
 import { createQueryClient } from '@/modules/tanstack/query';
+import { RateLimitError } from '@/utils/errors/app-error';
 import { QueryObserver, type QueryObserverResult } from '@tanstack/react-query';
 import {
   AxiosError,
@@ -18,7 +19,7 @@ const { httpClient } = await import('./axios.client');
 const { http } = await import('./axios.server');
 const { recordUpstreamResponse } = await import('@/server/observability/upstream-metrics');
 
-type Answer = { status: number; retryAfter?: string; data?: unknown };
+type Answer = { status: number; retryAfter?: string; rateLimitClass?: string; data?: unknown };
 
 /** The body a cold Kubernetes watch cache answers with (KEP 4568). */
 const COLD_CACHE: Answer['data'] = {
@@ -34,6 +35,18 @@ const LIST = { kind: 'SecretList', items: [{ metadata: { name: 'db-password' } }
 const coldCache = (retryAfter?: string): Answer => ({ status: 429, retryAfter, data: COLD_CACHE });
 const ok: Answer = { status: 200, data: LIST };
 
+/**
+ * The portal's own rate limiter, in front of /api/proxy: its error format, not
+ * a Kubernetes Status. In the last seconds of its 60-second window its
+ * Retry-After is short.
+ */
+const portalLimit = (retryAfter: string): Answer => ({
+  status: 429,
+  retryAfter,
+  rateLimitClass: 'ceiling',
+  data: JSON.parse(JSON.stringify(new RateLimitError(Number(retryAfter)).toJSON())),
+});
+
 /** An API that gives each answer in turn and records the time of each call. */
 function scriptedApi(...answers: Answer[]) {
   const calls: number[] = [];
@@ -43,6 +56,7 @@ function scriptedApi(...answers: Answer[]) {
     calls.push(Date.now());
     const headers = new AxiosHeaders();
     if (answer.retryAfter !== undefined) headers.set('retry-after', answer.retryAfter);
+    if (answer.rateLimitClass) headers.set('x-ratelimit-class', answer.rateLimitClass);
     const response: AxiosResponse = {
       data: answer.data,
       status: answer.status,
@@ -142,6 +156,16 @@ describe('the browser client, under the portal query client', () => {
 
     expect(api.calls).toHaveLength(1);
     expect(result.error).toMatchObject({ status: 429 });
+  });
+
+  it("does not retry the portal limiter's own 429, and pauses the gate", async () => {
+    const api = scriptedApi(portalLimit('3'), ok);
+
+    const { result } = await renderQuery(listSecrets(api.adapter));
+
+    expect(api.calls).toHaveLength(1);
+    expect(result.error).toMatchObject({ status: 429, retryAfter: 3 });
+    expect(pausedFor('/api/proxy/apis/v1/secrets')).toBeGreaterThan(0);
   });
 
   it('does not retry a write', async () => {
