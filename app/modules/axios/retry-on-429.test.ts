@@ -158,6 +158,25 @@ describe('the browser client, under the portal query client', () => {
     expect(result.error).toMatchObject({ status: 429, code: 'RATE_LIMIT_EXCEEDED', retryAfter: 1 });
   });
 
+  it('waits out a Retry-After of 5 seconds, the longest it retries', async () => {
+    const api = scriptedApi(coldCache('5'), ok);
+
+    const { result } = await renderQuery(listSecrets(api.adapter));
+
+    expect(result.data).toEqual(LIST);
+    expect(api.calls).toHaveLength(2);
+    expect(api.calls[1] - api.calls[0]).toBeGreaterThanOrEqual(5000);
+  });
+
+  it('does not retry a Retry-After of 0', async () => {
+    const api = scriptedApi(coldCache('0'), ok);
+
+    const { result } = await renderQuery(listSecrets(api.adapter));
+
+    expect(api.calls).toHaveLength(1);
+    expect(result.error).toMatchObject({ status: 429 });
+  });
+
   it('does not wait out a Retry-After longer than 5 seconds', async () => {
     const api = scriptedApi(coldCache('6'), ok);
 
