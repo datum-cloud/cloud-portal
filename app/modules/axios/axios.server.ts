@@ -12,6 +12,7 @@ import {
 } from '@/modules/sentry';
 import { recordUpstreamResponse } from '@/server/observability/upstream-metrics';
 import { env } from '@/utils/env/env.server';
+import { AppError } from '@/utils/errors/app-error';
 import Axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 
 /**
@@ -186,6 +187,9 @@ async function retryWithRotatedSession(error: AxiosError): Promise<AxiosResponse
 }
 
 const onResponseError = async (error: AxiosError): Promise<AxiosResponse> => {
+  // Already handled and logged in a retried request's own chain.
+  if (error instanceof AppError) throw error;
+
   // A failure of the retried request was already transformed by this same
   // interceptor, so it propagates as is.
   const retried = await retryWithRotatedSession(error);

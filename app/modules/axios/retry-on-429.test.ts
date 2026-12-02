@@ -18,6 +18,7 @@ vi.mock('@/server/observability/upstream-metrics', () => ({ recordUpstreamRespon
 const { httpClient } = await import('./axios.client');
 const { http } = await import('./axios.server');
 const { recordUpstreamResponse } = await import('@/server/observability/upstream-metrics');
+const { logger } = await import('@/modules/logger');
 
 type Answer = { status: number; retryAfter?: string; rateLimitClass?: string; data?: unknown };
 
@@ -207,5 +208,16 @@ describe('the server client, in a route loader', () => {
 
     expect(error).toMatchObject({ status: 429 });
     expect(api.calls).toHaveLength(4);
+  });
+
+  it('logs a read that fails after its retries once, with its own URL and status', async () => {
+    const apiError = vi.spyOn(logger, 'apiError').mockImplementation(() => {});
+    const api = scriptedApi(coldCache('1'));
+
+    await settle(http.get('/apis/v1/secrets', { adapter: api.adapter }));
+
+    const logged = apiError.mock.calls.map(([call]) => `${call.method} ${call.url} ${call.status}`);
+    expect(logged).toEqual(['GET /apis/v1/secrets 429']);
+    apiError.mockRestore();
   });
 });
