@@ -29,6 +29,14 @@ function isPortalLimit(data: unknown): boolean {
 }
 
 /**
+ * A `Retry-After` in whole seconds, the delay-seconds of RFC 9110, as
+ * client-go reads it. `parseRetryAfterHeader` reads "1.5" as 1.
+ */
+function isWholeSeconds(value: unknown): boolean {
+  return typeof value === 'string' && /^\d+$/.test(value);
+}
+
+/**
  * A list or a get that the API refused with 429 and a `Retry-After` in whole
  * seconds: a cold watch cache, or the API server's priority-and-fairness and
  * max-in-flight filters. As client-go does, a 429 with no `Retry-After`, or
@@ -39,6 +47,7 @@ function isRefusedRead(error: AxiosError): error is RefusedRead {
   return (
     error.config?.method?.toUpperCase() === 'GET' &&
     error.response?.status === 429 &&
+    isWholeSeconds(error.response.headers['retry-after']) &&
     parseRetryAfterHeader(error.response.headers['retry-after']) !== undefined &&
     !isPortalLimit(error.response.data)
   );

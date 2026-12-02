@@ -200,6 +200,15 @@ describe('the browser client, under the portal query client', () => {
     expect(api.calls).toHaveLength(2);
   });
 
+  it('does not retry a Retry-After that is not whole seconds, as client-go does not', async () => {
+    const api = scriptedApi(coldCache('1.5'), ok);
+
+    const { result } = await renderQuery(listSecrets(api.adapter));
+
+    expect(api.calls).toHaveLength(1);
+    expect(result.error).toMatchObject({ status: 429 });
+  });
+
   it('does not wait out a Retry-After longer than 5 seconds', async () => {
     const api = scriptedApi(coldCache('6'), ok);
 
