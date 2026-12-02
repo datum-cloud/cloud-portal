@@ -18,12 +18,13 @@ vi.mock('@/server/observability/upstream-metrics', () => ({ recordUpstreamRespon
 vi.mock('@sentry/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sentry/react-router')>()),
   addBreadcrumb: vi.fn(),
+  captureException: vi.fn(),
 }));
 const { httpClient } = await import('./axios.client');
 const { http } = await import('./axios.server');
 const { recordUpstreamResponse } = await import('@/server/observability/upstream-metrics');
 const { logger } = await import('@/modules/logger');
-const { addBreadcrumb } = await import('@sentry/react-router');
+const { addBreadcrumb, captureException } = await import('@sentry/react-router');
 
 type Answer = { status: number; retryAfter?: string; rateLimitClass?: string; data?: unknown };
 
@@ -115,6 +116,7 @@ beforeEach(() => {
   resetRateLimitGate();
   vi.mocked(recordUpstreamResponse).mockClear();
   vi.mocked(addBreadcrumb).mockClear();
+  vi.mocked(captureException).mockClear();
 });
 
 afterEach(() => {
@@ -214,6 +216,16 @@ describe('the browser client, under the portal query client', () => {
     expect(api.calls).toHaveLength(1);
     expect(result.error).toMatchObject({ status: 429, retryAfter: 3 });
     expect(pausedFor('/api/proxy/apis/v1/secrets')).toBeGreaterThan(0);
+  });
+
+  it('captures a read that fails after a retry to Sentry once', async () => {
+    const api = scriptedApi(coldCache('1'), { status: 500, data: 'upstream down' });
+
+    const { error } = await settle(httpClient.get('/apis/v1/secrets', { adapter: api.adapter }));
+
+    expect(api.calls).toHaveLength(2);
+    expect(error).toMatchObject({ status: 500 });
+    expect(captureException).toHaveBeenCalledTimes(1);
   });
 
   it('does not retry a write', async () => {
