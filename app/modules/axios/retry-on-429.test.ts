@@ -1,0 +1,187 @@
+import { resetRateLimitGate } from '@/modules/rate-limit';
+import { createQueryClient } from '@/modules/tanstack/query';
+import { QueryObserver, type QueryObserverResult } from '@tanstack/react-query';
+import {
+  AxiosError,
+  AxiosHeaders,
+  type AxiosAdapter,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from 'axios';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Pin Redis to null, as the auth.service suites do, so importing the server
+// axios neither connects nor logs.
+vi.mock('@/modules/redis', () => ({ redisClient: null }));
+vi.mock('@/server/observability/upstream-metrics', () => ({ recordUpstreamResponse: vi.fn() }));
+const { httpClient } = await import('./axios.client');
+const { http } = await import('./axios.server');
+const { recordUpstreamResponse } = await import('@/server/observability/upstream-metrics');
+
+type Answer = { status: number; retryAfter?: string; data?: unknown };
+
+/** The body a cold Kubernetes watch cache answers with (KEP 4568). */
+const COLD_CACHE: Answer['data'] = {
+  kind: 'Status',
+  apiVersion: 'v1',
+  status: 'Failure',
+  message: 'storage is (re)initializing',
+  reason: 'TooManyRequests',
+  code: 429,
+};
+const LIST = { kind: 'SecretList', items: [{ metadata: { name: 'db-password' } }] };
+
+const coldCache = (retryAfter?: string): Answer => ({ status: 429, retryAfter, data: COLD_CACHE });
+const ok: Answer = { status: 200, data: LIST };
+
+/** An API that gives each answer in turn and records the time of each call. */
+function scriptedApi(...answers: Answer[]) {
+  const calls: number[] = [];
+  // The fetch, xhr and http adapters all give response header names in lower case.
+  const adapter: AxiosAdapter = (config: InternalAxiosRequestConfig) => {
+    const answer = answers[Math.min(calls.length, answers.length - 1)];
+    calls.push(Date.now());
+    const headers = new AxiosHeaders();
+    if (answer.retryAfter !== undefined) headers.set('retry-after', answer.retryAfter);
+    const response: AxiosResponse = {
+      data: answer.data,
+      status: answer.status,
+      statusText: '',
+      headers,
+      config,
+    };
+    if (answer.status >= 400) {
+      return Promise.reject(
+        new AxiosError(
+          `Request failed with status code ${answer.status}`,
+          AxiosError.ERR_BAD_REQUEST,
+          config,
+          null,
+          response
+        )
+      );
+    }
+    return Promise.resolve(response);
+  };
+  return { adapter, calls };
+}
+
+/** Lets the timers run, and gives the request's outcome without an unhandled rejection. */
+async function settle<T>(request: Promise<T>) {
+  const outcome = request.then(
+    (value) => ({ value, error: undefined }),
+    (error: unknown) => ({ value: undefined, error })
+  );
+  await vi.runAllTimersAsync();
+  return outcome;
+}
+
+/** Runs a query as a page does, and keeps every status the page would render. */
+async function renderQuery(queryFn: () => Promise<unknown>) {
+  const observer = new QueryObserver(createQueryClient(), { queryKey: ['secrets'], queryFn });
+  const seen: Array<QueryObserverResult['status']> = [];
+  const settled = new Promise<QueryObserverResult>((resolve) => {
+    observer.subscribe((result) => {
+      seen.push(result.status);
+      if (result.status !== 'pending' && result.fetchStatus === 'idle') resolve(result);
+    });
+  });
+  await vi.runAllTimersAsync();
+  return { result: await settled, seen };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  resetRateLimitGate();
+  vi.mocked(recordUpstreamResponse).mockClear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('the browser client, under the portal query client', () => {
+  const listSecrets = (adapter: AxiosAdapter) => () =>
+    httpClient.get<unknown>('/apis/v1/secrets', { adapter }).then((response) => response.data);
+
+  it('shows the data, not an error, when the API answers 429 with Retry-After and then 200', async () => {
+    const api = scriptedApi(coldCache('1'), ok);
+
+    const { result, seen } = await renderQuery(listSecrets(api.adapter));
+
+    expect(result.status).toBe('success');
+    expect(result.data).toEqual(LIST);
+    expect(seen).not.toContain('error');
+    expect(api.calls).toHaveLength(2);
+    expect(api.calls[1] - api.calls[0]).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('stops after 3 retries and shows the rate-limit error', async () => {
+    const api = scriptedApi(coldCache('1'));
+
+    const { result } = await renderQuery(listSecrets(api.adapter));
+
+    expect(api.calls).toHaveLength(4);
+    expect(result.status).toBe('error');
+    expect(result.error).toMatchObject({ status: 429, code: 'RATE_LIMIT_EXCEEDED', retryAfter: 1 });
+  });
+
+  it('does not wait out a Retry-After longer than 5 seconds', async () => {
+    const api = scriptedApi(coldCache('6'), ok);
+
+    const { result } = await renderQuery(listSecrets(api.adapter));
+
+    expect(api.calls).toHaveLength(1);
+    expect(result.error).toMatchObject({ status: 429, retryAfter: 6 });
+  });
+
+  it('does not retry a 429 with no Retry-After, as client-go does not', async () => {
+    const api = scriptedApi(coldCache(), ok);
+
+    const { result } = await renderQuery(listSecrets(api.adapter));
+
+    expect(api.calls).toHaveLength(1);
+    expect(result.error).toMatchObject({ status: 429 });
+  });
+
+  it('does not retry a write', async () => {
+    const api = scriptedApi(coldCache('1'), ok);
+
+    const { error } = await settle(
+      httpClient.post('/apis/v1/secrets', {}, { adapter: api.adapter })
+    );
+
+    expect(error).toMatchObject({ status: 429 });
+    expect(api.calls).toHaveLength(1);
+  });
+});
+
+describe('the server client, in a route loader', () => {
+  it('returns the data when the API answers 429 with Retry-After and then 200', async () => {
+    const api = scriptedApi(coldCache('1'), ok);
+
+    const { value } = await settle(http.get('/apis/v1/secrets', { adapter: api.adapter }));
+
+    expect(value?.data).toEqual(LIST);
+    expect(api.calls).toHaveLength(2);
+    expect(api.calls[1] - api.calls[0]).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('counts each upstream answer once', async () => {
+    const api = scriptedApi(coldCache('1'), ok);
+
+    await settle(http.get('/apis/v1/secrets', { adapter: api.adapter }));
+
+    const statuses = vi.mocked(recordUpstreamResponse).mock.calls.map(([call]) => call.status);
+    expect(statuses).toEqual([429, 200]);
+  });
+
+  it('stops after 3 retries and throws the 429', async () => {
+    const api = scriptedApi(coldCache('1'));
+
+    const { error } = await settle(http.get('/apis/v1/secrets', { adapter: api.adapter }));
+
+    expect(error).toMatchObject({ status: 429 });
+    expect(api.calls).toHaveLength(4);
+  });
+});

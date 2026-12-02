@@ -1,4 +1,5 @@
 import { type K8sStatus, isK8sStatus, parseK8sStatusError } from './k8s-error';
+import { retryRefusedReads } from './retry-on-429';
 import { gateAxiosRequest, rateLimitErrorFromAxios } from '@/modules/rate-limit/axios-gate';
 import {
   isKubernetesResource,
@@ -16,6 +17,7 @@ export const PROXY_URL = '/api/proxy';
 /**
  * Client-side axios instance for React Query hooks.
  * - Routes through /api/proxy (session cookie auth)
+ * - Retries a list or a get refused with a short 429, after its Retry-After
  * - Handles 401 → re-auth, returning to the current page
  * - Transforms errors into AppError objects with user-friendly messages
  * - Captures errors to Sentry
@@ -157,7 +159,7 @@ function appErrorFromRaw(error: AxiosError, httpStatus: number): AppError {
 }
 
 const onResponseError = (error: AxiosError): Promise<never> => {
-  // Already handled: the rate limit gate's error.
+  // Already handled: a retried request's own chain, or the rate limit gate.
   if (error instanceof AppError) return Promise.reject(error);
 
   const rateLimited = rateLimitErrorFromAxios(error, getErrorMessage(error).requestId);
@@ -204,6 +206,8 @@ const onResponseError = (error: AxiosError): Promise<never> => {
   return Promise.reject(appError);
 };
 
+// First, so that the retry sees the raw AxiosError.
+retryRefusedReads(httpClient);
 httpClient.interceptors.request.use(onRequest, onRequestError);
 httpClient.interceptors.response.use(onResponse, onResponseError);
 
