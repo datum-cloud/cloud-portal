@@ -157,6 +157,9 @@ function appErrorFromRaw(error: AxiosError, httpStatus: number): AppError {
 }
 
 const onResponseError = (error: AxiosError): Promise<never> => {
+  // Already handled: the rate limit gate's error.
+  if (error instanceof AppError) return Promise.reject(error);
+
   const rateLimited = rateLimitErrorFromAxios(error, getErrorMessage(error).requestId);
   if (rateLimited) return Promise.reject(rateLimited);
 
