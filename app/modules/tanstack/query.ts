@@ -7,8 +7,9 @@ import { QueryClient, environmentManager } from '@tanstack/react-query';
  *
  * One quick retry covers transient network blips without compounding
  * latency for users on slower connections. Expected user-facing statuses
- * (401/403/404/429) are deterministic — retrying them only doubles error
- * volume and delays the error state, so they never retry. A 504 is a gateway
+ * (401/403/404/429) never retry here — retrying them only doubles error
+ * volume and delays the error state. The axios clients retry a 429 that
+ * asks for a short wait, before it reaches the query. A 504 is a gateway
  * timeout that already waited out the upstream deadline; retrying it would
  * stack a second full timeout on top, so it is skipped too. A 502 is still
  * retried because it can come from a transient upstream restart.
