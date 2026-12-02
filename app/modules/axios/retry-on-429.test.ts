@@ -40,6 +40,16 @@ const COLD_CACHE: Answer['data'] = {
 const LIST = { kind: 'SecretList', items: [{ metadata: { name: 'db-password' } }] };
 
 const coldCache = (retryAfter?: string): Answer => ({ status: 429, retryAfter, data: COLD_CACHE });
+
+/**
+ * The API server's priority-and-fairness and max-in-flight filters: a 429
+ * with a plain-text body, not a Kubernetes Status.
+ */
+const apiFilter = (retryAfter: string): Answer => ({
+  status: 429,
+  retryAfter,
+  data: 'Too many requests, please try again later.\n',
+});
 const ok: Answer = { status: 200, data: LIST };
 
 /**
@@ -180,6 +190,16 @@ describe('the browser client, under the portal query client', () => {
     expect(result.error).toMatchObject({ status: 429 });
   });
 
+  it("retries the API server's own filters' 429, which has a plain-text body", async () => {
+    const api = scriptedApi(apiFilter('1'), ok);
+
+    const { result } = await renderQuery(listSecrets(api.adapter));
+
+    expect(result.status).toBe('success');
+    expect(result.data).toEqual(LIST);
+    expect(api.calls).toHaveLength(2);
+  });
+
   it('does not wait out a Retry-After longer than 5 seconds', async () => {
     const api = scriptedApi(coldCache('6'), ok);
 
@@ -241,6 +261,15 @@ describe('the browser client, under the portal query client', () => {
 });
 
 describe('the server client, in a route loader', () => {
+  it("returns the data after the API server's own filters' 429", async () => {
+    const api = scriptedApi(apiFilter('1'), ok);
+
+    const { value } = await settle(http.get('/apis/v1/secrets', { adapter: api.adapter }));
+
+    expect(value?.data).toEqual(LIST);
+    expect(api.calls).toHaveLength(2);
+  });
+
   it('returns the data when the API answers 429 with Retry-After and then 200', async () => {
     const api = scriptedApi(coldCache('1'), ok);
 

@@ -1,4 +1,3 @@
-import { isK8sStatus } from './k8s-error';
 import { parseRetryAfterHeader } from '@/utils/errors/axios';
 import type { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
 import { attach } from 'retry-axios';
@@ -16,24 +15,32 @@ const MAX_RETRY_AFTER_MS = 5_000;
 type RefusedRead = AxiosError & { response: AxiosResponse };
 
 /**
- * A list or a get that the API refused with 429 and a `Retry-After` in whole
- * seconds. As client-go does, a 429 with no `Retry-After`, or with a date, is
- * not retried, and neither is a write. A `Retry-After` of 0 is not retried.
- *
- * Only a Kubernetes Status with reason TooManyRequests is the API's refusal.
  * The portal's own rate limiter answers 429 in its own error format, and its
  * `Retry-After` is short at the end of a window. That 429 must reach the rate
- * limit gate at once, so it is not retried. The `X-RateLimit-Class` header
- * cannot tell the two apart: the limiter sets it before the proxy runs.
+ * limit gate at once. The `X-RateLimit-Class` header cannot tell it from the
+ * API's: the limiter sets it before the proxy runs.
+ */
+function isPortalLimit(data: unknown): boolean {
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    (data as { code?: unknown }).code === 'RATE_LIMIT_EXCEEDED'
+  );
+}
+
+/**
+ * A list or a get that the API refused with 429 and a `Retry-After` in whole
+ * seconds: a cold watch cache, or the API server's priority-and-fairness and
+ * max-in-flight filters. As client-go does, a 429 with no `Retry-After`, or
+ * with a date, is not retried, and neither is a write. A `Retry-After` of 0
+ * is not retried, and neither is the portal limiter's own 429.
  */
 function isRefusedRead(error: AxiosError): error is RefusedRead {
-  const data: unknown = error.response?.data;
   return (
     error.config?.method?.toUpperCase() === 'GET' &&
     error.response?.status === 429 &&
     parseRetryAfterHeader(error.response.headers['retry-after']) !== undefined &&
-    isK8sStatus(data) &&
-    data.reason === 'TooManyRequests'
+    !isPortalLimit(error.response.data)
   );
 }
 
