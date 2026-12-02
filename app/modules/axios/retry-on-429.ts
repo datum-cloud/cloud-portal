@@ -4,15 +4,13 @@ import type { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
 import { attach } from 'retry-axios';
 
 /** Retries after the first answer; a page makes at most four calls for one read. */
-export const RATE_LIMIT_MAX_RETRIES = 3;
+const MAX_RETRIES = 3;
 
 /**
- * The longest `Retry-After` the portal waits out, in milliseconds. A cold
- * Kubernetes watch cache asks for 1 second, and for 5 only after it has been
- * down for about 27 seconds. A longer wait is a real rate limit (ours are 60
- * and 900 seconds), and the user sees its error at once.
+ * The longest `Retry-After` the portal waits out, in milliseconds. A longer
+ * wait is a real rate limit, and the user sees its error at once.
  */
-export const RATE_LIMIT_MAX_RETRY_AFTER_MS = 5_000;
+const MAX_RETRY_AFTER_MS = 5_000;
 
 /**
  * A list or a get that the API refused with 429 and a `Retry-After` in whole
@@ -53,8 +51,8 @@ export function retryRefusedReads(
   onRetry?: (error: AxiosError) => void
 ): void {
   instance.defaults.raxConfig = {
-    retry: RATE_LIMIT_MAX_RETRIES,
-    maxRetryAfter: RATE_LIMIT_MAX_RETRY_AFTER_MS,
+    retry: MAX_RETRIES,
+    maxRetryAfter: MAX_RETRY_AFTER_MS,
     shouldRetry: isRefusedRead,
     onRetryAttempt: (error) => {
       onRetry?.(error);
