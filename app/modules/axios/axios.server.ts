@@ -1,5 +1,5 @@
 import { getRequestContext } from './request-context';
-import { retryRefusedReads } from './retry-on-429';
+import { alreadyHandled, retryRefusedReads } from './retry-on-429';
 import { createUpstreamErrorHandler } from './upstream-error.server';
 import { UPSTREAM_TIMEOUT_MS } from './upstream-timeout';
 import { logger } from '@/modules/logger';
@@ -88,15 +88,8 @@ const onRequestError = (error: AxiosError): Promise<AxiosError> => {
   return Promise.reject(error);
 };
 
-/**
- * A retried request's response passes this interceptor twice: in its own
- * chain, and in the chain of the request that retried it. Count it once.
- */
-const handledResponses = new WeakSet<AxiosResponse>();
-
 const onResponse = (response: AxiosResponse): AxiosResponse => {
-  if (handledResponses.has(response)) return response;
-  handledResponses.add(response);
+  if (alreadyHandled(response)) return response;
   const config = response.config as any;
 
   // Log API calls if enabled

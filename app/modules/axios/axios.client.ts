@@ -1,5 +1,5 @@
 import { type K8sStatus, isK8sStatus, parseK8sStatusError } from './k8s-error';
-import { retryRefusedReads } from './retry-on-429';
+import { alreadyHandled, retryRefusedReads } from './retry-on-429';
 import { gateAxiosRequest, rateLimitErrorFromAxios } from '@/modules/rate-limit/axios-gate';
 import {
   isKubernetesResource,
@@ -43,6 +43,7 @@ const onRequestError = (error: AxiosError): Promise<AxiosError> => {
 };
 
 const onResponse = (response: AxiosResponse): AxiosResponse => {
+  if (alreadyHandled(response)) return response;
   const config = response.config as any;
 
   // Add API breadcrumb for user journey tracking

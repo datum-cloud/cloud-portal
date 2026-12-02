@@ -1,5 +1,5 @@
 import { isK8sStatus } from './k8s-error';
-import type { AxiosError, AxiosInstance } from 'axios';
+import type { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
 import { attach } from 'retry-axios';
 
 /** Retries after the first answer; a page makes at most four calls for one read. */
@@ -61,4 +61,18 @@ export function retryRefusedReads(
     },
   };
   attach(instance);
+}
+
+const handledResponses = new WeakSet<AxiosResponse>();
+
+/**
+ * A retried request's response passes the instance's success interceptor
+ * twice: in its own chain, and in the chain of the request that retried it.
+ * True on the second pass, so that the interceptor counts, logs and records a
+ * breadcrumb once.
+ */
+export function alreadyHandled(response: AxiosResponse): boolean {
+  if (handledResponses.has(response)) return true;
+  handledResponses.add(response);
+  return false;
 }

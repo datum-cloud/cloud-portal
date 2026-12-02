@@ -15,10 +15,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // axios neither connects nor logs.
 vi.mock('@/modules/redis', () => ({ redisClient: null }));
 vi.mock('@/server/observability/upstream-metrics', () => ({ recordUpstreamResponse: vi.fn() }));
+vi.mock('@sentry/react-router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@sentry/react-router')>()),
+  addBreadcrumb: vi.fn(),
+}));
 const { httpClient } = await import('./axios.client');
 const { http } = await import('./axios.server');
 const { recordUpstreamResponse } = await import('@/server/observability/upstream-metrics');
 const { logger } = await import('@/modules/logger');
+const { addBreadcrumb } = await import('@sentry/react-router');
 
 type Answer = { status: number; retryAfter?: string; rateLimitClass?: string; data?: unknown };
 
@@ -109,6 +114,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   resetRateLimitGate();
   vi.mocked(recordUpstreamResponse).mockClear();
+  vi.mocked(addBreadcrumb).mockClear();
 });
 
 afterEach(() => {
@@ -129,6 +135,17 @@ describe('the browser client, under the portal query client', () => {
     expect(seen).not.toContain('error');
     expect(api.calls).toHaveLength(2);
     expect(api.calls[1] - api.calls[0]).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('adds one breadcrumb for a read that succeeds after a retry', async () => {
+    const api = scriptedApi(coldCache('1'), ok);
+
+    await renderQuery(listSecrets(api.adapter));
+
+    const statuses = vi
+      .mocked(addBreadcrumb)
+      .mock.calls.map(([crumb]) => (crumb.data as { status?: number } | undefined)?.status);
+    expect(statuses).toEqual([200]);
   });
 
   it('stops after 3 retries and shows the rate-limit error', async () => {
