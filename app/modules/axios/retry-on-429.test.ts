@@ -119,6 +119,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('the browser client, under the portal query client', () => {
@@ -264,6 +265,5 @@ describe('the server client, in a route loader', () => {
 
     const logged = apiError.mock.calls.map(([call]) => `${call.method} ${call.url} ${call.status}`);
     expect(logged).toEqual(['GET /apis/v1/secrets 429']);
-    apiError.mockRestore();
   });
 });
