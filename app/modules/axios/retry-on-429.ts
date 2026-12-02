@@ -12,6 +12,9 @@ const MAX_RETRIES = 3;
  */
 const MAX_RETRY_AFTER_MS = 5_000;
 
+/** An error that the retry takes: it always has its 429 response. */
+type RefusedRead = AxiosError & { response: AxiosResponse };
+
 /**
  * A list or a get that the API refused with 429 and a `Retry-After` in whole
  * seconds. As client-go does, a 429 with no `Retry-After`, or with a date, is
@@ -23,7 +26,7 @@ const MAX_RETRY_AFTER_MS = 5_000;
  * limit gate at once, so it is not retried. The `X-RateLimit-Class` header
  * cannot tell the two apart: the limiter sets it before the proxy runs.
  */
-function isRefusedRead(error: AxiosError): boolean {
+function isRefusedRead(error: AxiosError): error is RefusedRead {
   const data: unknown = error.response?.data;
   return (
     error.config?.method?.toUpperCase() === 'GET' &&
@@ -48,14 +51,15 @@ function isRefusedRead(error: AxiosError): boolean {
  */
 export function retryRefusedReads(
   instance: AxiosInstance,
-  onRetry?: (error: AxiosError) => void
+  onRetry?: (error: RefusedRead) => void
 ): void {
   instance.defaults.raxConfig = {
     retry: MAX_RETRIES,
     maxRetryAfter: MAX_RETRY_AFTER_MS,
     shouldRetry: isRefusedRead,
+    // retry-axios calls onRetryAttempt only for an error that shouldRetry took.
     onRetryAttempt: (error) => {
-      onRetry?.(error);
+      onRetry?.(error as RefusedRead);
       return Promise.resolve();
     },
   };

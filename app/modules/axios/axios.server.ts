@@ -214,7 +214,7 @@ retryRefusedReads(http, (error) =>
   recordUpstreamResponse({
     method: error.config?.method,
     url: error.config?.url,
-    status: error.response?.status ?? 'network',
+    status: error.response.status,
   })
 );
 http.interceptors.request.use(onRequest, onRequestError);
