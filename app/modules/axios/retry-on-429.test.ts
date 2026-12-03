@@ -380,6 +380,26 @@ describe('the server client, in a route loader', () => {
     expect(recordUpstreamResponse).toHaveBeenCalledWith(expect.objectContaining({ status: 429 }));
   });
 
+  it('does not start the wait when the caller cancels between the 429 and its wait', async () => {
+    const api = scriptedApi({ ...coldCache('5'), after: 1_000 }, ok);
+    const controller = new AbortController();
+    const settled = outcome(
+      http.get('/apis/v1/secrets', { adapter: api.adapter, signal: controller.signal })
+    );
+
+    // Runs the 429's timer only: retry-axios's own timer of 0 ms, before the
+    // wait, is still to run when the caller cancels.
+    await vi.advanceTimersToNextTimerAsync();
+    controller.abort();
+    const canceledAt = Date.now();
+    await vi.runAllTimersAsync();
+    const { error, at } = await settled;
+
+    expect(at).toBe(canceledAt);
+    expect(api.calls).toHaveLength(1);
+    expect(error).toMatchObject({ cause: { code: 'ERR_CANCELED' } });
+  });
+
   it('sends no retry when the deadline passes during the wait, and times out', async () => {
     const api = scriptedApi(coldCache('5'), ok);
     const settled = outcome(http.get('/apis/v1/secrets', { adapter: api.adapter }));
