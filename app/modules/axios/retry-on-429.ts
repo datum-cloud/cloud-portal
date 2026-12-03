@@ -11,14 +11,14 @@ const MAX_RETRIES = 3;
  */
 const MAX_RETRY_AFTER_MS = 5_000;
 
-/** An error that the retry takes: it always has its 429 response. */
-type RefusedRead = AxiosError & { response: AxiosResponse };
-
 /**
  * A read's config. Its deadline is set on its first attempt and goes with
  * the config to each retry, as axios keeps a config key that it does not know.
  */
 type ReadConfig = InternalAxiosRequestConfig & { __readDeadline?: number };
+
+/** An error that the retry takes: it always has its config and its 429 response. */
+type RefusedRead = AxiosError & { config: ReadConfig; response: AxiosResponse };
 
 /**
  * Sets the read's deadline once, on its first attempt: the request's
@@ -99,12 +99,13 @@ export function retryRefusedReads(
     shouldRetry: isRefusedRead,
     // retry-axios calls onRetryAttempt only for an error that shouldRetry took.
     onRetryAttempt: (error) => {
-      onRetry?.(error as RefusedRead);
+      const refused = error as RefusedRead;
+      onRetry?.(refused);
+      refused.config.timeout = timeLeft(refused.config);
       return Promise.resolve();
     },
   };
   attach(instance);
-  // Registered first, so it runs after the instance's own request interceptors.
   instance.interceptors.request.use(setDeadline);
 }
 

@@ -351,4 +351,13 @@ describe('the server client, in a route loader', () => {
     expect(api.calls).toHaveLength(1);
     expect(at - api.calls[0]).toBe(58_000);
   });
+
+  it('gives a retry only the time that is left of the 60 seconds', async () => {
+    const api = scriptedApi({ ...coldCache('1'), after: 10_000 }, ok);
+
+    const { value } = await settle(http.get('/apis/v1/secrets', { adapter: api.adapter }));
+
+    expect(value?.data).toEqual(LIST);
+    expect(api.timeouts).toEqual([60_000, 49_000]);
+  });
 });
