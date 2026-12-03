@@ -65,9 +65,12 @@ export function createUserGqlService() {
       const startTime = Date.now();
 
       try {
+        // activeOnly drops sessions whose Zitadel expiry has passed. The
+        // current device can fall out of this list while its refresh token
+        // still works; includeCurrentSession puts it back.
         const data = await runGqlQuery(
           'UserSessions',
-          { sessions: sessionSelection },
+          { sessions: [{ activeOnly: true }, sessionSelection] },
           {
             type: 'user',
             userId,

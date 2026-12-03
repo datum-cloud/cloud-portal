@@ -4,6 +4,7 @@ import {
   toUpdateUserPreferencesPayload,
   type ComMiloapisIamV1Alpha1User,
   toUserIdentityList,
+  toUserActiveSession,
   toUserActiveSessionList,
   toPasskeyList,
 } from './user.adapter';
@@ -17,12 +18,14 @@ import {
 } from './user.schema';
 import {
   GoMiloapisComMiloPkgApisIdentityV1Alpha1PasskeyList,
+  GoMiloapisComMiloPkgApisIdentityV1Alpha1Session,
   GoMiloapisComMiloPkgApisIdentityV1Alpha1SessionList,
   GoMiloapisComMiloPkgApisIdentityV1Alpha1UserIdentityList,
   deleteIdentityMiloapisComV1Alpha1Session,
   listIdentityMiloapisComV1Alpha1Passkey,
   listIdentityMiloapisComV1Alpha1Session,
   listIdentityMiloapisComV1Alpha1UserIdentity,
+  readIdentityMiloapisComV1Alpha1Session,
 } from '@/modules/control-plane/identity';
 import { client } from '@/modules/control-plane/shared/client.gen';
 import { logger } from '@/modules/logger';
@@ -231,6 +234,33 @@ export function createUserService() {
         );
       } catch (error) {
         logger.error(`${SERVICE_NAME}.getUserActiveSessions failed`, error as Error);
+        throw mapApiError(error);
+      }
+    },
+
+    /**
+     * Get one session by ID. The gateway has no single-session query, so this
+     * reads the identity API through the user-scoped control-plane path.
+     */
+    async getUserActiveSession(userId: string, sessionId: string): Promise<UserActiveSession> {
+      const startTime = Date.now();
+
+      try {
+        const response = await readIdentityMiloapisComV1Alpha1Session({
+          baseURL: getUserScopedBase(userId),
+          path: { name: sessionId },
+        });
+
+        logger.service(SERVICE_NAME, 'getUserActiveSession', {
+          input: { userId },
+          duration: Date.now() - startTime,
+        });
+
+        return toUserActiveSession(
+          response.data as GoMiloapisComMiloPkgApisIdentityV1Alpha1Session
+        );
+      } catch (error) {
+        logger.error(`${SERVICE_NAME}.getUserActiveSession failed`, error as Error);
         throw mapApiError(error);
       }
     },

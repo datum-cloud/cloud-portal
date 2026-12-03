@@ -1,5 +1,7 @@
 import { createUserGqlService, userKeys } from './user.gql-service';
 import type { UserActiveSession } from './user.schema';
+import { createUserService } from './user.service';
+import { includeCurrentSession } from './user.sessions';
 import {
   useMutation,
   useQuery,
@@ -14,14 +16,24 @@ import { useEffect, useRef } from 'react';
  *
  * The gateway calls milo's identity API for raw sessions and decorates each
  * with parsed user-agent and resolved geolocation before returning.
+ *
+ * Only sessions that have not expired come back. When `currentSessionId` (the
+ * ID token's `sid`) is not among them, that one session is read from the
+ * identity API and put first, so the device in use is always listed.
  */
 export function useUserActiveSessionsGql(
   userId: string,
-  options?: Omit<UseQueryOptions<UserActiveSession[]>, 'queryKey' | 'queryFn'>
+  options?: Omit<UseQueryOptions<UserActiveSession[]>, 'queryKey' | 'queryFn'>,
+  currentSessionId?: string | null
 ) {
   return useQuery({
     queryKey: userKeys.activeSessions(userId),
-    queryFn: () => createUserGqlService().listSessions(userId),
+    queryFn: async () => {
+      const sessions = await createUserGqlService().listSessions(userId);
+      return includeCurrentSession(sessions, currentSessionId, (sessionId) =>
+        createUserService().getUserActiveSession(userId, sessionId)
+      );
+    },
     enabled: !!userId,
     ...options,
   });
