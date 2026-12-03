@@ -1,4 +1,5 @@
 import { getRequestContext } from './request-context';
+import { alreadyHandled, retryRefusedReads } from './retry-on-429';
 import { createUpstreamErrorHandler } from './upstream-error.server';
 import { UPSTREAM_TIMEOUT_MS } from './upstream-timeout';
 import { logger } from '@/modules/logger';
@@ -11,11 +12,13 @@ import {
 } from '@/modules/sentry';
 import { recordUpstreamResponse } from '@/server/observability/upstream-metrics';
 import { env } from '@/utils/env/env.server';
+import { AppError } from '@/utils/errors/app-error';
 import Axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 
 /**
  * Server-side axios instance for SSR loaders and actions.
  * - Connects directly to API_URL (no proxy)
+ * - Retries a list or a get refused with a short 429, after its Retry-After
  * - Auto-injects Authorization header from AsyncLocalStorage
  * - Auto-injects X-Request-ID for tracing
  * - Forwards browser User-Agent from request context when set
@@ -86,6 +89,7 @@ const onRequestError = (error: AxiosError): Promise<AxiosError> => {
 };
 
 const onResponse = (response: AxiosResponse): AxiosResponse => {
+  if (alreadyHandled(response)) return response;
   const config = response.config as any;
 
   // Log API calls if enabled
@@ -176,6 +180,9 @@ async function retryWithRotatedSession(error: AxiosError): Promise<AxiosResponse
 }
 
 const onResponseError = async (error: AxiosError): Promise<AxiosResponse> => {
+  // Already handled and logged in a retried request's own chain.
+  if (error instanceof AppError) throw error;
+
   // A failure of the retried request was already transformed by this same
   // interceptor, so it propagates as is.
   const retried = await retryWithRotatedSession(error);
@@ -201,6 +208,15 @@ const onResponseError = async (error: AxiosError): Promise<AxiosResponse> => {
   return transformUpstreamError(error);
 };
 
+// First, so that the retry sees the raw AxiosError. A retried 429 never
+// reaches onResponseError, so it is counted here.
+retryRefusedReads(http, (error) =>
+  recordUpstreamResponse({
+    method: error.config?.method,
+    url: error.config?.url,
+    status: error.response.status,
+  })
+);
 http.interceptors.request.use(onRequest, onRequestError);
 http.interceptors.response.use(onResponse, onResponseError);
 

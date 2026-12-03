@@ -1,8 +1,28 @@
-import { appErrorFromSerialized } from './axios.client';
+import { appErrorFromSerialized, httpClient } from './axios.client';
+import { notePaused, resetRateLimitGate } from '@/modules/rate-limit';
 import { PERMISSION_DENIED_MESSAGE } from '@/utils/errors/authorization-message';
 import { rbacDenial } from '@/utils/errors/rbac-denial.fixture';
 import { AxiosError } from 'axios';
-import { describe, expect, it } from 'vitest';
+import type { AxiosAdapter } from 'axios';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+beforeEach(() => {
+  resetRateLimitGate();
+});
+
+describe('the browser client', () => {
+  it('rejects a request that the rate limit gate holds with a 429, not a 500', async () => {
+    const adapter = vi.fn<AxiosAdapter>();
+    notePaused('interactive', 30);
+
+    const error: unknown = await httpClient
+      .get('/apis/v1/secrets', { adapter })
+      .catch((e: unknown) => e);
+
+    expect(adapter).not.toHaveBeenCalled();
+    expect(error).toMatchObject({ status: 429, code: 'RATE_LIMIT_EXCEEDED', retryAfter: 30 });
+  });
+});
 
 const RAW = rbacDenial({
   verb: 'patch',
