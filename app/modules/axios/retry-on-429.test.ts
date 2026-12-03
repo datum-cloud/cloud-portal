@@ -360,4 +360,23 @@ describe('the server client, in a route loader', () => {
     expect(value?.data).toEqual(LIST);
     expect(api.timeouts).toEqual([60_000, 49_000]);
   });
+
+  it('ends the wait when the caller cancels, and sends no other request', async () => {
+    const api = scriptedApi(coldCache('5'), ok);
+    const controller = new AbortController();
+    const settled = outcome(
+      http.get('/apis/v1/secrets', { adapter: api.adapter, signal: controller.signal })
+    );
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    controller.abort();
+    const canceledAt = Date.now();
+    await vi.runAllTimersAsync();
+    const { error, at } = await settled;
+
+    expect(at).toBe(canceledAt);
+    expect(api.calls).toHaveLength(1);
+    expect(error).toMatchObject({ cause: { code: 'ERR_CANCELED' } });
+    expect(recordUpstreamResponse).toHaveBeenCalledWith(expect.objectContaining({ status: 429 }));
+  });
 });

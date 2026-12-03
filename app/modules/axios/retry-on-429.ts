@@ -1,5 +1,11 @@
 import { parseRetryAfterHeader } from '@/utils/errors/axios';
-import type { AxiosError, AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import {
+  CanceledError,
+  type AxiosError,
+  type AxiosInstance,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 import { attach } from 'retry-axios';
 
 /** Retries after the first answer; a page makes at most four calls for one read. */
@@ -74,20 +80,48 @@ function isRefusedRead(error: AxiosError): error is RefusedRead {
     return false;
   }
   const wait = retryAfterMs(error.response);
-  return wait !== undefined && wait < timeLeft(error.config) && !isPortalLimit(error.response.data);
+  return (
+    wait !== undefined &&
+    wait <= MAX_RETRY_AFTER_MS &&
+    wait < timeLeft(error.config) &&
+    !isPortalLimit(error.response.data)
+  );
+}
+
+/**
+ * Waits out the `Retry-After` of a read that the retry took. A cancel by the
+ * caller ends the wait at once with axios's own CanceledError, and no retry
+ * goes out.
+ */
+function waitOut(refused: RefusedRead): Promise<void> {
+  const { config } = refused;
+  const { signal } = config;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new CanceledError(undefined, config));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener?.('abort', onAbort);
+      resolve();
+    }, retryAfterMs(refused.response));
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener?.('abort', onAbort, { once: true });
+  });
 }
 
 /**
  * Retries a list or a get that the server refused with 429, after the
  * server's `Retry-After`, as client-go does. A Kubernetes API server answers
  * 429 while a watch cache warms up (KEP 4568); the API answers within about
- * a second.
+ * a second. As in client-go, the attempts and the waits of one read share
+ * its deadline, and a cancel by the caller ends a wait.
  *
  * Call it before the instance's own interceptors: the retry must see the raw
  * AxiosError. The retried request goes through every interceptor again, and
  * its result then reaches the original request's interceptors too, so they
- * pass an already-handled result through. `onRetry` sees each 429 that is
- * retried; the interceptors see only the last answer.
+ * pass an already-handled result through. `onRetry` sees each 429 that the
+ * retry takes, before its wait; the interceptors see only the last answer.
  */
 export function retryRefusedReads(
   instance: AxiosInstance,
@@ -95,14 +129,17 @@ export function retryRefusedReads(
 ): void {
   instance.defaults.raxConfig = {
     retry: MAX_RETRIES,
-    maxRetryAfter: MAX_RETRY_AFTER_MS,
+    // The wait is waitOut's, which a cancel ends; retry-axios's own timer is 0.
+    checkRetryAfter: false,
+    backoffType: 'static',
+    retryDelay: 0,
     shouldRetry: isRefusedRead,
     // retry-axios calls onRetryAttempt only for an error that shouldRetry took.
-    onRetryAttempt: (error) => {
+    onRetryAttempt: async (error) => {
       const refused = error as RefusedRead;
       onRetry?.(refused);
+      await waitOut(refused);
       refused.config.timeout = timeLeft(refused.config);
-      return Promise.resolve();
     },
   };
   attach(instance);
