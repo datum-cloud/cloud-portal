@@ -1,5 +1,5 @@
 import { parseRetryAfterHeader } from '@/utils/errors/axios';
-import type { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
+import type { AxiosError, AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { attach } from 'retry-axios';
 
 /** Retries after the first answer; a page makes at most four calls for one read. */
@@ -13,6 +13,27 @@ const MAX_RETRY_AFTER_MS = 5_000;
 
 /** An error that the retry takes: it always has its 429 response. */
 type RefusedRead = AxiosError & { response: AxiosResponse };
+
+/**
+ * A read's config. Its deadline is set on its first attempt and goes with
+ * the config to each retry, as axios keeps a config key that it does not know.
+ */
+type ReadConfig = InternalAxiosRequestConfig & { __readDeadline?: number };
+
+/**
+ * Sets the read's deadline once, on its first attempt: the request's
+ * `timeout` from now. Each retry then has only the time that is left. Both
+ * clients set a timeout; a request with none has no time for a retry.
+ */
+function setDeadline(config: ReadConfig): ReadConfig {
+  config.__readDeadline ??= Date.now() + (config.timeout ?? 0);
+  return config;
+}
+
+/** The time, in milliseconds, that the read has left before its deadline. */
+function timeLeft(config: ReadConfig): number {
+  return (config.__readDeadline ?? 0) - Date.now();
+}
 
 /**
  * The portal's own rate limiter answers 429 in its own error format, and its
@@ -29,11 +50,15 @@ function isPortalLimit(data: unknown): boolean {
 }
 
 /**
- * A `Retry-After` in whole seconds, the delay-seconds of RFC 9110, as
- * client-go reads it. `parseRetryAfterHeader` reads "1.5" as 1.
+ * The wait that a 429 asks for, in milliseconds: a `Retry-After` in whole
+ * seconds, the delay-seconds of RFC 9110, as client-go reads it. A date, 0
+ * and a fraction give none; `parseRetryAfterHeader` alone reads "1.5" as 1.
  */
-function isWholeSeconds(value: unknown): boolean {
-  return typeof value === 'string' && /^\d+$/.test(value);
+function retryAfterMs(response: AxiosResponse): number | undefined {
+  const value: unknown = response.headers['retry-after'];
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return undefined;
+  const seconds = parseRetryAfterHeader(value);
+  return seconds === undefined ? undefined : seconds * 1000;
 }
 
 /**
@@ -41,16 +66,15 @@ function isWholeSeconds(value: unknown): boolean {
  * seconds: a cold watch cache, or the API server's priority-and-fairness and
  * max-in-flight filters. As client-go does, a 429 with no `Retry-After`, or
  * with a date, is not retried, and neither is a write. A `Retry-After` of 0
- * is not retried, and neither is the portal limiter's own 429.
+ * is not retried, and neither is the portal limiter's own 429. A wait that
+ * ends after the read's deadline is not retried: its 429 is the answer.
  */
 function isRefusedRead(error: AxiosError): error is RefusedRead {
-  return (
-    error.config?.method?.toUpperCase() === 'GET' &&
-    error.response?.status === 429 &&
-    isWholeSeconds(error.response.headers['retry-after']) &&
-    parseRetryAfterHeader(error.response.headers['retry-after']) !== undefined &&
-    !isPortalLimit(error.response.data)
-  );
+  if (error.config?.method?.toUpperCase() !== 'GET' || error.response?.status !== 429) {
+    return false;
+  }
+  const wait = retryAfterMs(error.response);
+  return wait !== undefined && wait < timeLeft(error.config) && !isPortalLimit(error.response.data);
 }
 
 /**
@@ -80,6 +104,8 @@ export function retryRefusedReads(
     },
   };
   attach(instance);
+  // Registered first, so it runs after the instance's own request interceptors.
+  instance.interceptors.request.use(setDeadline);
 }
 
 const handledResponses = new WeakSet<AxiosResponse>();

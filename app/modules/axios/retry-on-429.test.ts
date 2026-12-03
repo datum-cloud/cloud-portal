@@ -26,7 +26,14 @@ const { recordUpstreamResponse } = await import('@/server/observability/upstream
 const { logger } = await import('@/modules/logger');
 const { addBreadcrumb, captureException } = await import('@sentry/react-router');
 
-type Answer = { status: number; retryAfter?: string; rateLimitClass?: string; data?: unknown };
+type Answer = {
+  status: number;
+  retryAfter?: string;
+  rateLimitClass?: string;
+  data?: unknown;
+  /** How long the API takes to answer, in milliseconds. */
+  after?: number;
+};
 
 /** The body a cold Kubernetes watch cache answers with (KEP 4568). */
 const COLD_CACHE: Answer['data'] = {
@@ -64,13 +71,19 @@ const portalLimit = (retryAfter: string): Answer => ({
   data: JSON.parse(JSON.stringify(new RateLimitError(Number(retryAfter)).toJSON())),
 });
 
-/** An API that gives each answer in turn and records the time of each call. */
+/**
+ * An API that gives each answer in turn, after the time it takes, and records
+ * the time and the timeout of each call.
+ */
 function scriptedApi(...answers: Answer[]) {
   const calls: number[] = [];
+  const timeouts: Array<number | undefined> = [];
   // The fetch, xhr and http adapters all give response header names in lower case.
-  const adapter: AxiosAdapter = (config: InternalAxiosRequestConfig) => {
+  const adapter: AxiosAdapter = async (config: InternalAxiosRequestConfig) => {
     const answer = answers[Math.min(calls.length, answers.length - 1)];
     calls.push(Date.now());
+    timeouts.push(config.timeout);
+    if (answer.after) await new Promise((resolve) => setTimeout(resolve, answer.after));
     const headers = new AxiosHeaders();
     if (answer.retryAfter !== undefined) headers.set('retry-after', answer.retryAfter);
     if (answer.rateLimitClass) headers.set('x-ratelimit-class', answer.rateLimitClass);
@@ -82,29 +95,32 @@ function scriptedApi(...answers: Answer[]) {
       config,
     };
     if (answer.status >= 400) {
-      return Promise.reject(
-        new AxiosError(
-          `Request failed with status code ${answer.status}`,
-          AxiosError.ERR_BAD_REQUEST,
-          config,
-          null,
-          response
-        )
+      throw new AxiosError(
+        `Request failed with status code ${answer.status}`,
+        AxiosError.ERR_BAD_REQUEST,
+        config,
+        null,
+        response
       );
     }
-    return Promise.resolve(response);
+    return response;
   };
-  return { adapter, calls };
+  return { adapter, calls, timeouts };
 }
 
-/** Lets the timers run, and gives the request's outcome without an unhandled rejection. */
-async function settle<T>(request: Promise<T>) {
-  const outcome = request.then(
-    (value) => ({ value, error: undefined }),
-    (error: unknown) => ({ value: undefined, error })
+/** The request's outcome and the time it settled, without an unhandled rejection. */
+function outcome<T>(request: Promise<T>) {
+  return request.then(
+    (value) => ({ value, error: undefined, at: Date.now() }),
+    (error: unknown) => ({ value: undefined, error, at: Date.now() })
   );
+}
+
+/** Lets the timers run, and gives the request's outcome. */
+async function settle<T>(request: Promise<T>) {
+  const settled = outcome(request);
   await vi.runAllTimersAsync();
-  return outcome;
+  return settled;
 }
 
 /** Runs a query as a page does, and keeps every status the page would render. */
@@ -218,6 +234,15 @@ describe('the browser client, under the portal query client', () => {
     expect(result.error).toMatchObject({ status: 429, retryAfter: 6 });
   });
 
+  it("does not wait out a Retry-After that ends after the read's 60 seconds", async () => {
+    const api = scriptedApi({ ...coldCache('5'), after: 58_000 }, ok);
+
+    const { result } = await renderQuery(listSecrets(api.adapter));
+
+    expect(api.calls).toHaveLength(1);
+    expect(result.error).toMatchObject({ status: 429, retryAfter: 5 });
+  });
+
   it('does not retry a Retry-After that is a date, as client-go does not', async () => {
     const inTwoSeconds = new Date(Date.now() + 2_000).toUTCString();
     const api = scriptedApi(coldCache(inTwoSeconds), ok);
@@ -315,5 +340,15 @@ describe('the server client, in a route loader', () => {
 
     const logged = apiError.mock.calls.map(([call]) => `${call.method} ${call.url} ${call.status}`);
     expect(logged).toEqual(['GET /apis/v1/secrets 429']);
+  });
+
+  it("throws a late 429 at once when its Retry-After ends after the read's 60 seconds", async () => {
+    const api = scriptedApi({ ...coldCache('5'), after: 58_000 }, ok);
+
+    const { error, at } = await settle(http.get('/apis/v1/secrets', { adapter: api.adapter }));
+
+    expect(error).toMatchObject({ status: 429 });
+    expect(api.calls).toHaveLength(1);
+    expect(at - api.calls[0]).toBe(58_000);
   });
 });
