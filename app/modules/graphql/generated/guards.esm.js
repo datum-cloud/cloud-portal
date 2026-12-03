@@ -309,6 +309,34 @@ export var isquery_listResourcemanagerMiloapisComV1alpha1Organization_items_item
     );
   };
 
+var query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_possibleTypes =
+  ['query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining'];
+export var isquery_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining =
+  function (obj) {
+    if (!obj || !obj.__typename)
+      throw new Error(
+        '__typename is missing in "isquery_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining"'
+      );
+    return query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_possibleTypes.includes(
+      obj.__typename
+    );
+  };
+
+var query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items_possibleTypes =
+  [
+    'query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items',
+  ];
+export var isquery_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items =
+  function (obj) {
+    if (!obj || !obj.__typename)
+      throw new Error(
+        '__typename is missing in "isquery_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items"'
+      );
+    return query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items_possibleTypes.includes(
+      obj.__typename
+    );
+  };
+
 var query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_status_possibleTypes = [
   'query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_status',
 ];

@@ -1,6 +1,6 @@
 export type Scalars = {
-  DateTime: any;
   JSON: any;
+  DateTime: any;
   BigInt: any;
   query_listResourcemanagerMiloapisComV1alpha1NamespacedOrganizationMembership_items_items_status_conditions_items_message: any;
   query_listResourcemanagerMiloapisComV1alpha1NamespacedOrganizationMembership_items_items_status_conditions_items_reason: any;
@@ -14,6 +14,7 @@ export type Scalars = {
   query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfo_businessName: any;
   query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfo_email: any;
   query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfo_name: any;
+  query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_domains_items: any;
   query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_status_conditions_items_message: any;
   query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_status_conditions_items_reason: any;
   query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_status_conditions_items_type: any;
@@ -36,6 +37,11 @@ export interface Query {
    * the cross-user lookup via SubjectAccessReview against
    * iam.miloapis.com/users/<userID> — callers without that permission get
    * an empty list (the underlying 403 is logged).
+   *
+   * When activeOnly is true, the request adds a status.active=true field
+   * selector so milo returns only live sessions (not expired, not idle).
+   * The default (false) returns every session, expired ones included, which
+   * staff tooling relies on for audit.
    */
   sessions: ExtendedSession[];
   __typename: 'Query';
@@ -544,6 +550,7 @@ export interface com_miloapis_resourcemanager_v1alpha1_Organization {
 /** OrganizationSpec defines the desired state of Organization */
 export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec {
   contactInfo?: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfo;
+  emailDomainJoining?: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining;
   type?: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_type;
   __typename: 'query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec';
 }
@@ -577,6 +584,48 @@ export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_
   /** Region is the state, province, or county. */
   region?: Scalars['query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfo_address_region'];
   __typename: 'query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfo_address';
+}
+
+/**
+ * EmailDomainJoining offers membership to everyone whose email address is
+ * at one of the listed domains, without an invitation from an owner. Each
+ * domain must be verified by a Domain in one of the organization's
+ * projects. The EmailDomainsVerified condition reports which domains are
+ * in use.
+ *
+ * Requires the EmailDomainJoining feature gate.
+ */
+export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining {
+  /**
+   * Domains are the email domains to offer membership to, such as
+   * "example.com". An address matches only its exact domain, so
+   * "example.com" does not match "eu.example.com". A Domain in one of the
+   * organization's projects must verify each domain or a parent of it.
+   * Public email providers where anyone can get an address, such as
+   * gmail.com, aren't allowed.
+   */
+  domains: (
+    | Scalars['query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_domains_items']
+    | undefined
+  )[];
+  /** Roles are granted to people who join through a domain offer. */
+  roles: (
+    | query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items
+    | undefined
+  )[];
+  __typename: 'query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining';
+}
+
+/** RoleReference defines a reference to a Role resource for organization membership. */
+export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items {
+  /** Name of the referenced Role. */
+  name: Scalars['String'];
+  /**
+   * Namespace of the referenced Role.
+   * If not specified, it defaults to the organization membership's namespace.
+   */
+  namespace?: Scalars['String'];
+  __typename: 'query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items';
 }
 
 /** OrganizationStatus defines the observed state of Organization */
@@ -728,6 +777,31 @@ export interface QueryRequest {
        * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
        */
       sendInitialEvents?: Scalars['Boolean'] | null;
+      /**
+       * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+       *
+       *   shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+       *   shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+       *
+       * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+       *   - object.metadata.uid
+       *   - object.metadata.namespace
+       *
+       * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+       *
+       * Examples:
+       *   2-shard split:
+       *     shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+       *     shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+       *   4-shard split:
+       *     shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+       *     shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+       *     shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+       *     shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+       *
+       * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+       */
+      shardSelector?: Scalars['String'] | null;
       /** Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity. */
       timeoutSeconds?: Scalars['Int'] | null;
       /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
@@ -759,8 +833,18 @@ export interface QueryRequest {
    * the cross-user lookup via SubjectAccessReview against
    * iam.miloapis.com/users/<userID> — callers without that permission get
    * an empty list (the underlying 403 is logged).
+   *
+   * When activeOnly is true, the request adds a status.active=true field
+   * selector so milo returns only live sessions (not expired, not idle).
+   * The default (false) returns every session, expired ones included, which
+   * staff tooling relies on for audit.
    */
-  sessions?: [{ userID?: Scalars['ID'] | null }, ExtendedSessionRequest] | ExtendedSessionRequest;
+  sessions?:
+    | [
+        { userID?: Scalars['ID'] | null; activeOnly?: Scalars['Boolean'] | null },
+        ExtendedSessionRequest,
+      ]
+    | ExtendedSessionRequest;
   __typename?: boolean | number;
   __scalar?: boolean | number;
   __alias?: {
@@ -1415,6 +1499,7 @@ export interface com_miloapis_resourcemanager_v1alpha1_OrganizationRequest {
 /** OrganizationSpec defines the desired state of Organization */
 export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_specRequest {
   contactInfo?: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfoRequest;
+  emailDomainJoining?: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoiningRequest;
   type?: boolean | number;
   __typename?: boolean | number;
   __scalar?: boolean | number;
@@ -1465,6 +1550,54 @@ export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_
     [
       alias: string
     ]: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfo_addressRequest;
+  };
+}
+
+/**
+ * EmailDomainJoining offers membership to everyone whose email address is
+ * at one of the listed domains, without an invitation from an owner. Each
+ * domain must be verified by a Domain in one of the organization's
+ * projects. The EmailDomainsVerified condition reports which domains are
+ * in use.
+ *
+ * Requires the EmailDomainJoining feature gate.
+ */
+export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoiningRequest {
+  /**
+   * Domains are the email domains to offer membership to, such as
+   * "example.com". An address matches only its exact domain, so
+   * "example.com" does not match "eu.example.com". A Domain in one of the
+   * organization's projects must verify each domain or a parent of it.
+   * Public email providers where anyone can get an address, such as
+   * gmail.com, aren't allowed.
+   */
+  domains?: boolean | number;
+  /** Roles are granted to people who join through a domain offer. */
+  roles?: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_itemsRequest;
+  __typename?: boolean | number;
+  __scalar?: boolean | number;
+  __alias?: {
+    [
+      alias: string
+    ]: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoiningRequest;
+  };
+}
+
+/** RoleReference defines a reference to a Role resource for organization membership. */
+export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_itemsRequest {
+  /** Name of the referenced Role. */
+  name?: boolean | number;
+  /**
+   * Namespace of the referenced Role.
+   * If not specified, it defaults to the organization membership's namespace.
+   */
+  namespace?: boolean | number;
+  __typename?: boolean | number;
+  __scalar?: boolean | number;
+  __alias?: {
+    [
+      alias: string
+    ]: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_itemsRequest;
   };
 }
 
@@ -1645,6 +1778,7 @@ export interface com_miloapis_resourcemanager_v1alpha1_Organization_Input {
 /** OrganizationSpec defines the desired state of Organization */
 export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_Input {
   contactInfo?: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfo_Input | null;
+  emailDomainJoining?: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_Input | null;
   type?: query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_type | null;
 }
 
@@ -1687,6 +1821,43 @@ export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_
   region?:
     | Scalars['query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfo_address_region']
     | null;
+}
+
+/**
+ * EmailDomainJoining offers membership to everyone whose email address is
+ * at one of the listed domains, without an invitation from an owner. Each
+ * domain must be verified by a Domain in one of the organization's
+ * projects. The EmailDomainsVerified condition reports which domains are
+ * in use.
+ *
+ * Requires the EmailDomainJoining feature gate.
+ */
+export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_Input {
+  /**
+   * Domains are the email domains to offer membership to, such as
+   * "example.com". An address matches only its exact domain, so
+   * "example.com" does not match "eu.example.com". A Domain in one of the
+   * organization's projects must verify each domain or a parent of it.
+   * Public email providers where anyone can get an address, such as
+   * gmail.com, aren't allowed.
+   */
+  domains: (
+    | Scalars['query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_domains_items']
+    | null
+  )[];
+  /** Roles are granted to people who join through a domain offer. */
+  roles: (query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items_Input | null)[];
+}
+
+/** RoleReference defines a reference to a Role resource for organization membership. */
+export interface query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items_Input {
+  /** Name of the referenced Role. */
+  name: Scalars['String'];
+  /**
+   * Namespace of the referenced Role.
+   * If not specified, it defaults to the organization membership's namespace.
+   */
+  namespace?: Scalars['String'] | null;
 }
 
 /** OrganizationStatus defines the observed state of Organization */
@@ -2115,6 +2286,38 @@ export const isquery_listResourcemanagerMiloapisComV1alpha1Organization_items_it
         '__typename is missing in "isquery_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfo_address"'
       );
     return query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_contactInfo_address_possibleTypes.includes(
+      obj.__typename
+    );
+  };
+
+const query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_possibleTypes: string[] =
+  ['query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining'];
+export const isquery_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining =
+  (
+    obj?: { __typename?: any } | null
+  ): obj is query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining => {
+    if (!obj?.__typename)
+      throw new Error(
+        '__typename is missing in "isquery_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining"'
+      );
+    return query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_possibleTypes.includes(
+      obj.__typename
+    );
+  };
+
+const query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items_possibleTypes: string[] =
+  [
+    'query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items',
+  ];
+export const isquery_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items =
+  (
+    obj?: { __typename?: any } | null
+  ): obj is query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items => {
+    if (!obj?.__typename)
+      throw new Error(
+        '__typename is missing in "isquery_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items"'
+      );
+    return query_listResourcemanagerMiloapisComV1alpha1Organization_items_items_spec_emailDomainJoining_roles_items_possibleTypes.includes(
       obj.__typename
     );
   };

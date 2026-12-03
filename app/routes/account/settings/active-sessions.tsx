@@ -47,9 +47,11 @@ export default function AccountActiveSessionsPage() {
   const [selectedSession, setSelectedSession] = useState<UserActiveSession | null>(null);
 
   // Fetch sessions client-side via React Query.
-  const { data: queryData, isLoading } = useUserActiveSessionsGql(user?.sub ?? 'me', {
-    staleTime: QUERY_STALE_TIME,
-  });
+  const { data: queryData, isLoading } = useUserActiveSessionsGql(
+    user?.sub ?? 'me',
+    { staleTime: QUERY_STALE_TIME },
+    currentSession
+  );
 
   const revokeMutation = useRevokeUserActiveSessionGql(user?.sub ?? 'me', {
     onSuccess: () => {
@@ -92,7 +94,8 @@ export default function AccountActiveSessionsPage() {
         meta: { className: 'min-w-[160px]' },
         cell: ({ row }) => (
           <Text size="xs" textColor="default" className="flex items-center justify-between">
-            {row.original.userAgent?.formatted ?? '-'}
+            {row.original.userAgent?.formatted ??
+              (row.original.name === currentSession ? 'This device' : '-')}
 
             {row.original.name === currentSession && (
               <Badge
@@ -160,10 +163,12 @@ export default function AccountActiveSessionsPage() {
 
   return (
     <Table.Client
+      title="Active Sessions"
+      description="Sign-ins from the last 12 hours. The device you're using now is always listed."
       columns={columns}
       data={sessionsData}
       loading={isLoading}
-      empty="no active sessions found"
+      empty="No recent sign-ins found"
     />
   );
 }
