@@ -379,4 +379,18 @@ describe('the server client, in a route loader', () => {
     expect(error).toMatchObject({ cause: { code: 'ERR_CANCELED' } });
     expect(recordUpstreamResponse).toHaveBeenCalledWith(expect.objectContaining({ status: 429 }));
   });
+
+  it('sends no retry when the deadline passes during the wait, and times out', async () => {
+    const api = scriptedApi(coldCache('5'), ok);
+    const settled = outcome(http.get('/apis/v1/secrets', { adapter: api.adapter }));
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    // The machine sleeps past the deadline, and the wait's timer fires late.
+    vi.setSystemTime(Date.now() + 60_000);
+    await vi.runAllTimersAsync();
+    const { error } = await settled;
+
+    expect(api.calls).toHaveLength(1);
+    expect(error).toMatchObject({ cause: { code: 'ECONNABORTED' } });
+  });
 });

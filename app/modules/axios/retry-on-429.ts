@@ -1,7 +1,7 @@
 import { parseRetryAfterHeader } from '@/utils/errors/axios';
 import {
+  AxiosError,
   CanceledError,
-  type AxiosError,
   type AxiosInstance,
   type AxiosResponse,
   type InternalAxiosRequestConfig,
@@ -139,7 +139,17 @@ export function retryRefusedReads(
       const refused = error as RefusedRead;
       onRetry?.(refused);
       await waitOut(refused);
-      refused.config.timeout = timeLeft(refused.config);
+      const left = timeLeft(refused.config);
+      // A timer can fire late, as on a machine that sleeps. Axios reads a
+      // timeout of 0 as none, so a read with no time left times out here.
+      if (left <= 0) {
+        throw new AxiosError(
+          "The read's deadline passed during its Retry-After wait",
+          AxiosError.ECONNABORTED,
+          refused.config
+        );
+      }
+      refused.config.timeout = left;
     },
   };
   attach(instance);
