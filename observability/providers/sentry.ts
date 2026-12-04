@@ -1,5 +1,6 @@
 import { shouldDropSentryEvent } from '../../app/modules/sentry/filters';
 import { env } from '../../app/utils/env/env.server';
+import { redactQuerySecrets } from '../../app/utils/helpers/url.helper';
 import { BaseProvider } from './base';
 import { trace } from '@opentelemetry/api';
 import * as Sentry from '@sentry/react-router';
@@ -17,10 +18,20 @@ function withoutSensitiveHeaders(headers: Record<string, unknown>): Record<strin
   );
 }
 
+// The SDK sends query_string as a string, an object, or a list of pairs.
+function redactQueryString(query: unknown): string {
+  const asString =
+    typeof query === 'string'
+      ? query
+      : new URLSearchParams(query as Record<string, string>).toString();
+  return redactQuerySecrets(asString);
+}
+
 /**
- * Strip cookies and auth headers from an error or transaction event.
- * The session cookie holds the raw access and refresh tokens, and
- * `sendDefaultPii` makes the SDK attach it to every event.
+ * Strip cookies and auth headers from an error or transaction event, and
+ * redact sign-in secrets (such as the OIDC `code`) from the request URL and
+ * query string. The session cookie holds the raw access and refresh tokens,
+ * and `sendDefaultPii` makes the SDK attach it to every event.
  * Returns a new event; the input is not modified.
  */
 export function scrubSensitiveRequestData<T extends Record<string, any>>(event: T): T {
@@ -29,9 +40,12 @@ export function scrubSensitiveRequestData<T extends Record<string, any>>(event: 
 
   if (request) {
     const { cookies: _cookies, ...rest } = request;
-    scrubbed.request = rest.headers
-      ? { ...rest, headers: withoutSensitiveHeaders(rest.headers) }
-      : rest;
+    scrubbed.request = {
+      ...rest,
+      ...(rest.headers && { headers: withoutSensitiveHeaders(rest.headers) }),
+      ...(typeof rest.url === 'string' && { url: redactQuerySecrets(rest.url) }),
+      ...(rest.query_string != null && { query_string: redactQueryString(rest.query_string) }),
+    };
   }
 
   const responseHeaders = contexts?.response?.headers;

@@ -1,4 +1,4 @@
-import { toExternalHref } from './url.helper';
+import { redactQuerySecrets, toExternalHref } from './url.helper';
 import { describe, expect, test } from 'vitest';
 
 describe('toExternalHref', () => {
@@ -34,5 +34,27 @@ describe('toExternalHref', () => {
   test('refuses values that are not a hostname', () => {
     expect(toExternalHref('Private')).toBeNull();
     expect(toExternalHref('not a url')).toBeNull();
+  });
+});
+
+describe('redactQuerySecrets', () => {
+  test('redacts the sign-in code and state from a callback URL, keeping other params', () => {
+    expect(
+      redactQuerySecrets('https://cloud.datum.net/auth/callback?code=abc123&state=xyz&lang=en')
+    ).toBe('https://cloud.datum.net/auth/callback?code=[REDACTED]&state=[REDACTED]&lang=en');
+  });
+
+  test('redacts tokens in a path, a bare query string, and a fragment', () => {
+    expect(redactQuerySecrets('/cb?foo=1&access_token=t&ID_TOKEN=i')).toBe(
+      '/cb?foo=1&access_token=[REDACTED]&ID_TOKEN=[REDACTED]'
+    );
+    expect(redactQuerySecrets('code=abc&session_state=s')).toBe(
+      'code=[REDACTED]&session_state=[REDACTED]'
+    );
+    expect(redactQuerySecrets('/cb#refresh_token=r')).toBe('/cb#refresh_token=[REDACTED]');
+  });
+
+  test('leaves params that only contain a sensitive name alone', () => {
+    expect(redactQuerySecrets('/org?zipcode=123&tokenType=a')).toBe('/org?zipcode=123&tokenType=a');
   });
 });

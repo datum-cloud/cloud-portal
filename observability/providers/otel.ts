@@ -1,4 +1,5 @@
 import { env } from '../../app/utils/env/env.server';
+import { SENSITIVE_QUERY_PARAMS } from '../../app/utils/helpers/url.helper';
 import { BaseProvider } from './base';
 import { Client, credentials, Metadata } from '@grpc/grpc-js';
 import { diag, DiagConsoleLogger, DiagLogLevel, trace, SpanStatusCode } from '@opentelemetry/api';
@@ -6,6 +7,26 @@ import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentation
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
+
+// Mirrors DEFAULT_QUERY_STRINGS_TO_REDACT in @opentelemetry/instrumentation-http
+// 0.222.0, which the package does not export. The instrumentation uses its
+// defaults only when redactedQueryParamsServer is unset, so an override must
+// keep them or server spans start recording signed-storage credentials.
+const OTEL_DEFAULT_REDACTED_QUERY_PARAMS = [
+  'sig',
+  'Signature',
+  'AWSAccessKeyId',
+  'X-Goog-Signature',
+  'X-Amz-Signature',
+  'X-Amz-Credential',
+  'X-Amz-Security-Token',
+];
+
+/** Query params redacted on incoming (server) HTTP spans. */
+export const REDACTED_SERVER_QUERY_PARAMS = [
+  ...OTEL_DEFAULT_REDACTED_QUERY_PARAMS,
+  ...SENSITIVE_QUERY_PARAMS,
+];
 
 // ============================================================================
 // OTEL PROVIDER
@@ -267,6 +288,11 @@ export class OtelProvider extends BaseProvider {
           //   through prom-client, so this would only duplicate them.
           // - fs: a span per file system call is noise, not signal.
           '@opentelemetry/instrumentation-runtime-node': { enabled: false },
+          // Server spans record url.query. Redact sign-in secrets such as the
+          // OIDC callback code on top of the package's default list.
+          '@opentelemetry/instrumentation-http': {
+            redactedQueryParamsServer: REDACTED_SERVER_QUERY_PARAMS,
+          },
           '@opentelemetry/instrumentation-fs': { enabled: false },
         }),
       ],

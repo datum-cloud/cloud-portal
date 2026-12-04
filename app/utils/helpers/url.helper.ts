@@ -78,3 +78,35 @@ export function toExternalHref(raw?: string | null): string | null {
     return null;
   }
 }
+
+/**
+ * Query parameters that carry sign-in secrets: the one-time OIDC authorization
+ * code, CSRF state, and any token an identity provider puts in a URL.
+ */
+export const SENSITIVE_QUERY_PARAMS = [
+  'code',
+  'state',
+  'session_state',
+  'id_token',
+  'access_token',
+  'refresh_token',
+  'token',
+];
+
+const SENSITIVE_QUERY_PARAM_PATTERN = new RegExp(
+  `([?&#]|^)(${SENSITIVE_QUERY_PARAMS.join('|')})=[^&#]*`,
+  'gi'
+);
+
+/**
+ * Replace the values of sensitive query parameters with `[REDACTED]` so a URL
+ * can go to logs and telemetry. Works on a full URL, a path with a query, or a
+ * bare query string; other parameters are kept for debugging.
+ *
+ * @example
+ * redactQuerySecrets('/auth/callback?code=abc&foo=1')
+ * // '/auth/callback?code=[REDACTED]&foo=1'
+ */
+export function redactQuerySecrets(value: string): string {
+  return value.replace(SENSITIVE_QUERY_PARAM_PATTERN, '$1$2=[REDACTED]');
+}
