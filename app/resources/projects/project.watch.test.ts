@@ -56,6 +56,12 @@ describe('projectListWatchCache', () => {
     expect(qc.getQueryData<ProjectList>(projectKeys.list('org-a'))?.watchVersion).toBe('12');
   });
 
+  it('records nothing for an event it drops', () => {
+    const { qc, cfg } = setup();
+    applyWatchEvent(qc, cfg, { type: 'ADDED', object: project('theirs', 'org-b', '20') });
+    expect(qc.getQueryData<ProjectList>(projectKeys.list('org-a'))?.watchVersion).toBeUndefined();
+  });
+
   it('never lowers the recorded version', () => {
     const { qc, cfg } = setup();
     applyWatchEvent(qc, cfg, { type: 'ADDED', object: project('late', 'org-a', '15') });
