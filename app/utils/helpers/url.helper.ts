@@ -78,3 +78,50 @@ export function toExternalHref(raw?: string | null): string | null {
     return null;
   }
 }
+
+/**
+ * Query parameters that carry sign-in secrets: the one-time OIDC authorization
+ * code, CSRF state, and any token an identity provider puts in a URL.
+ */
+export const SENSITIVE_QUERY_PARAMS = [
+  'code',
+  'state',
+  'session_state',
+  'id_token',
+  'access_token',
+  'refresh_token',
+  'token',
+];
+
+const SENSITIVE_QUERY_PARAM_NAMES = new Set(SENSITIVE_QUERY_PARAMS);
+
+// One `name=value` pair: after `?`, `&` or `#`, or at the start of a bare
+// query string. A name never holds `/`, so `/a=b/c?...` is not read as one.
+const QUERY_PARAM_PATTERN = /([?&#]|^)([^=&#?/]+)=([^&#]*)/g;
+
+/** The name a URL parser reads: percent-decoded, with `+` as a space. */
+function decodeParamName(name: string): string {
+  try {
+    return decodeURIComponent(name.replace(/\+/g, ' '));
+  } catch {
+    return name;
+  }
+}
+
+/**
+ * Replace the values of sensitive query parameters with `[REDACTED]` so a URL
+ * can go to logs and telemetry. Works on a full URL, a path with a query, or a
+ * bare query string; other parameters are kept for debugging. Names are compared
+ * decoded, the way the app reads them, so `%63ode` is redacted like `code`.
+ *
+ * @example
+ * redactQuerySecrets('/auth/callback?code=abc&foo=1')
+ * // '/auth/callback?code=[REDACTED]&foo=1'
+ */
+export function redactQuerySecrets(value: string): string {
+  return value.replace(QUERY_PARAM_PATTERN, (pair: string, lead: string, name: string) =>
+    SENSITIVE_QUERY_PARAM_NAMES.has(decodeParamName(name).toLowerCase())
+      ? `${lead}${name}=[REDACTED]`
+      : pair
+  );
+}

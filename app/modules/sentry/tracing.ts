@@ -4,6 +4,7 @@
  * HTTP request tracing middleware for Hono.
  */
 import type { Variables } from '@/server/types';
+import { redactQuerySecrets } from '@/utils/helpers/url.helper';
 import * as Sentry from '@sentry/react-router';
 import { createMiddleware } from 'hono/factory';
 
@@ -22,7 +23,7 @@ export function sentryTracingMiddleware() {
         op: 'http.server',
         attributes: {
           'http.method': method,
-          'http.url': c.req.url,
+          'http.url': redactQuerySecrets(c.req.url),
           'http.route': path,
         },
       },
