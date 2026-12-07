@@ -1,8 +1,8 @@
-import { preferFresherQueryData } from '../prefer-fresher-query-data';
+import { decideSeed } from '../prefer-fresher-query-data';
 import type { DslLoaderData } from '../types';
 import { RestrictedState } from '@/components/restricted-state/restricted-state';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { useEffect, type ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 
 export interface GuardedPageProps<TData, TCompanions> {
   loaderData: DslLoaderData<TData, TCompanions>;
@@ -36,12 +36,23 @@ export function GuardedPage<TData, TCompanions>(props: GuardedPageProps<TData, T
   const qc = useQueryClient();
 
   // Always call the effect (hook ordering) but no-op on restricted.
-  useEffect(() => {
+  // A layout effect, so the seed lands before any child's passive effects:
+  // useQuery decides whether to fetch on mount in one, and a watched list left
+  // stale by an earlier visit would otherwise refetch what the loader just read.
+  useLayoutEffect(() => {
     if (loaderData.restricted) return;
     if (!seedCache) return;
     const entries = seedCache({ data: loaderData.data, companions: loaderData.companions });
     for (const [queryKey, value] of entries) {
-      qc.setQueryData(queryKey, (current) => preferFresherQueryData(current, value));
+      let refetch = false;
+      qc.setQueryData(queryKey, (current) => {
+        const decision = decideSeed(current, value);
+        refetch = decision.refetch;
+        return decision.value;
+      });
+      // The seed merged a newer loader list with newer watch rows; a watch
+      // delete in between leaves no row, so read the list again to be sure.
+      if (refetch) void qc.invalidateQueries({ queryKey, exact: true });
     }
   }, [loaderData, seedCache, qc]);
 
