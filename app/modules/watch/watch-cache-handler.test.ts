@@ -17,14 +17,15 @@ const snapshot = (version: string | undefined, ...names: string[]): RowList => (
 });
 
 /** A watched query whose fetches stay in flight until the test answers them. */
-function setup(isDetail = false) {
+function setup({ isDetail = false, seeded = true } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const queryKey: QueryKey = isDetail ? ['rows', 'detail', 'a'] : ['rows', 'list'];
   const pending: Array<(data: unknown) => void> = [];
   let requests = 0;
 
   // A revisit starts from stale cached rows, so the observer fetches on mount.
-  qc.setQueryData(queryKey, snapshot('10', 'a', 'b'), { updatedAt: 0 });
+  // An unseeded query is a first load: its fetch runs with no data in the cache.
+  if (seeded) qc.setQueryData(queryKey, snapshot('10', 'a', 'b'), { updatedAt: 0 });
   const observer = new QueryObserver(qc, {
     queryKey,
     queryFn: () => {
@@ -124,7 +125,7 @@ describe('watch resync scheduler: joined', () => {
   });
 
   it('restarts a detail fetch in flight on a joined resync', async () => {
-    const t = setup(true);
+    const t = setup({ isDetail: true });
     cleanup = t.unsubscribe;
 
     await t.resync('joined', '12');
@@ -149,6 +150,75 @@ describe('watch resync scheduler: gaps in the stream', () => {
     const join = t.resync('joined', '12');
     const gap = t.resync('degraded');
     await Promise.all([join, gap]);
+
+    expect(t.requests()).toBe(2);
+  });
+});
+
+// TanStack keeps a first-load fetch running through invalidate and refetch,
+// even with cancelRefetch, so that response may predate the resync.
+describe('watch resync scheduler: first load', () => {
+  it('reads again after a first-load list that a versioned join outdates', async () => {
+    const t = setup({ seeded: false });
+    cleanup = t.unsubscribe;
+
+    await t.resync('joined', '12');
+    await t.respond(snapshot('10', 'a', 'b'));
+    expect(t.requests()).toBe(2);
+
+    await t.respond(snapshot('12', 'b'));
+    expect(t.rows()).toEqual(['b']);
+  });
+
+  it('keeps a first-load list that covers a versioned join', async () => {
+    const t = setup({ seeded: false });
+    cleanup = t.unsubscribe;
+
+    await t.resync('joined', '12');
+    await t.respond(snapshot('12', 'a', 'b'));
+
+    expect(t.requests()).toBe(1);
+  });
+
+  it('reads again after a first-load list when the join has no version', async () => {
+    const t = setup({ seeded: false });
+    cleanup = t.unsubscribe;
+
+    await t.resync('joined');
+    expect(t.requests()).toBe(1);
+
+    await t.respond(snapshot('10', 'a', 'b'));
+    expect(t.requests()).toBe(2);
+
+    await t.respond(snapshot('12', 'b'));
+    expect(t.rows()).toEqual(['b']);
+  });
+
+  it('reads again after a first-load detail fetch on a joined resync', async () => {
+    const t = setup({ isDetail: true, seeded: false });
+    cleanup = t.unsubscribe;
+
+    await t.resync('joined', '12');
+    await t.respond({ name: 'a', resourceVersion: '10' });
+
+    expect(t.requests()).toBe(2);
+  });
+
+  it('reads again after a first-load list on a gap in the stream', async () => {
+    const t = setup({ seeded: false });
+    cleanup = t.unsubscribe;
+
+    await t.resync('expired');
+    await t.respond(snapshot('10', 'a', 'b'));
+
+    expect(t.requests()).toBe(2);
+  });
+
+  it('reads once more, not twice, when a gap and a joined resync land on a first load', async () => {
+    const t = setup({ seeded: false });
+    cleanup = t.unsubscribe;
+    await Promise.all([t.resync('joined'), t.resync('degraded')]);
+    await t.respond(snapshot('10', 'a', 'b'));
 
     expect(t.requests()).toBe(2);
   });

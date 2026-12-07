@@ -87,12 +87,17 @@ function joinedVersionOf(payload: unknown): string | undefined {
 function reconcileAfterJoin(qc: QueryClient, query: Query, joinVersion: string): void {
   const reconcile = () => {
     if (listCoversJoin(query.state.data, joinVersion)) return;
-    void qc.invalidateQueries({ queryKey: query.queryKey, exact: true }, { cancelRefetch: false });
+    readAgain(qc, query);
   };
   if (query.state.fetchStatus === 'idle') {
     reconcile();
     return;
   }
+  whenSettled(qc, query, reconcile);
+}
+
+/** Runs `then` once the query's fetch in flight settles; drops it if the query goes away. */
+function whenSettled(qc: QueryClient, query: Query, then: () => void): void {
   const unsubscribe = qc.getQueryCache().subscribe((event) => {
     if (event.query !== query) return;
     if (event.type === 'removed') {
@@ -101,8 +106,29 @@ function reconcileAfterJoin(qc: QueryClient, query: Query, joinVersion: string):
     }
     if (event.type !== 'updated' || query.state.fetchStatus !== 'idle') return;
     unsubscribe();
-    reconcile();
+    then();
   });
+}
+
+/** Starts a read that begins now, or joins one that already began after the resync. */
+function readAgain(qc: QueryClient, query: Query): void {
+  void qc.invalidateQueries({ queryKey: query.queryKey, exact: true }, { cancelRefetch: false });
+}
+
+/**
+ * Restarts every read under `queryKey`. TanStack cancels a fetch in flight only
+ * when the query already has data, so a first load keeps its request, which may
+ * have read the server before the resync. Read again once that request settles.
+ */
+function restartReads(qc: QueryClient, queryKey: QueryKey, isDetail: boolean): void {
+  for (const query of qc.getQueryCache().findAll({ queryKey, fetchStatus: 'fetching' })) {
+    if (query.state.data === undefined) whenSettled(qc, query, () => readAgain(qc, query));
+  }
+  if (isDetail) {
+    void qc.refetchQueries({ queryKey });
+  } else {
+    void qc.invalidateQueries({ queryKey });
+  }
 }
 
 function laterVersion(current: string | undefined, next: string): string {
@@ -136,10 +162,8 @@ export function createResyncScheduler(qc: QueryClient): ResyncScheduler {
         for (const query of qc.getQueryCache().findAll({ queryKey })) {
           reconcileAfterJoin(qc, query, joinVersion);
         }
-      } else if (isDetail) {
-        void qc.refetchQueries({ queryKey });
       } else {
-        void qc.invalidateQueries({ queryKey });
+        restartReads(qc, queryKey, isDetail);
       }
     }
   };
