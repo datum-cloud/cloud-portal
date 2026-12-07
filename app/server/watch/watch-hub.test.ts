@@ -168,39 +168,38 @@ function mockUpstreamFetch() {
   const statuses: number[] = [];
   const hooks: Array<() => void> = [];
   const encoder = new TextEncoder();
-  const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(((
-    input: string | URL | Request,
-    init?: RequestInit
-  ) => {
-    const url = String(input);
-    const token = new Headers(init?.headers).get('Authorization');
-    hooks.shift()?.();
-    const status = statuses.shift() ?? 200;
-    if (status !== 200) {
-      calls.push({ url, token, push: () => {}, end: () => {} });
-      return Promise.resolve(new Response('nope', { status }));
-    }
-    let controller!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({
-      start: (c) => {
-        controller = c;
-      },
-    });
-    init?.signal?.addEventListener('abort', () => {
-      try {
-        controller.error(new DOMException('Aborted', 'AbortError'));
-      } catch {
-        // already closed
+  const spy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const token = new Headers(init?.headers).get('Authorization');
+      hooks.shift()?.();
+      const status = statuses.shift() ?? 200;
+      if (status !== 200) {
+        calls.push({ url, token, push: () => {}, end: () => {} });
+        return Promise.resolve(new Response('nope', { status }));
       }
+      let controller!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({
+        start: (c) => {
+          controller = c;
+        },
+      });
+      init?.signal?.addEventListener('abort', () => {
+        try {
+          controller.error(new DOMException('Aborted', 'AbortError'));
+        } catch {
+          // already closed
+        }
+      });
+      calls.push({
+        url,
+        token,
+        push: (line) => controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)),
+        end: () => controller.close(),
+      });
+      return Promise.resolve(new Response(body, { status: 200 }));
     });
-    calls.push({
-      url,
-      token,
-      push: (line) => controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)),
-      end: () => controller.close(),
-    });
-    return Promise.resolve(new Response(body, { status: 200 }));
-  }) as typeof fetch);
   return { calls, statuses, hooks, restore: () => spy.mockRestore() };
 }
 
