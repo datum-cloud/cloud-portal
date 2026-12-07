@@ -49,7 +49,9 @@ function metaReader<T>(cfg: WatchCacheConfig<T>): (item: T) => CacheItemMeta {
   return cfg.getMeta ?? ((item) => defaultMeta(item, cfg.getItemKey));
 }
 
-type ResyncScheduler = { schedule(queryKey: QueryKey, isDetail: boolean): void };
+type ResyncScheduler = {
+  schedule(queryKey: QueryKey, isDetail: boolean, joinInFlight?: boolean): void;
+};
 
 const schedulers = new WeakMap<QueryClient, ResyncScheduler>();
 
@@ -63,25 +65,35 @@ function resyncSchedulerFor(qc: QueryClient): ResyncScheduler {
 
 // Batched per microtask: a reconnect fans RESYNC out to every channel, and
 // several channels can share a key, so each key refetches once.
+//
+// A `joined` resync only says the subscriber missed events since its own REST
+// list, so a fetch already in flight answers it. Any other resync follows a gap
+// in the stream, and a fetch started before the gap may predate the missed
+// events, so it restarts. When both land on one key in a tick, the restart wins.
 export function createResyncScheduler(qc: QueryClient): ResyncScheduler {
-  let pending = new Map<string, { queryKey: QueryKey; isDetail: boolean }>();
+  let pending = new Map<
+    string,
+    { queryKey: QueryKey; isDetail: boolean; cancelRefetch: boolean }
+  >();
 
   const flush = () => {
     const batch = pending;
     pending = new Map();
-    for (const { queryKey, isDetail } of batch.values()) {
+    for (const { queryKey, isDetail, cancelRefetch } of batch.values()) {
       if (isDetail) {
-        void qc.refetchQueries({ queryKey });
+        void qc.refetchQueries({ queryKey }, { cancelRefetch });
       } else {
-        void qc.invalidateQueries({ queryKey });
+        void qc.invalidateQueries({ queryKey }, { cancelRefetch });
       }
     }
   };
 
   return {
-    schedule(queryKey, isDetail) {
+    schedule(queryKey, isDetail, joinInFlight = false) {
       if (pending.size === 0) queueMicrotask(flush);
-      pending.set(hashKey(queryKey), { queryKey, isDetail });
+      const hash = hashKey(queryKey);
+      const cancelRefetch = (pending.get(hash)?.cancelRefetch ?? false) || !joinInFlight;
+      pending.set(hash, { queryKey, isDetail, cancelRefetch });
     },
   };
 }
@@ -328,8 +340,11 @@ export function applyWatchEvent<T>(
     case 'ERROR':
     case 'RESYNC': {
       const scheduler = resyncSchedulerFor(qc);
-      scheduler.schedule(cfg.queryKey, cfg.isDetail);
-      for (const key of cfg.mirroredKeys?.() ?? []) scheduler.schedule(key, false);
+      const joinInFlight =
+        event.type === 'RESYNC' &&
+        (event.object as { reason?: string } | null)?.reason === 'joined';
+      scheduler.schedule(cfg.queryKey, cfg.isDetail, joinInFlight);
+      for (const key of cfg.mirroredKeys?.() ?? []) scheduler.schedule(key, false, joinInFlight);
       return 'ignored';
     }
     case 'ADDED':
