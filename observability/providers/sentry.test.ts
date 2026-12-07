@@ -96,6 +96,23 @@ describe('Sentry server-side scrubbing', () => {
     expect(hooks().beforeSend(event, {}).request.query_string).toBe('code=[REDACTED]&lang=en');
   });
 
+  // The app decodes `%63ode` to `code`, so an encoded name must be redacted too.
+  it('redacts a percent-encoded sign-in code from the request URL and query string', () => {
+    const event = {
+      request: {
+        url: 'https://cloud.datum.net/auth/callback?%63ode=one-time-code&lang=en',
+        query_string: '%63ode=one-time-code&lang=en',
+      },
+    };
+
+    const scrubbed = hooks().beforeSend(event, {}) as typeof event;
+
+    expect(scrubbed.request.url).toBe(
+      'https://cloud.datum.net/auth/callback?%63ode=[REDACTED]&lang=en'
+    );
+    expect(scrubbed.request.query_string).toBe('%63ode=[REDACTED]&lang=en');
+  });
+
   it('passes events without request data through unchanged', () => {
     const event = { type: 'transaction', transaction: 'GET /_healthz' };
 

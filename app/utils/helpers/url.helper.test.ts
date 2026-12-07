@@ -57,4 +57,22 @@ describe('redactQuerySecrets', () => {
   test('leaves params that only contain a sensitive name alone', () => {
     expect(redactQuerySecrets('/org?zipcode=123&tokenType=a')).toBe('/org?zipcode=123&tokenType=a');
   });
+
+  // URL parsers decode names, so the app reads `%63ode` as `code`.
+  test('redacts a sensitive name sent percent-encoded, keeping the name as sent', () => {
+    expect(redactQuerySecrets('/auth/callback?%63ode=abc&lang=en')).toBe(
+      '/auth/callback?%63ode=[REDACTED]&lang=en'
+    );
+    expect(redactQuerySecrets('%63ode=abc&id%5Ftoken=i')).toBe(
+      '%63ode=[REDACTED]&id%5Ftoken=[REDACTED]'
+    );
+  });
+
+  test('leaves an encoded ordinary name and a malformed encoding alone', () => {
+    expect(redactQuerySecrets('/cb?%6Cang=en&%E0%A4%A=x')).toBe('/cb?%6Cang=en&%E0%A4%A=x');
+  });
+
+  test('does not read a path segment with = as a query parameter', () => {
+    expect(redactQuerySecrets('/a=b/c?code=abc')).toBe('/a=b/c?code=[REDACTED]');
+  });
 });

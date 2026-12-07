@@ -93,20 +93,35 @@ export const SENSITIVE_QUERY_PARAMS = [
   'token',
 ];
 
-const SENSITIVE_QUERY_PARAM_PATTERN = new RegExp(
-  `([?&#]|^)(${SENSITIVE_QUERY_PARAMS.join('|')})=[^&#]*`,
-  'gi'
-);
+const SENSITIVE_QUERY_PARAM_NAMES = new Set(SENSITIVE_QUERY_PARAMS);
+
+// One `name=value` pair: after `?`, `&` or `#`, or at the start of a bare
+// query string. A name never holds `/`, so `/a=b/c?...` is not read as one.
+const QUERY_PARAM_PATTERN = /([?&#]|^)([^=&#?/]+)=([^&#]*)/g;
+
+/** The name a URL parser reads: percent-decoded, with `+` as a space. */
+function decodeParamName(name: string): string {
+  try {
+    return decodeURIComponent(name.replace(/\+/g, ' '));
+  } catch {
+    return name;
+  }
+}
 
 /**
  * Replace the values of sensitive query parameters with `[REDACTED]` so a URL
  * can go to logs and telemetry. Works on a full URL, a path with a query, or a
- * bare query string; other parameters are kept for debugging.
+ * bare query string; other parameters are kept for debugging. Names are compared
+ * decoded, the way the app reads them, so `%63ode` is redacted like `code`.
  *
  * @example
  * redactQuerySecrets('/auth/callback?code=abc&foo=1')
  * // '/auth/callback?code=[REDACTED]&foo=1'
  */
 export function redactQuerySecrets(value: string): string {
-  return value.replace(SENSITIVE_QUERY_PARAM_PATTERN, '$1$2=[REDACTED]');
+  return value.replace(QUERY_PARAM_PATTERN, (pair: string, lead: string, name: string) =>
+    SENSITIVE_QUERY_PARAM_NAMES.has(decodeParamName(name).toLowerCase())
+      ? `${lead}${name}=[REDACTED]`
+      : pair
+  );
 }
