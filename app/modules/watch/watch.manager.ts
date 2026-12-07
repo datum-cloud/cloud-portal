@@ -568,7 +568,11 @@ export class WatchManager {
     this.breadcrumb('watch resync', { reason, channel });
     this.dispatch(sub, {
       type: 'RESYNC',
-      object: payload.degraded ? { reason, degraded: true } : { reason },
+      object: {
+        reason,
+        ...(payload.degraded ? { degraded: true } : {}),
+        ...(payload.resourceVersion ? { resourceVersion: payload.resourceVersion } : {}),
+      },
     });
   }
 

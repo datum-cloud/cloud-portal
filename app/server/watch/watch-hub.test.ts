@@ -168,39 +168,38 @@ function mockUpstreamFetch() {
   const statuses: number[] = [];
   const hooks: Array<() => void> = [];
   const encoder = new TextEncoder();
-  const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(((
-    input: string | URL | Request,
-    init?: RequestInit
-  ) => {
-    const url = String(input);
-    const token = new Headers(init?.headers).get('Authorization');
-    hooks.shift()?.();
-    const status = statuses.shift() ?? 200;
-    if (status !== 200) {
-      calls.push({ url, token, push: () => {}, end: () => {} });
-      return Promise.resolve(new Response('nope', { status }));
-    }
-    let controller!: ReadableStreamDefaultController<Uint8Array>;
-    const body = new ReadableStream<Uint8Array>({
-      start: (c) => {
-        controller = c;
-      },
-    });
-    init?.signal?.addEventListener('abort', () => {
-      try {
-        controller.error(new DOMException('Aborted', 'AbortError'));
-      } catch {
-        // already closed
+  const spy = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const token = new Headers(init?.headers).get('Authorization');
+      hooks.shift()?.();
+      const status = statuses.shift() ?? 200;
+      if (status !== 200) {
+        calls.push({ url, token, push: () => {}, end: () => {} });
+        return Promise.resolve(new Response('nope', { status }));
       }
+      let controller!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({
+        start: (c) => {
+          controller = c;
+        },
+      });
+      init?.signal?.addEventListener('abort', () => {
+        try {
+          controller.error(new DOMException('Aborted', 'AbortError'));
+        } catch {
+          // already closed
+        }
+      });
+      calls.push({
+        url,
+        token,
+        push: (line) => controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)),
+        end: () => controller.close(),
+      });
+      return Promise.resolve(new Response(body, { status: 200 }));
     });
-    calls.push({
-      url,
-      token,
-      push: (line) => controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)),
-      end: () => controller.close(),
-    });
-    return Promise.resolve(new Response(body, { status: 200 }));
-  }) as typeof fetch);
   return { calls, statuses, hooks, restore: () => spy.mockRestore() };
 }
 
@@ -458,6 +457,25 @@ describe('WatchHub resync events', () => {
     expect(upstream.calls).toHaveLength(1);
     expect(events(b.writes, 'resync')).toEqual([{ channel: DOMAINS_CHANNEL, reason: 'joined' }]);
     expect(events(a.writes, 'resync')).toEqual([]);
+  });
+
+  it('joined carries the version the upstream has reached', async () => {
+    registerClient(hub, CLIENT_A);
+    const b = registerClient(hub, CLIENT_B);
+    await hub.subscribe(domainsReq(CLIENT_A));
+    await flush();
+    upstream.calls[0].push({
+      type: 'ADDED',
+      object: { metadata: { name: 'd1', resourceVersion: '42' } },
+    });
+    await flush();
+
+    await hub.subscribe(domainsReq(CLIENT_B));
+    await flush();
+
+    expect(events(b.writes, 'resync')).toEqual([
+      { channel: DOMAINS_CHANNEL, reason: 'joined', resourceVersion: '42' },
+    ]);
   });
 
   it('a 410 sends resync expired after restarting at rv 0', async () => {

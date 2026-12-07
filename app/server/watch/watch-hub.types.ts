@@ -125,7 +125,13 @@ export type WatchSSEEvent =
   | { event: 'heartbeat'; data: { ts: number } }
   | {
       event: 'resync';
-      data: { channel: string; reason: WatchResyncReason; degraded?: boolean };
+      /** On `joined`, `resourceVersion` is how far the shared upstream had read. */
+      data: {
+        channel: string;
+        reason: WatchResyncReason;
+        degraded?: boolean;
+        resourceVersion?: string;
+      };
     }
   | { event: 'reconnect'; data: Record<string, never> }
   | { event: 'subscribe-failed'; data: { channel: string; reason: string } };

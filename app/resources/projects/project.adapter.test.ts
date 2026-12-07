@@ -118,6 +118,12 @@ describe('toProjectList', () => {
     expect(list.hasMore).toBe(true);
   });
 
+  it('keeps the version the list was read at, so a watch join can be checked against it', () => {
+    const raw = { items: [], metadata: { resourceVersion: '42' } };
+    expect(toProjectList(raw).resourceVersion).toBe('42');
+    expect(toProjectListAll(raw).resourceVersion).toBe('42');
+  });
+
   it('handles a missing items array and reports no further pages', () => {
     const list = toProjectList({} as never);
     expect(list.items).toEqual([]);
@@ -169,7 +175,7 @@ describe('toCreatePayload', () => {
     const payload = toCreatePayload({
       organizationId: 'acme',
       description: 'desc',
-    } as never);
+    });
 
     expect(payload.apiVersion).toBe('resourcemanager.miloapis.com/v1alpha1');
     expect(payload.kind).toBe('Project');
@@ -183,7 +189,7 @@ describe('toCreatePayload', () => {
     const payload = toCreatePayload({
       organizationId: 'acme',
       description: 'My Project',
-    } as never);
+    });
 
     expect(payload.metadata?.annotations?.['kubernetes.io/display-name']).toBe('My Project');
     expect(payload.metadata?.annotations?.['kubernetes.io/description']).toBe('My Project');
@@ -195,7 +201,7 @@ describe('toUpdatePayload', () => {
     const payload = toUpdatePayload({
       description: 'new desc',
       annotations: { 'custom/flag': 'on' },
-    } as never);
+    });
 
     expect(payload.metadata?.annotations).toEqual({
       'kubernetes.io/display-name': 'new desc',
@@ -205,12 +211,12 @@ describe('toUpdatePayload', () => {
   });
 
   it('omits the name annotations when no description is provided', () => {
-    const payload = toUpdatePayload({ annotations: { a: 'b' } } as never);
+    const payload = toUpdatePayload({ annotations: { a: 'b' } });
     expect(payload.metadata?.annotations).toEqual({ a: 'b' });
   });
 
   it('writes an explicitly empty name instead of silently dropping it', () => {
-    const payload = toUpdatePayload({ description: '' } as never);
+    const payload = toUpdatePayload({ description: '' });
 
     expect(payload.metadata?.annotations).toEqual({
       'kubernetes.io/display-name': '',
@@ -232,7 +238,7 @@ describe('rename round-trip', () => {
       },
     });
 
-    const patch = toUpdatePayload({ description: 'New Name' } as never);
+    const patch = toUpdatePayload({ description: 'New Name' });
 
     // metadata.annotations is a map, so merge-patch merges keys onto the object.
     const merged = {

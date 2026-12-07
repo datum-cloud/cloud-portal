@@ -187,7 +187,7 @@ describe('WatchManager', () => {
   async function start(opts: Omit<WatchManagerOptions, 'clock' | 'env'> = {}, streamStatus = 200) {
     const hub = createHub();
     hub.state.streamStatus = streamStatus;
-    globalThis.fetch = hub.fetchMock as unknown as typeof fetch;
+    globalThis.fetch = hub.fetchMock;
     const env = createEnv();
     const time: ManualClock = createManualClock();
     const current = new WatchManager({
@@ -280,7 +280,7 @@ describe('WatchManager', () => {
 
   test('the subscribe retry is skipped once nobody listens to the channel', async () => {
     const hub = createHub();
-    globalThis.fetch = hub.fetchMock as unknown as typeof fetch;
+    globalThis.fetch = hub.fetchMock;
     const time = createManualClock();
     manager = new WatchManager({ autoConnect: true, env: createEnv(), clock: time.clock });
     const unsubscribe = manager.subscribe(SECRETS, () => {});
@@ -419,7 +419,7 @@ describe('WatchManager', () => {
 
   test('two concurrent connect calls open one stream', async () => {
     const hub = createHub();
-    globalThis.fetch = hub.fetchMock as unknown as typeof fetch;
+    globalThis.fetch = hub.fetchMock;
     manager = new WatchManager({ env: createEnv(), clock: createManualClock().clock });
     const internals = manager as unknown as Internals;
 
@@ -433,7 +433,7 @@ describe('WatchManager', () => {
   test('visibility return during an in-flight connect does not restart it', async () => {
     const hub = createHub();
     hub.state.hangStream = true;
-    globalThis.fetch = hub.fetchMock as unknown as typeof fetch;
+    globalThis.fetch = hub.fetchMock;
     const env = createEnv();
     const time = createManualClock();
     manager = new WatchManager({ autoConnect: true, env, watchdogMs: 1_000, clock: time.clock });
@@ -451,7 +451,7 @@ describe('WatchManager', () => {
   async function stalled(opts: Omit<WatchManagerOptions, 'clock' | 'env'> = {}) {
     const hub = createHub();
     hub.state.hangStream = true;
-    globalThis.fetch = hub.fetchMock as unknown as typeof fetch;
+    globalThis.fetch = hub.fetchMock;
     const env = createEnv();
     const time = createManualClock();
     manager = new WatchManager({
@@ -620,6 +620,19 @@ describe('WatchManager', () => {
     expect(secretEvents).toEqual([{ type: 'RESYNC', object: { reason: 'expired' } }]);
     await flush();
     expect(zoneEvents).toEqual([]);
+  });
+
+  test('a joined resync forwards the version the hub had reached', async () => {
+    const { hub, manager: current, secrets } = await connected();
+    const secretEvents: WatchEvent[] = [];
+    current.subscribe(SECRETS, (e) => secretEvents.push(e));
+
+    hub.send('resync', { channel: secrets, reason: 'joined', resourceVersion: '42' });
+
+    await until(() => secretEvents.length === 1);
+    expect(secretEvents).toEqual([
+      { type: 'RESYNC', object: { reason: 'joined', resourceVersion: '42' } },
+    ]);
   });
 
   test('resync degraded sets connection state degraded until resync recovered', async () => {

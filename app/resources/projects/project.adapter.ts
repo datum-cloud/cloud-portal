@@ -51,6 +51,7 @@ export function toProjectList(raw: ComMiloapisResourcemanagerV1Alpha1ProjectList
     items,
     nextCursor: raw.metadata?.continue ?? null,
     hasMore: !!raw.metadata?.continue,
+    ...(raw.metadata?.resourceVersion ? { resourceVersion: raw.metadata.resourceVersion } : {}),
   };
 }
 
@@ -62,6 +63,7 @@ export function toProjectListAll(raw: ComMiloapisResourcemanagerV1Alpha1ProjectL
     items,
     nextCursor: raw.metadata?.continue ?? null,
     hasMore: !!raw.metadata?.continue,
+    ...(raw.metadata?.resourceVersion ? { resourceVersion: raw.metadata.resourceVersion } : {}),
   };
 }
 

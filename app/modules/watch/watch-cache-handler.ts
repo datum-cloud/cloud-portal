@@ -49,7 +49,91 @@ function metaReader<T>(cfg: WatchCacheConfig<T>): (item: T) => CacheItemMeta {
   return cfg.getMeta ?? ((item) => defaultMeta(item, cfg.getItemKey));
 }
 
-type ResyncScheduler = { schedule(queryKey: QueryKey, isDetail: boolean): void };
+type ResyncScheduler = {
+  /** `joinVersion` is set only for a `joined` resync that names a version. */
+  schedule(queryKey: QueryKey, isDetail: boolean, joinVersion?: string): void;
+};
+
+const DIGITS = /^\d+$/;
+
+/**
+ * True when a list read at its own version already holds every event a join
+ * missed. An unknown version on either side proves nothing, so it is false.
+ */
+export function listCoversJoin(data: unknown, joinVersion: string): boolean {
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return false;
+  const version = (data as { resourceVersion?: unknown }).resourceVersion;
+  if (typeof version !== 'string' || !DIGITS.test(version) || !DIGITS.test(joinVersion)) {
+    return false;
+  }
+  return BigInt(version) >= BigInt(joinVersion);
+}
+
+function joinedVersionOf(payload: unknown): string | undefined {
+  const { reason, resourceVersion } = (payload ?? {}) as {
+    reason?: unknown;
+    resourceVersion?: unknown;
+  };
+  if (reason !== 'joined' || typeof resourceVersion !== 'string') return undefined;
+  return DIGITS.test(resourceVersion) ? resourceVersion : undefined;
+}
+
+/**
+ * The hub replays nothing to a late subscriber, so a delete it saw before the
+ * join never reaches this client. Once any fetch in flight settles, refetch
+ * unless the cached list was read at or after the join. A refetch started from
+ * here begins after the join, so it may join a later one instead of restarting.
+ */
+function reconcileAfterJoin(qc: QueryClient, query: Query, joinVersion: string): void {
+  const reconcile = () => {
+    if (listCoversJoin(query.state.data, joinVersion)) return;
+    readAgain(qc, query);
+  };
+  if (query.state.fetchStatus === 'idle') {
+    reconcile();
+    return;
+  }
+  whenSettled(qc, query, reconcile);
+}
+
+/** Runs `then` once the query's fetch in flight settles; drops it if the query goes away. */
+function whenSettled(qc: QueryClient, query: Query, then: () => void): void {
+  const unsubscribe = qc.getQueryCache().subscribe((event) => {
+    if (event.query !== query) return;
+    if (event.type === 'removed') {
+      unsubscribe();
+      return;
+    }
+    if (event.type !== 'updated' || query.state.fetchStatus !== 'idle') return;
+    unsubscribe();
+    then();
+  });
+}
+
+/** Starts a read that begins now, or joins one that already began after the resync. */
+function readAgain(qc: QueryClient, query: Query): void {
+  void qc.invalidateQueries({ queryKey: query.queryKey, exact: true }, { cancelRefetch: false });
+}
+
+/**
+ * Restarts every read under `queryKey`. TanStack cancels a fetch in flight only
+ * when the query already has data, so a first load keeps its request, which may
+ * have read the server before the resync. Read again once that request settles.
+ */
+function restartReads(qc: QueryClient, queryKey: QueryKey, isDetail: boolean): void {
+  for (const query of qc.getQueryCache().findAll({ queryKey, fetchStatus: 'fetching' })) {
+    if (query.state.data === undefined) whenSettled(qc, query, () => readAgain(qc, query));
+  }
+  if (isDetail) {
+    void qc.refetchQueries({ queryKey });
+  } else {
+    void qc.invalidateQueries({ queryKey });
+  }
+}
+
+function laterVersion(current: string | undefined, next: string): string {
+  return current !== undefined && BigInt(current) > BigInt(next) ? current : next;
+}
 
 const schedulers = new WeakMap<QueryClient, ResyncScheduler>();
 
@@ -63,25 +147,41 @@ function resyncSchedulerFor(qc: QueryClient): ResyncScheduler {
 
 // Batched per microtask: a reconnect fans RESYNC out to every channel, and
 // several channels can share a key, so each key refetches once.
+//
+// A list resync with a join version reconciles against it (reconcileAfterJoin).
+// Everything else restarts the fetch: a gap in the stream, a join without a
+// version, and detail keys. A restart on a key in the same tick wins over a join.
 export function createResyncScheduler(qc: QueryClient): ResyncScheduler {
-  let pending = new Map<string, { queryKey: QueryKey; isDetail: boolean }>();
+  let pending = new Map<string, { queryKey: QueryKey; isDetail: boolean; joinVersion?: string }>();
 
   const flush = () => {
     const batch = pending;
     pending = new Map();
-    for (const { queryKey, isDetail } of batch.values()) {
-      if (isDetail) {
-        void qc.refetchQueries({ queryKey });
+    for (const { queryKey, isDetail, joinVersion } of batch.values()) {
+      if (joinVersion !== undefined) {
+        for (const query of qc.getQueryCache().findAll({ queryKey })) {
+          reconcileAfterJoin(qc, query, joinVersion);
+        }
       } else {
-        void qc.invalidateQueries({ queryKey });
+        restartReads(qc, queryKey, isDetail);
       }
     }
   };
 
   return {
-    schedule(queryKey, isDetail) {
+    schedule(queryKey, isDetail, joinVersion) {
       if (pending.size === 0) queueMicrotask(flush);
-      pending.set(hashKey(queryKey), { queryKey, isDetail });
+      const hash = hashKey(queryKey);
+      const previous = pending.get(hash);
+      const restart =
+        isDetail ||
+        joinVersion === undefined ||
+        (previous !== undefined && previous.joinVersion === undefined);
+      pending.set(hash, {
+        queryKey,
+        isDetail,
+        joinVersion: restart ? undefined : laterVersion(previous?.joinVersion, joinVersion),
+      });
     },
   };
 }
@@ -328,8 +428,9 @@ export function applyWatchEvent<T>(
     case 'ERROR':
     case 'RESYNC': {
       const scheduler = resyncSchedulerFor(qc);
-      scheduler.schedule(cfg.queryKey, cfg.isDetail);
-      for (const key of cfg.mirroredKeys?.() ?? []) scheduler.schedule(key, false);
+      const joinVersion = event.type === 'RESYNC' ? joinedVersionOf(event.object) : undefined;
+      scheduler.schedule(cfg.queryKey, cfg.isDetail, joinVersion);
+      for (const key of cfg.mirroredKeys?.() ?? []) scheduler.schedule(key, false, joinVersion);
       return 'ignored';
     }
     case 'ADDED':
