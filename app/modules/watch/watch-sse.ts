@@ -79,6 +79,9 @@ function toResync(channel: string, payload: Payload): HubMessage | null {
   if (typeof payload.reason !== 'string' || !RESYNC_REASONS.has(payload.reason)) return null;
   const resync: ResyncPayload = { reason: payload.reason as ResyncReason };
   if (payload.degraded === true) resync.degraded = true;
+  if (typeof payload.resourceVersion === 'string' && /^\d+$/.test(payload.resourceVersion)) {
+    resync.resourceVersion = payload.resourceVersion;
+  }
   return { event: 'resync', channel, payload: resync };
 }
 

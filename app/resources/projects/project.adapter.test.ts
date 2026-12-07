@@ -118,6 +118,12 @@ describe('toProjectList', () => {
     expect(list.hasMore).toBe(true);
   });
 
+  it('keeps the version the list was read at, so a watch join can be checked against it', () => {
+    const raw = { items: [], metadata: { resourceVersion: '42' } };
+    expect(toProjectList(raw).resourceVersion).toBe('42');
+    expect(toProjectListAll(raw).resourceVersion).toBe('42');
+  });
+
   it('handles a missing items array and reports no further pages', () => {
     const list = toProjectList({} as never);
     expect(list.items).toEqual([]);

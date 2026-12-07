@@ -460,6 +460,25 @@ describe('WatchHub resync events', () => {
     expect(events(a.writes, 'resync')).toEqual([]);
   });
 
+  it('joined carries the version the upstream has reached', async () => {
+    registerClient(hub, CLIENT_A);
+    const b = registerClient(hub, CLIENT_B);
+    await hub.subscribe(domainsReq(CLIENT_A));
+    await flush();
+    upstream.calls[0].push({
+      type: 'ADDED',
+      object: { metadata: { name: 'd1', resourceVersion: '42' } },
+    });
+    await flush();
+
+    await hub.subscribe(domainsReq(CLIENT_B));
+    await flush();
+
+    expect(events(b.writes, 'resync')).toEqual([
+      { channel: DOMAINS_CHANNEL, reason: 'joined', resourceVersion: '42' },
+    ]);
+  });
+
   it('a 410 sends resync expired after restarting at rv 0', async () => {
     const a = registerClient(hub, CLIENT_A);
     await hub.subscribe(domainsReq(CLIENT_A));

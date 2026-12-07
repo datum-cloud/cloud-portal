@@ -622,6 +622,19 @@ describe('WatchManager', () => {
     expect(zoneEvents).toEqual([]);
   });
 
+  test('a joined resync forwards the version the hub had reached', async () => {
+    const { hub, manager: current, secrets } = await connected();
+    const secretEvents: WatchEvent[] = [];
+    current.subscribe(SECRETS, (e) => secretEvents.push(e));
+
+    hub.send('resync', { channel: secrets, reason: 'joined', resourceVersion: '42' });
+
+    await until(() => secretEvents.length === 1);
+    expect(secretEvents).toEqual([
+      { type: 'RESYNC', object: { reason: 'joined', resourceVersion: '42' } },
+    ]);
+  });
+
   test('resync degraded sets connection state degraded until resync recovered', async () => {
     const { hub, events, manager: current, secrets } = await connected();
     expect(current.getConnectionState()).toBe('live');

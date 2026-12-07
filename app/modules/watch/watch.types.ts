@@ -19,6 +19,8 @@ export type ResyncReason =
 export interface ResyncPayload {
   reason: ResyncReason;
   degraded?: boolean;
+  /** On `joined`: how far the hub's shared upstream had read when this client joined. */
+  resourceVersion?: string;
 }
 
 export interface WatchEvent<T = unknown> {

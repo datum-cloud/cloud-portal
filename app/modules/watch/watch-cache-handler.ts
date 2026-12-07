@@ -50,8 +50,64 @@ function metaReader<T>(cfg: WatchCacheConfig<T>): (item: T) => CacheItemMeta {
 }
 
 type ResyncScheduler = {
-  schedule(queryKey: QueryKey, isDetail: boolean, joinInFlight?: boolean): void;
+  /** `joinVersion` is set only for a `joined` resync that names a version. */
+  schedule(queryKey: QueryKey, isDetail: boolean, joinVersion?: string): void;
 };
+
+const DIGITS = /^\d+$/;
+
+/**
+ * True when a list read at its own version already holds every event a join
+ * missed. An unknown version on either side proves nothing, so it is false.
+ */
+export function listCoversJoin(data: unknown, joinVersion: string): boolean {
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return false;
+  const version = (data as { resourceVersion?: unknown }).resourceVersion;
+  if (typeof version !== 'string' || !DIGITS.test(version) || !DIGITS.test(joinVersion)) {
+    return false;
+  }
+  return BigInt(version) >= BigInt(joinVersion);
+}
+
+function joinedVersionOf(payload: unknown): string | undefined {
+  const { reason, resourceVersion } = (payload ?? {}) as {
+    reason?: unknown;
+    resourceVersion?: unknown;
+  };
+  if (reason !== 'joined' || typeof resourceVersion !== 'string') return undefined;
+  return DIGITS.test(resourceVersion) ? resourceVersion : undefined;
+}
+
+/**
+ * The hub replays nothing to a late subscriber, so a delete it saw before the
+ * join never reaches this client. Once any fetch in flight settles, refetch
+ * unless the cached list was read at or after the join. A refetch started from
+ * here begins after the join, so it may join a later one instead of restarting.
+ */
+function reconcileAfterJoin(qc: QueryClient, query: Query, joinVersion: string): void {
+  const reconcile = () => {
+    if (listCoversJoin(query.state.data, joinVersion)) return;
+    void qc.invalidateQueries({ queryKey: query.queryKey, exact: true }, { cancelRefetch: false });
+  };
+  if (query.state.fetchStatus === 'idle') {
+    reconcile();
+    return;
+  }
+  const unsubscribe = qc.getQueryCache().subscribe((event) => {
+    if (event.query !== query) return;
+    if (event.type === 'removed') {
+      unsubscribe();
+      return;
+    }
+    if (event.type !== 'updated' || query.state.fetchStatus !== 'idle') return;
+    unsubscribe();
+    reconcile();
+  });
+}
+
+function laterVersion(current: string | undefined, next: string): string {
+  return current !== undefined && BigInt(current) > BigInt(next) ? current : next;
+}
 
 const schedulers = new WeakMap<QueryClient, ResyncScheduler>();
 
@@ -66,34 +122,42 @@ function resyncSchedulerFor(qc: QueryClient): ResyncScheduler {
 // Batched per microtask: a reconnect fans RESYNC out to every channel, and
 // several channels can share a key, so each key refetches once.
 //
-// A `joined` resync only says the subscriber missed events since its own REST
-// list, so a fetch already in flight answers it. Any other resync follows a gap
-// in the stream, and a fetch started before the gap may predate the missed
-// events, so it restarts. When both land on one key in a tick, the restart wins.
+// A list resync with a join version reconciles against it (reconcileAfterJoin).
+// Everything else restarts the fetch: a gap in the stream, a join without a
+// version, and detail keys. A restart on a key in the same tick wins over a join.
 export function createResyncScheduler(qc: QueryClient): ResyncScheduler {
-  let pending = new Map<
-    string,
-    { queryKey: QueryKey; isDetail: boolean; cancelRefetch: boolean }
-  >();
+  let pending = new Map<string, { queryKey: QueryKey; isDetail: boolean; joinVersion?: string }>();
 
   const flush = () => {
     const batch = pending;
     pending = new Map();
-    for (const { queryKey, isDetail, cancelRefetch } of batch.values()) {
-      if (isDetail) {
-        void qc.refetchQueries({ queryKey }, { cancelRefetch });
+    for (const { queryKey, isDetail, joinVersion } of batch.values()) {
+      if (joinVersion !== undefined) {
+        for (const query of qc.getQueryCache().findAll({ queryKey })) {
+          reconcileAfterJoin(qc, query, joinVersion);
+        }
+      } else if (isDetail) {
+        void qc.refetchQueries({ queryKey });
       } else {
-        void qc.invalidateQueries({ queryKey }, { cancelRefetch });
+        void qc.invalidateQueries({ queryKey });
       }
     }
   };
 
   return {
-    schedule(queryKey, isDetail, joinInFlight = false) {
+    schedule(queryKey, isDetail, joinVersion) {
       if (pending.size === 0) queueMicrotask(flush);
       const hash = hashKey(queryKey);
-      const cancelRefetch = (pending.get(hash)?.cancelRefetch ?? false) || !joinInFlight;
-      pending.set(hash, { queryKey, isDetail, cancelRefetch });
+      const previous = pending.get(hash);
+      const restart =
+        isDetail ||
+        joinVersion === undefined ||
+        (previous !== undefined && previous.joinVersion === undefined);
+      pending.set(hash, {
+        queryKey,
+        isDetail,
+        joinVersion: restart ? undefined : laterVersion(previous?.joinVersion, joinVersion),
+      });
     },
   };
 }
@@ -340,11 +404,9 @@ export function applyWatchEvent<T>(
     case 'ERROR':
     case 'RESYNC': {
       const scheduler = resyncSchedulerFor(qc);
-      const joinInFlight =
-        event.type === 'RESYNC' &&
-        (event.object as { reason?: string } | null)?.reason === 'joined';
-      scheduler.schedule(cfg.queryKey, cfg.isDetail, joinInFlight);
-      for (const key of cfg.mirroredKeys?.() ?? []) scheduler.schedule(key, false, joinInFlight);
+      const joinVersion = event.type === 'RESYNC' ? joinedVersionOf(event.object) : undefined;
+      scheduler.schedule(cfg.queryKey, cfg.isDetail, joinVersion);
+      for (const key of cfg.mirroredKeys?.() ?? []) scheduler.schedule(key, false, joinVersion);
       return 'ignored';
     }
     case 'ADDED':

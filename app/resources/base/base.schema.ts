@@ -12,12 +12,15 @@ export const paginatedResponseSchema = <T extends z.ZodType>(itemSchema: T) =>
     items: z.array(itemSchema),
     nextCursor: z.string().nullish(),
     hasMore: z.boolean(),
+    resourceVersion: z.string().optional(),
   });
 
 export type PaginatedResponse<T> = {
   items: T[];
   nextCursor: string | null;
   hasMore: boolean;
+  /** The version the list was read at; a watch join is checked against it. */
+  resourceVersion?: string;
 };
 
 export const resourceMetadataSchema = z.object({

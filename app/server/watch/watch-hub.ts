@@ -238,7 +238,17 @@ export class WatchHub {
       this.restartUpstream(upstream, client.token);
     }
 
-    this.confirmSubscribe(req.clientId, channel, upstream?.state === 'backoff', joined);
+    // Read after the subscription exists: every later event reaches this client,
+    // so a list read at this version or newer has seen everything it missed.
+    const joinedVersion =
+      joined && upstream && upstream.resourceVersion !== '0' ? upstream.resourceVersion : undefined;
+    this.confirmSubscribe(
+      req.clientId,
+      channel,
+      upstream?.state === 'backoff',
+      joined,
+      joinedVersion
+    );
     return channel;
   }
 
@@ -259,7 +269,8 @@ export class WatchHub {
     clientId: string,
     channel: string,
     degraded: boolean,
-    joined: boolean
+    joined: boolean,
+    joinedVersion?: string
   ): void {
     this.sendToClient(clientId, { event: 'subscribed', data: { channel } });
     if (degraded) {
@@ -271,7 +282,12 @@ export class WatchHub {
       });
     } else if (joined) {
       countWatchResync('joined');
-      this.sendToClient(clientId, { event: 'resync', data: { channel, reason: 'joined' } });
+      this.sendToClient(clientId, {
+        event: 'resync',
+        data: joinedVersion
+          ? { channel, reason: 'joined', resourceVersion: joinedVersion }
+          : { channel, reason: 'joined' },
+      });
     }
   }
 
