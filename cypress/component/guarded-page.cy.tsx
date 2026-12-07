@@ -3,7 +3,7 @@
 // any server-only code (prom-client, axios, control-plane SDK) out of the
 // browser bundle Cypress builds for component tests.
 import { GuardedPage } from '@/modules/rbac/components/GuardedPage';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 function withQuery(child: ReactNode) {
@@ -77,6 +77,48 @@ describe('GuardedPage', () => {
       .then(() => {
         const cached = qc.getQueryData(['probe', 'proxy-1']);
         expect(cached).to.deep.equal({ hydrated: true });
+      });
+  });
+
+  // A revisit: the watch marked the cached list stale when the page was left,
+  // and the loader has just read it again. The child must not refetch it.
+  it('seeds a stale list before a child query mounts, so the child does not refetch it', () => {
+    const qc = new QueryClient();
+    const key = ['probe', 'list'];
+    qc.setQueryData(key, { items: ['cached'] }, { updatedAt: 0 });
+    void qc.invalidateQueries({ queryKey: key, refetchType: 'none' });
+    let fetches = 0;
+
+    function Rows() {
+      const { data } = useQuery({
+        queryKey: key,
+        queryFn: () => {
+          fetches += 1;
+          return Promise.resolve({ items: ['refetched'] });
+        },
+        staleTime: 300_000,
+      });
+      return <div data-cy="rows">{data?.items.join(',')}</div>;
+    }
+
+    cy.mount(
+      <QueryClientProvider client={qc}>
+        <GuardedPage
+          loaderData={{ restricted: false, data: { items: ['loader'] }, companions: {} }}
+          seedCache={({ data }) => [[key, data]]}
+          restrictedMessage="(unused)">
+          {() => <Rows />}
+        </GuardedPage>
+      </QueryClientProvider>
+    );
+
+    cy.get('[data-cy=rows]').should('have.text', 'loader');
+    // Give a mount fetch time to land; it resolves on the next microtask.
+    cy.wait(100);
+    cy.get('[data-cy=rows]')
+      .should('have.text', 'loader')
+      .then(() => {
+        expect(fetches).to.equal(0);
       });
   });
 });

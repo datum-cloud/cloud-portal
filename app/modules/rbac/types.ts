@@ -260,7 +260,12 @@ export interface DefineListPageInput {
   restrictedTitle?: string;
   restrictedMessage: string;
   metaTitle?: string;
-  seedCache?: (ctx: { data: unknown; projectId: string }) => Array<[QueryKey, unknown]>;
+  /** `orgId` is empty on project routes; `projectId` is empty on org routes. */
+  seedCache?: (ctx: {
+    data: unknown;
+    projectId: string;
+    orgId: string;
+  }) => Array<[QueryKey, unknown]>;
 }
 
 export interface DefineDetailPageInput<TData, TCompanions extends Record<string, unknown>> {

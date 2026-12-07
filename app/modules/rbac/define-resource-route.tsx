@@ -100,7 +100,7 @@ function defineListRoute<TData>(cfg: DefineListPageInput): DefineListRouteOutput
   const Page: DefineListRouteOutput<TData>['Page'] = (render) => {
     return function GuardedRouteOutlet(routeProps) {
       const loaderData = useLoaderData<DslLoaderData<TData, Record<string, never>>>();
-      const { projectId = '' } = useParams<{ projectId: string }>();
+      const { projectId = '', orgId = '' } = useParams<{ projectId: string; orgId: string }>();
       // Identity-stable seedCache so GuardedPage's seed effect doesn't re-fire on
       // every render of consumers under this Page (e.g. when a permission check
       // resolves and downstream components re-render). An unstable seedCache
@@ -108,8 +108,8 @@ function defineListRoute<TData>(cfg: DefineListPageInput): DefineListRouteOutput
       // with the watch-stream lifecycle (see fix(rbac) commit notes).
       const seedCache = useCallback(
         ({ data: d }: { data: TData; companions: Record<string, never> }) =>
-          cfg.seedCache!({ data: d, projectId }),
-        [projectId]
+          cfg.seedCache!({ data: d, projectId, orgId }),
+        [projectId, orgId]
       );
       return (
         <GuardedPage

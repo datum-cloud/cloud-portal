@@ -60,6 +60,9 @@ const route = defineResourceRoute<LoaderData>({
   restrictedTitle: 'Access restricted',
   restrictedMessage: "You don't have permission to view projects in this organization.",
   metaTitle: 'Projects',
+  // initialData below covers a first load; a revisit already has this key
+  // cached, so only the seed replaces the stale list with the loader's.
+  seedCache: ({ data, orgId }) => [[projectKeys.list(orgId), (data as LoaderData).projects]],
 });
 
 const isPendingProject = (project: Project) => project.name.startsWith(PENDING_NAME_PREFIX);
