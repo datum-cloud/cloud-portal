@@ -439,8 +439,33 @@ export function applyWatchEvent<T>(
       const result = cfg.isDetail
         ? applyDetailEvent(qc, cfg, event)
         : applyListEvent(qc, cfg, event);
-      if (result === 'written') guardAgainstInFlightFetches(qc, cfg.queryKey, cfg.isDetail);
+      if (result === 'written') {
+        if (!cfg.isDetail) {
+          recordWatchVersion(qc, cfg.queryKey, metaReader(cfg)(event.object).resourceVersion);
+        }
+        guardAgainstInFlightFetches(qc, cfg.queryKey, cfg.isDetail);
+      }
       return result;
     }
   }
+}
+
+/**
+ * Raises `watchVersion` on each cached list under `queryKey` to `version`. A row
+ * write keeps the list's own `resourceVersion` (the version it was read at), and
+ * a delete leaves no row, so a loader seed needs this to see what the watch
+ * already applied. Lists cached as plain arrays have nowhere to keep it.
+ */
+function recordWatchVersion(qc: QueryClient, queryKey: QueryKey, version?: string): void {
+  if (!version || !DIGITS.test(version)) return;
+  keepingInvalidation(qc, { queryKey }, () =>
+    qc.setQueriesData({ queryKey }, (old: unknown) => {
+      if (typeof old !== 'object' || old === null || Array.isArray(old)) return old;
+      const recorded = (old as { watchVersion?: unknown }).watchVersion;
+      if (typeof recorded === 'string' && DIGITS.test(recorded)) {
+        if (BigInt(recorded) >= BigInt(version)) return old;
+      }
+      return { ...old, watchVersion: version };
+    })
+  );
 }

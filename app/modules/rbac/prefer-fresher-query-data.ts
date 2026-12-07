@@ -18,17 +18,30 @@
 export function preferFresherQueryData<T>(current: T | undefined, incoming: T): T {
   if (current == null) return incoming;
 
-  const currentRv = resourceVersionOf(current);
-  const incomingRv = resourceVersionOf(incoming);
+  const currentRv = seenVersionOf(current);
+  const incomingRv = seenVersionOf(incoming);
   if (currentRv == null || incomingRv == null) return incoming;
 
   return currentRv > incomingRv ? current : incoming;
 }
 
-function resourceVersionOf(value: unknown): bigint | undefined {
+/**
+ * The newest version a cached value reflects. A list keeps the version it was
+ * read at in `resourceVersion`; the watch records later row writes and deletes
+ * in `watchVersion`, so a list the watch moved past wins over an older seed.
+ */
+function seenVersionOf(value: unknown): bigint | undefined {
+  const read = versionField(value, 'resourceVersion');
+  const watched = versionField(value, 'watchVersion');
+  if (read == null) return watched;
+  if (watched == null) return read;
+  return watched > read ? watched : read;
+}
+
+function versionField(value: unknown, field: string): bigint | undefined {
   if (typeof value !== 'object' || value == null) return undefined;
-  if (!('resourceVersion' in value)) return undefined;
-  const raw = (value as { resourceVersion?: unknown }).resourceVersion;
+  if (!(field in value)) return undefined;
+  const raw = (value as Record<string, unknown>)[field];
   if (typeof raw !== 'string' || raw.length === 0) return undefined;
   try {
     return BigInt(raw);

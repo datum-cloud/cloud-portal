@@ -21,6 +21,23 @@ describe('preferFresherQueryData', () => {
     expect(preferFresherQueryData(cache, loader)).toBe(loader);
   });
 
+  test('keeps a list the watch moved past the loader snapshot', () => {
+    // Both lists were read at 10; the watch then wrote b at 11 into the cache.
+    const watched = {
+      resourceVersion: '10',
+      watchVersion: '11',
+      items: [{ name: 'b', resourceVersion: '11' }],
+    };
+    const loader = { resourceVersion: '10', items: [{ name: 'b', resourceVersion: '10' }] };
+    expect(preferFresherQueryData(watched, loader)).toBe(watched);
+  });
+
+  test('takes a loader list that read past every watch write', () => {
+    const watched = { resourceVersion: '8', watchVersion: '9', items: [] };
+    const loader = { resourceVersion: '12', items: [] };
+    expect(preferFresherQueryData(watched, loader)).toBe(loader);
+  });
+
   test('does not block list seeds that have no resourceVersion', () => {
     const cache = [{ name: 'a' }];
     const incoming = [{ name: 'a' }, { name: 'b' }];

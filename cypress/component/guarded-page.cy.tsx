@@ -121,4 +121,46 @@ describe('GuardedPage', () => {
         expect(fetches).to.equal(0);
       });
   });
+
+  // The loader read at 10 while the watch, still mounted, wrote b at 11.
+  it('keeps a watch write newer than the loader snapshot, without refetching', () => {
+    const qc = new QueryClient();
+    const key = ['probe', 'list'];
+    qc.setQueryData(key, { resourceVersion: '10', watchVersion: '11', items: ['b@11'] });
+    let fetches = 0;
+
+    function Rows() {
+      const { data } = useQuery({
+        queryKey: key,
+        queryFn: () => {
+          fetches += 1;
+          return Promise.resolve({ resourceVersion: '12', items: ['refetched'] });
+        },
+        staleTime: 300_000,
+      });
+      return <div data-cy="rows">{data?.items.join(',')}</div>;
+    }
+
+    cy.mount(
+      <QueryClientProvider client={qc}>
+        <GuardedPage
+          loaderData={{
+            restricted: false,
+            data: { resourceVersion: '10', items: ['b@10'] },
+            companions: {},
+          }}
+          seedCache={({ data }) => [[key, data]]}
+          restrictedMessage="(unused)">
+          {() => <Rows />}
+        </GuardedPage>
+      </QueryClientProvider>
+    );
+
+    cy.wait(100);
+    cy.get('[data-cy=rows]')
+      .should('have.text', 'b@11')
+      .then(() => {
+        expect(fetches).to.equal(0);
+      });
+  });
 });

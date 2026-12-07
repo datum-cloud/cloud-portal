@@ -13,6 +13,7 @@ export const paginatedResponseSchema = <T extends z.ZodType>(itemSchema: T) =>
     nextCursor: z.string().nullish(),
     hasMore: z.boolean(),
     resourceVersion: z.string().optional(),
+    watchVersion: z.string().optional(),
   });
 
 export type PaginatedResponse<T> = {
@@ -21,6 +22,11 @@ export type PaginatedResponse<T> = {
   hasMore: boolean;
   /** The version the list was read at; a watch join is checked against it. */
   resourceVersion?: string;
+  /**
+   * Cache only: the newest version a watch wrote or deleted in this list. A
+   * loader seed older than this would roll those writes back.
+   */
+  watchVersion?: string;
 };
 
 export const resourceMetadataSchema = z.object({
