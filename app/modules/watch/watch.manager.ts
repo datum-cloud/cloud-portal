@@ -54,7 +54,36 @@ export type WatchConnectionState = 'live' | 'reconnecting' | 'degraded';
 
 interface ChannelSubscription {
   subscribers: Set<WatchSubscriber<unknown>>;
+  /** What the server subscribe sends; its `startVersion` covers every list below. */
   watchOptions: WatchOptions;
+  /** The list version of each subscriber that holds a list; others hold none. */
+  startVersions: Map<WatchSubscriber<unknown>, () => string | undefined>;
+  /** The newest version this channel started from or delivered. */
+  seenVersion?: string;
+}
+
+const DIGITS = /^\d+$/;
+
+function newerVersion(current: string | undefined, next: string | undefined): string | undefined {
+  if (!next || !DIGITS.test(next)) return current;
+  if (!current || BigInt(next) > BigInt(current)) return next;
+  return current;
+}
+
+/**
+ * The version a channel's upstream can start from without any list sharing it
+ * missing an event: the oldest of their versions. A list without one forces 0.
+ * Starting low only replays events the newer lists already hold.
+ */
+function oldestListVersion(sub: ChannelSubscription): string | undefined {
+  let oldest: string | undefined;
+  for (const versionOf of sub.startVersions.values()) {
+    const version = versionOf();
+    if (!version || !DIGITS.test(version)) return undefined;
+    if (oldest === undefined || BigInt(version) < BigInt(oldest)) oldest = version;
+  }
+  if (oldest !== undefined) sub.seenVersion = newerVersion(sub.seenVersion, oldest);
+  return oldest;
 }
 
 export interface WatchManagerEnv {
@@ -168,7 +197,15 @@ export class WatchManager {
     const channel = this.buildChannelKey(options);
     const typedCallback = callback as WatchSubscriber<unknown>;
     this.cancelPendingCleanup(channel);
-    this.openChannel(channel, options).subscribers.add(typedCallback);
+    const existing = this.channels.get(channel);
+    const sub = existing ?? this.createChannel(channel, options);
+    sub.subscribers.add(typedCallback);
+    if (options.startVersion) sub.startVersions.set(typedCallback, options.startVersion);
+    if (!existing) {
+      this.sendOrQueueSubscribe(channel, sub);
+    } else if (options.startVersion && !this.pendingSubscriptions.has(channel)) {
+      this.catchUpLateList(sub, typedCallback);
+    }
 
     return () => {
       this.cleanupTimers.set(channel, {
@@ -251,21 +288,45 @@ export class WatchManager {
     const pending = this.cleanupTimers.get(channel);
     if (!pending) return;
     this.clock.clearTimeout(pending.timer);
-    this.channels.get(channel)?.subscribers.delete(pending.callback);
+    const sub = this.channels.get(channel);
+    sub?.subscribers.delete(pending.callback);
+    sub?.startVersions.delete(pending.callback);
     this.cleanupTimers.delete(channel);
   }
 
-  private openChannel(channel: string, options: WatchOptions): ChannelSubscription {
-    const existing = this.channels.get(channel);
-    if (existing) return existing;
-    const created: ChannelSubscription = { subscribers: new Set(), watchOptions: options };
+  private createChannel(channel: string, options: WatchOptions): ChannelSubscription {
+    const created: ChannelSubscription = {
+      subscribers: new Set(),
+      watchOptions: options,
+      startVersions: new Map(),
+    };
+    // Asked each time a subscribe goes out, so it covers whoever shares it then.
+    created.watchOptions = { ...options, startVersion: () => oldestListVersion(created) };
     this.channels.set(channel, created);
-    if (this.isConnected) {
-      void this.subscriptions.subscribe(options);
-    } else {
-      this.pendingSubscriptions.set(channel, options);
-    }
     return created;
+  }
+
+  private sendOrQueueSubscribe(channel: string, sub: ChannelSubscription): void {
+    if (this.isConnected) {
+      void this.subscriptions.subscribe(sub.watchOptions);
+    } else {
+      this.pendingSubscriptions.set(channel, sub.watchOptions);
+    }
+  }
+
+  /**
+   * A list that joins after its channel's subscribe went out missed every event
+   * delivered before it arrived. Hand it a `joined` resync at the newest version
+   * the channel reached; its cache reads again unless its list covers that.
+   */
+  private catchUpLateList(sub: ChannelSubscription, callback: WatchSubscriber<unknown>): void {
+    queueMicrotask(() => {
+      if (!sub.subscribers.has(callback)) return;
+      const object = sub.seenVersion
+        ? { reason: 'joined' as const, resourceVersion: sub.seenVersion }
+        : { reason: 'joined' as const };
+      callback({ type: 'RESYNC', object });
+    });
   }
 
   private doUnsubscribe(channel: string, callback: WatchSubscriber<unknown>): void {
@@ -273,6 +334,7 @@ export class WatchManager {
     if (!sub) return;
 
     sub.subscribers.delete(callback);
+    sub.startVersions.delete(callback);
     if (sub.subscribers.size > 0) return;
 
     this.channels.delete(channel);
@@ -506,6 +568,8 @@ export class WatchManager {
     if (!sub) return;
     // An upstream accepted the token this stream brought.
     this.authReopens = 0;
+    const meta = (event.object as { metadata?: { resourceVersion?: string } } | null)?.metadata;
+    sub.seenVersion = newerVersion(sub.seenVersion, meta?.resourceVersion);
     this.dispatch(sub, event);
   }
 
