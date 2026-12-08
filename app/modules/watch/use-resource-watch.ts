@@ -1,5 +1,5 @@
 // app/modules/watch/use-resource-watch.ts
-import { applyWatchEvent, type WatchCacheConfig } from './watch-cache-handler';
+import { applyWatchEvent, listStartVersion, type WatchCacheConfig } from './watch-cache-handler';
 import { useWatchManager } from './watch.context';
 import type { WatchEvent, UseResourceWatchOptions, WatchOptions } from './watch.types';
 import { addBreadcrumb } from '@/modules/sentry/capture';
@@ -195,7 +195,13 @@ export function useResourceWatch<T>({
       if (applyWatchEvent(queryClient, cfg, typedEvent) === 'invalidate') throttle.request();
     };
 
-    const unsubscribe = manager.subscribe(latest.current.watchOptions, handleEvent);
+    // A list watch starts where its cached list was read, so the hub's upstream
+    // sends only later changes instead of replaying every item.
+    const startVersion = isDetail ? undefined : () => listStartVersion(queryClient, effectQueryKey);
+    const unsubscribe = manager.subscribe(
+      { ...latest.current.watchOptions, startVersion },
+      handleEvent
+    );
 
     return () => {
       active = false;

@@ -80,6 +80,8 @@ export interface WatchSubscribeRequest {
   fieldSelector?: string;
   /** If true, watches user-scoped resources using the session-authenticated user's identity. */
   userScoped?: boolean;
+  /** The version the subscriber's list was read at; a new upstream starts there. */
+  resourceVersion?: string;
 }
 
 /** Body of `POST /api/watch/unsubscribe`. */
@@ -180,6 +182,11 @@ export const watchSubscribeSchema = z.object({
   labelSelector: z.string().regex(SELECTOR_PATTERN).max(512).optional(),
   fieldSelector: z.string().regex(SELECTOR_PATTERN).max(512).optional(),
   userScoped: z.boolean().optional(),
+  /**
+   * The version the subscriber's list was read at. A new upstream starts here so
+   * Milo replays nothing older; a subscriber joining a running upstream ignores it.
+   */
+  resourceVersion: z.string().regex(/^\d+$/, 'resourceVersion must be a number').max(32).optional(),
 });
 
 /** Runtime validation schema for `POST /api/watch/unsubscribe` request bodies. */

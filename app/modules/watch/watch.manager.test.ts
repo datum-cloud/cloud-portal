@@ -102,6 +102,7 @@ const encoder = new TextEncoder();
 function createHub() {
   const streams: ReadableStreamDefaultController<Uint8Array>[] = [];
   const calls: string[] = [];
+  const subscribeBodies: Array<Record<string, unknown>> = [];
   const state = {
     streamStatus: 200,
     subscribeStatus: 200,
@@ -144,6 +145,8 @@ function createHub() {
     }
     if (url === '/api/watch/subscribe') {
       calls.push('subscribe');
+      const body = typeof init?.body === 'string' ? init.body : '{}';
+      subscribeBodies.push(JSON.parse(body) as Record<string, unknown>);
       const status = state.subscribeQueue.shift() ?? state.subscribeStatus;
       return status === 429 ? rateLimited() : new Response('{}', { status });
     }
@@ -156,7 +159,7 @@ function createHub() {
   const end = () => streams.at(-1)?.close();
   const count = (kind: string) => calls.filter((c) => c === kind).length;
 
-  return { fetchMock, send, end, count, state };
+  return { fetchMock, send, end, count, state, subscribeBodies };
 }
 
 function createEnv(): StreamEnv {
@@ -633,6 +636,27 @@ describe('WatchManager', () => {
     expect(secretEvents).toEqual([
       { type: 'RESYNC', object: { reason: 'joined', resourceVersion: '42' } },
     ]);
+  });
+
+  // A subscribe queued while offline must send the list version current when it goes out.
+  // start() already opens SECRETS and ZONES, so these use channels of their own.
+  test('a subscribe sends the list version its getter returns when the request is sent', async () => {
+    const { hub, manager: current, internals } = await start();
+    let listedAt = '10';
+    current.subscribe(
+      { resourceType: 'dnszones', projectId: 'p1', startVersion: () => listedAt },
+      () => {}
+    );
+    current.subscribe({ resourceType: 'httpproxies', projectId: 'p1' }, () => {});
+    listedAt = '11';
+
+    hub.send('connected');
+    await until(() => internals.isConnected && hub.count('subscribe') === 4);
+
+    const zones = hub.subscribeBodies.find((b) => b.resourceType === 'dnszones');
+    const proxies = hub.subscribeBodies.find((b) => b.resourceType === 'httpproxies');
+    expect(zones?.resourceVersion).toBe('11');
+    expect(proxies).not.toHaveProperty('resourceVersion');
   });
 
   test('resync degraded sets connection state degraded until resync recovered', async () => {

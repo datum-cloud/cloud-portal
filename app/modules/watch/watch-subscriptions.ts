@@ -41,6 +41,9 @@ function subscribeBody(clientId: string, options: WatchOptions): string {
     labelSelector: options.labelSelector,
     fieldSelector: options.fieldSelector,
     userScoped: options.userScoped,
+    // Read now, not when the channel opened: a resubscribe after a reconnect
+    // should start from the list the cache holds today.
+    resourceVersion: options.startVersion?.(),
   });
 }
 

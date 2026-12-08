@@ -233,7 +233,14 @@ export class WatchHub {
       upstream !== undefined &&
       (upstream.state === 'streaming' || upstream.resourceVersion !== '0');
     if (url !== null) {
-      await this.startUpstreamWatch(watchKey, channel, url, client.token, client.userId);
+      await this.startUpstreamWatch(
+        watchKey,
+        channel,
+        url,
+        client.token,
+        client.userId,
+        req.resourceVersion
+      );
     } else if (upstream?.state === 'backoff' && upstream.reconnectTimer) {
       this.restartUpstream(upstream, client.token);
     }
@@ -338,7 +345,8 @@ export class WatchHub {
     channel: string,
     url: string,
     token: string,
-    userId: string
+    userId: string,
+    startVersion?: string
   ): Promise<void> {
     const controller = new AbortController();
     const upstream: UpstreamWatch = {
@@ -346,7 +354,10 @@ export class WatchHub {
       channel,
       url,
       controller,
-      resourceVersion: '0',
+      // From the subscriber's list version, Milo sends only later changes; from
+      // 0 it replays every item first. A version too old for Milo gets a 410,
+      // which restarts at 0 and resyncs the channel.
+      resourceVersion: startVersion ?? '0',
       lastActivity: Date.now(),
       reconnectAttempts: 0,
       state: 'connecting',
