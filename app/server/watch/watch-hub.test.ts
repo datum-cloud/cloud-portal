@@ -540,6 +540,23 @@ describe('WatchHub resync events', () => {
     expect(events(a.writes, 'resync')).toEqual([{ channel: DOMAINS_CHANNEL, reason: 'expired' }]);
   });
 
+  // The API can reject a cached list version as too old before any stream opens.
+  it('a 410 when opening the watch restarts at rv 0 and resyncs expired once it streams', async () => {
+    const a = registerClient(hub, CLIENT_A);
+    upstream.statuses.push(410);
+    await hub.subscribe({ ...domainsReq(CLIENT_A), resourceVersion: '42' });
+    await flush();
+    expect(new URL(upstream.calls[0].url).searchParams.get('resourceVersion')).toBe('42');
+    expect(events(a.writes, 'resync')).toEqual([]);
+
+    vi.advanceTimersByTime(100);
+    await flush();
+
+    expect(upstream.calls).toHaveLength(2);
+    expect(new URL(upstream.calls[1].url).searchParams.get('resourceVersion')).toBe('0');
+    expect(events(a.writes, 'resync')).toEqual([{ channel: DOMAINS_CHANNEL, reason: 'expired' }]);
+  });
+
   it('an upstream that keeps expiring falls back to backoff instead of looping', async () => {
     const a = registerClient(hub, CLIENT_A);
     await hub.subscribe(domainsReq(CLIENT_A));

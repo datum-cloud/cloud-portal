@@ -416,6 +416,15 @@ export class WatchHub {
       return null;
     }
 
+    // The version this upstream asked for is too old, typically a cached list
+    // version. Recover like a 410 inside the stream: restart at rv 0 and owe
+    // clients an `expired` resync, rather than retrying the same version.
+    if (response.status === 410) {
+      await response.body?.cancel().catch(() => {});
+      if (this.isCurrent(upstream)) this.onExpired(upstream, token);
+      return null;
+    }
+
     if (!response.ok || !response.body) {
       const bodyText = response.body ? await response.text().catch(() => '') : '';
       throw new Error(
