@@ -1,7 +1,7 @@
 // app/modules/watch/use-resource-watch.ts
 import { applyWatchEvent, listStartVersion, type WatchCacheConfig } from './watch-cache-handler';
 import { useWatchManager } from './watch.context';
-import type { WatchEvent, UseResourceWatchOptions, WatchOptions } from './watch.types';
+import type { WatchEvent, UseResourceWatchOptions } from './watch.types';
 import { addBreadcrumb } from '@/modules/sentry/capture';
 import { hashKey, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
@@ -132,7 +132,7 @@ export function useResourceWatch<T>({
   const manager = useWatchManager();
 
   const current = {
-    watchOptions: watchOptions as WatchOptions,
+    watchOptions: watchOptions,
     queryKey,
     transform,
     onEvent,
@@ -151,7 +151,7 @@ export function useResourceWatch<T>({
   const latest = useRef(current);
   latest.current = current;
 
-  const channelKey = manager.buildChannelKey(watchOptions as WatchOptions);
+  const channelKey = manager.buildChannelKey(watchOptions);
   const queryKeyHash = hashKey(queryKey);
 
   useEffect(() => {
