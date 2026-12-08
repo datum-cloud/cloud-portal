@@ -69,6 +69,18 @@ export function listCoversJoin(data: unknown, joinVersion: string): boolean {
   return BigInt(version) >= BigInt(joinVersion);
 }
 
+/**
+ * The version the cached list under `queryKey` was read at, for a new watch to
+ * start from. Never `watchVersion`: a row event's version can be newer than
+ * events the list has not seen. Lists cached as plain arrays have none.
+ */
+export function listStartVersion(qc: QueryClient, queryKey: QueryKey): string | undefined {
+  const data = qc.getQueryData(queryKey);
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return undefined;
+  const version = (data as { resourceVersion?: unknown }).resourceVersion;
+  return typeof version === 'string' && DIGITS.test(version) ? version : undefined;
+}
+
 function joinedVersionOf(payload: unknown): string | undefined {
   const { reason, resourceVersion } = (payload ?? {}) as {
     reason?: unknown;

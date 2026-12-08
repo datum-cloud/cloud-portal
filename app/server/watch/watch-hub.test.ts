@@ -7,7 +7,11 @@ import {
   WatchHub,
   type WatchHub as WatchHubType,
 } from './watch-hub';
-import type { WatchClient, WatchSubscribeRequest } from './watch-hub.types';
+import {
+  watchSubscribeSchema,
+  type WatchClient,
+  type WatchSubscribeRequest,
+} from './watch-hub.types';
 import { buildWatchUpstreamPath } from '@/modules/watch/watch-path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -478,6 +482,45 @@ describe('WatchHub resync events', () => {
     ]);
   });
 
+  // Starting where the subscriber's list was read skips a replay of every item.
+  it('starts a new upstream at the version its subscriber listed at', async () => {
+    registerClient(hub, CLIENT_A);
+    await hub.subscribe({ ...domainsReq(CLIENT_A), resourceVersion: '42' });
+    await flush();
+
+    expect(new URL(upstream.calls[0].url).searchParams.get('resourceVersion')).toBe('42');
+  });
+
+  it('starts a new upstream at 0 when the subscriber sends no version', async () => {
+    registerClient(hub, CLIENT_A);
+    await hub.subscribe(domainsReq(CLIENT_A));
+    await flush();
+
+    expect(new URL(upstream.calls[0].url).searchParams.get('resourceVersion')).toBe('0');
+  });
+
+  it("does not restart a shared upstream at a joining subscriber's version", async () => {
+    registerClient(hub, CLIENT_A);
+    registerClient(hub, CLIENT_B);
+    await hub.subscribe({ ...domainsReq(CLIENT_A), resourceVersion: '42' });
+    await flush();
+    await hub.subscribe({ ...domainsReq(CLIENT_B), resourceVersion: '7' });
+    await flush();
+
+    expect(upstream.calls).toHaveLength(1);
+    expect(new URL(upstream.calls[0].url).searchParams.get('resourceVersion')).toBe('42');
+  });
+
+  it('accepts only a numeric version on subscribe', () => {
+    // The fixture client IDs are not RFC 4122 UUIDs, which the schema requires.
+    const clientId = '3f2b8c1e-5d4a-4b6f-9a2e-7c1d0e9f8a6b';
+    const parse = (resourceVersion: string) =>
+      watchSubscribeSchema.safeParse({ ...domainsReq(clientId), resourceVersion }).success;
+    expect(parse('42')).toBe(true);
+    expect(parse('abc')).toBe(false);
+    expect(parse('42&watch=false')).toBe(false);
+  });
+
   it('a 410 sends resync expired after restarting at rv 0', async () => {
     const a = registerClient(hub, CLIENT_A);
     await hub.subscribe(domainsReq(CLIENT_A));
@@ -493,6 +536,23 @@ describe('WatchHub resync events', () => {
     vi.advanceTimersByTime(100);
     await flush();
 
+    expect(new URL(upstream.calls[1].url).searchParams.get('resourceVersion')).toBe('0');
+    expect(events(a.writes, 'resync')).toEqual([{ channel: DOMAINS_CHANNEL, reason: 'expired' }]);
+  });
+
+  // The API can reject a cached list version as too old before any stream opens.
+  it('a 410 when opening the watch restarts at rv 0 and resyncs expired once it streams', async () => {
+    const a = registerClient(hub, CLIENT_A);
+    upstream.statuses.push(410);
+    await hub.subscribe({ ...domainsReq(CLIENT_A), resourceVersion: '42' });
+    await flush();
+    expect(new URL(upstream.calls[0].url).searchParams.get('resourceVersion')).toBe('42');
+    expect(events(a.writes, 'resync')).toEqual([]);
+
+    vi.advanceTimersByTime(100);
+    await flush();
+
+    expect(upstream.calls).toHaveLength(2);
     expect(new URL(upstream.calls[1].url).searchParams.get('resourceVersion')).toBe('0');
     expect(events(a.writes, 'resync')).toEqual([{ channel: DOMAINS_CHANNEL, reason: 'expired' }]);
   });

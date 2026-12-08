@@ -1,7 +1,7 @@
 // app/modules/watch/use-resource-watch.ts
-import { applyWatchEvent, type WatchCacheConfig } from './watch-cache-handler';
+import { applyWatchEvent, listStartVersion, type WatchCacheConfig } from './watch-cache-handler';
 import { useWatchManager } from './watch.context';
-import type { WatchEvent, UseResourceWatchOptions, WatchOptions } from './watch.types';
+import type { WatchEvent, UseResourceWatchOptions } from './watch.types';
 import { addBreadcrumb } from '@/modules/sentry/capture';
 import { hashKey, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
@@ -132,7 +132,7 @@ export function useResourceWatch<T>({
   const manager = useWatchManager();
 
   const current = {
-    watchOptions: watchOptions as WatchOptions,
+    watchOptions: watchOptions,
     queryKey,
     transform,
     onEvent,
@@ -151,7 +151,7 @@ export function useResourceWatch<T>({
   const latest = useRef(current);
   latest.current = current;
 
-  const channelKey = manager.buildChannelKey(watchOptions as WatchOptions);
+  const channelKey = manager.buildChannelKey(watchOptions);
   const queryKeyHash = hashKey(queryKey);
 
   useEffect(() => {
@@ -195,7 +195,13 @@ export function useResourceWatch<T>({
       if (applyWatchEvent(queryClient, cfg, typedEvent) === 'invalidate') throttle.request();
     };
 
-    const unsubscribe = manager.subscribe(latest.current.watchOptions, handleEvent);
+    // A list watch starts where its cached list was read, so the hub's upstream
+    // sends only later changes instead of replaying every item.
+    const startVersion = isDetail ? undefined : () => listStartVersion(queryClient, effectQueryKey);
+    const unsubscribe = manager.subscribe(
+      { ...latest.current.watchOptions, startVersion },
+      handleEvent
+    );
 
     return () => {
       active = false;

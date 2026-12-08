@@ -233,7 +233,14 @@ export class WatchHub {
       upstream !== undefined &&
       (upstream.state === 'streaming' || upstream.resourceVersion !== '0');
     if (url !== null) {
-      await this.startUpstreamWatch(watchKey, channel, url, client.token, client.userId);
+      await this.startUpstreamWatch(
+        watchKey,
+        channel,
+        url,
+        client.token,
+        client.userId,
+        req.resourceVersion
+      );
     } else if (upstream?.state === 'backoff' && upstream.reconnectTimer) {
       this.restartUpstream(upstream, client.token);
     }
@@ -338,7 +345,8 @@ export class WatchHub {
     channel: string,
     url: string,
     token: string,
-    userId: string
+    userId: string,
+    startVersion?: string
   ): Promise<void> {
     const controller = new AbortController();
     const upstream: UpstreamWatch = {
@@ -346,7 +354,10 @@ export class WatchHub {
       channel,
       url,
       controller,
-      resourceVersion: '0',
+      // From the subscriber's list version, Milo sends only later changes; from
+      // 0 it replays every item first. A version too old for Milo gets a 410,
+      // which restarts at 0 and resyncs the channel.
+      resourceVersion: startVersion ?? '0',
       lastActivity: Date.now(),
       reconnectAttempts: 0,
       state: 'connecting',
@@ -402,6 +413,15 @@ export class WatchHub {
     if (response.status === 403) {
       await response.body?.cancel().catch(() => {});
       if (this.isCurrent(upstream)) this.enterBackoff(upstream, token);
+      return null;
+    }
+
+    // The version this upstream asked for is too old, typically a cached list
+    // version. Recover like a 410 inside the stream: restart at rv 0 and owe
+    // clients an `expired` resync, rather than retrying the same version.
+    if (response.status === 410) {
+      await response.body?.cancel().catch(() => {});
+      if (this.isCurrent(upstream)) this.onExpired(upstream, token);
       return null;
     }
 

@@ -1,7 +1,9 @@
+import { applyWatchEvent } from './watch-cache-handler';
 import type { TimerHandle, WatchClock } from './watch-clock';
 import { WatchManager, type WatchManagerOptions } from './watch.manager';
 import type { ResyncPayload, WatchEvent } from './watch.types';
 import { resetRateLimitGate } from '@/modules/rate-limit';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const realFetch = globalThis.fetch;
@@ -102,6 +104,7 @@ const encoder = new TextEncoder();
 function createHub() {
   const streams: ReadableStreamDefaultController<Uint8Array>[] = [];
   const calls: string[] = [];
+  const subscribeBodies: Array<Record<string, unknown>> = [];
   const state = {
     streamStatus: 200,
     subscribeStatus: 200,
@@ -144,6 +147,8 @@ function createHub() {
     }
     if (url === '/api/watch/subscribe') {
       calls.push('subscribe');
+      const body = typeof init?.body === 'string' ? init.body : '{}';
+      subscribeBodies.push(JSON.parse(body) as Record<string, unknown>);
       const status = state.subscribeQueue.shift() ?? state.subscribeStatus;
       return status === 429 ? rateLimited() : new Response('{}', { status });
     }
@@ -156,7 +161,7 @@ function createHub() {
   const end = () => streams.at(-1)?.close();
   const count = (kind: string) => calls.filter((c) => c === kind).length;
 
-  return { fetchMock, send, end, count, state };
+  return { fetchMock, send, end, count, state, subscribeBodies };
 }
 
 function createEnv(): StreamEnv {
@@ -633,6 +638,228 @@ describe('WatchManager', () => {
     expect(secretEvents).toEqual([
       { type: 'RESYNC', object: { reason: 'joined', resourceVersion: '42' } },
     ]);
+  });
+
+  // A subscribe queued while offline must send the list version current when it goes out.
+  // start() already opens SECRETS and ZONES, so these use channels of their own.
+  test('a subscribe sends the list version its getter returns when the request is sent', async () => {
+    const { hub, manager: current, internals } = await start();
+    let listedAt = '10';
+    current.subscribe(
+      { resourceType: 'dnszones', projectId: 'p1', startVersion: () => listedAt },
+      () => {}
+    );
+    current.subscribe({ resourceType: 'httpproxies', projectId: 'p1' }, () => {});
+    listedAt = '11';
+
+    hub.send('connected');
+    await until(() => internals.isConnected && hub.count('subscribe') === 4);
+
+    const zones = hub.subscribeBodies.find((b) => b.resourceType === 'dnszones');
+    const proxies = hub.subscribeBodies.find((b) => b.resourceType === 'httpproxies');
+    expect(zones?.resourceVersion).toBe('11');
+    expect(proxies).not.toHaveProperty('resourceVersion');
+  });
+
+  // ─── Lists sharing one channel ─────────────────────
+
+  const ZONE_LIST = { resourceType: 'dnszones', projectId: 'p1' };
+
+  test("starts a channel shared by two lists from the older list's version", async () => {
+    const { hub, manager: current, internals } = await start();
+    current.subscribe({ ...ZONE_LIST, startVersion: () => '42' }, () => {});
+    current.subscribe({ ...ZONE_LIST, startVersion: () => '7' }, () => {});
+
+    hub.send('connected');
+    await until(() => internals.isConnected && hub.count('subscribe') === 3);
+
+    const zones = hub.subscribeBodies.filter((b) => b.resourceType === 'dnszones');
+    expect(zones).toHaveLength(1);
+    expect(zones[0].resourceVersion).toBe('7');
+  });
+
+  test('starts at 0 when a list sharing the channel has no version', async () => {
+    const { hub, manager: current, internals } = await start();
+    current.subscribe({ ...ZONE_LIST, startVersion: () => '42' }, () => {});
+    current.subscribe({ ...ZONE_LIST, startVersion: () => undefined }, () => {});
+
+    hub.send('connected');
+    await until(() => internals.isConnected && hub.count('subscribe') === 3);
+
+    const zones = hub.subscribeBodies.find((b) => b.resourceType === 'dnszones');
+    expect(zones).not.toHaveProperty('resourceVersion');
+  });
+
+  test('a subscriber that holds no list does not lower the start', async () => {
+    const { hub, manager: current, internals } = await start();
+    current.subscribe({ ...ZONE_LIST, startVersion: () => '42' }, () => {});
+    current.subscribe(ZONE_LIST, () => {});
+
+    hub.send('connected');
+    await until(() => internals.isConnected && hub.count('subscribe') === 3);
+
+    const zones = hub.subscribeBodies.find((b) => b.resourceType === 'dnszones');
+    expect(zones?.resourceVersion).toBe('42');
+  });
+
+  // A listed through 42 and opened the channel there. B listed only through 7,
+  // so it missed an item added at 20, and joins after the subscribe went out.
+  test('a list joining a running channel reads again when it missed events', async () => {
+    const { hub, manager: current } = await connected();
+    const channel = current.buildChannelKey(ZONE_LIST);
+    current.subscribe({ ...ZONE_LIST, startVersion: () => '42' }, () => {});
+    await until(() => hub.count('subscribe') === 3);
+    hub.send('watch', {
+      channel,
+      type: 'BOOKMARK',
+      object: { metadata: { resourceVersion: '50' } },
+    });
+    await flush();
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = ['zones', 'b'];
+    qc.setQueryData(key, { resourceVersion: '7', items: [{ name: 'old', resourceVersion: '5' }] });
+    let reads = 0;
+    const observer = new QueryObserver(qc, {
+      queryKey: key,
+      queryFn: () => {
+        reads += 1;
+        return Promise.resolve({
+          resourceVersion: '50',
+          items: [
+            { name: 'old', resourceVersion: '5' },
+            { name: 'added', resourceVersion: '20' },
+          ],
+        });
+      },
+      staleTime: 300_000,
+    });
+    const stop = observer.subscribe(() => {});
+    const cfg = { queryKey: key, isDetail: false, getItemKey: (r: { name: string }) => r.name };
+    current.subscribe(
+      { ...ZONE_LIST, startVersion: () => '7' },
+      (event) => void applyWatchEvent(qc, cfg, event as WatchEvent<{ name: string }>)
+    );
+
+    await until(() => reads === 1);
+    await flush();
+    const rows = qc.getQueryData<{ items: Array<{ name: string }> }>(key)?.items.map((r) => r.name);
+    expect(rows).toEqual(['old', 'added']);
+    expect(hub.count('subscribe')).toBe(3);
+    stop();
+  });
+
+  test('a list joining a running channel it already covers does not read again', async () => {
+    const { hub, manager: current } = await connected();
+    const channel = current.buildChannelKey(ZONE_LIST);
+    current.subscribe({ ...ZONE_LIST, startVersion: () => '42' }, () => {});
+    await until(() => hub.count('subscribe') === 3);
+    hub.send('watch', {
+      channel,
+      type: 'BOOKMARK',
+      object: { metadata: { resourceVersion: '50' } },
+    });
+    await flush();
+
+    const joined: WatchEvent[] = [];
+    current.subscribe({ ...ZONE_LIST, startVersion: () => '50' }, (e) => joined.push(e));
+    await flush();
+
+    expect(joined).toEqual([
+      { type: 'RESYNC', object: { reason: 'joined', resourceVersion: '50' } },
+    ]);
+  });
+
+  /**
+   * Adds a list read at `listedAt` to the ZONE_LIST channel, backed by a real
+   * query cache, and counts how often that cache reads the list again.
+   */
+  function joinLateList(current: WatchManager, listedAt: string) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = ['zones', 'late', listedAt];
+    qc.setQueryData(key, { resourceVersion: listedAt, items: [] });
+    let reads = 0;
+    const observer = new QueryObserver(qc, {
+      queryKey: key,
+      queryFn: () => {
+        reads += 1;
+        return Promise.resolve({ resourceVersion: '99', items: [] });
+      },
+      staleTime: 300_000,
+    });
+    const stop = observer.subscribe(() => {});
+    const cfg = { queryKey: key, isDetail: false, getItemKey: (r: { name: string }) => r.name };
+    current.subscribe(
+      { ...ZONE_LIST, startVersion: () => listedAt },
+      (event) => void applyWatchEvent(qc, cfg, event as WatchEvent<{ name: string }>)
+    );
+    return { reads: () => reads, stop };
+  }
+
+  async function runningChannel() {
+    const started = await connected();
+    const channel = started.manager.buildChannelKey(ZONE_LIST);
+    started.manager.subscribe({ ...ZONE_LIST, startVersion: () => '7' }, () => {});
+    await until(() => started.hub.count('subscribe') === 3);
+    return { ...started, channel };
+  }
+
+  // This browser subscribed at 7 to an upstream the hub already ran at 50.
+  test('a later list reads again after a server joined moved the channel past it', async () => {
+    const { hub, manager: current, channel } = await runningChannel();
+    hub.send('resync', { channel, reason: 'joined', resourceVersion: '50' });
+    await flush();
+
+    const late = joinLateList(current, '7');
+    await until(() => late.reads() === 1);
+    late.stop();
+  });
+
+  test('a repeated server joined still moves the channel forward', async () => {
+    const { hub, manager: current, channel } = await runningChannel();
+    hub.send('resync', { channel, reason: 'joined', resourceVersion: '50' });
+    hub.send('resync', { channel, reason: 'joined', resourceVersion: '60' });
+    await flush();
+
+    const late = joinLateList(current, '55');
+    await until(() => late.reads() === 1);
+    late.stop();
+  });
+
+  // After a gap the channel cannot say what it missed, so a late list reads again.
+  test.each([
+    ['an expired upstream', { event: 'resync', data: { reason: 'expired' } }],
+    ['a degraded upstream', { event: 'resync', data: { reason: 'degraded', degraded: true } }],
+    ['a watch error', { event: 'watch-error', data: { code: 500 } }],
+  ])('a late list reads again after %s', async (_label, gap) => {
+    const { hub, manager: current, channel } = await runningChannel();
+    hub.send('watch', {
+      channel,
+      type: 'BOOKMARK',
+      object: { metadata: { resourceVersion: '50' } },
+    });
+    hub.send(gap.event, { channel, ...gap.data });
+    await flush();
+
+    const late = joinLateList(current, '55');
+    await until(() => late.reads() === 1);
+    late.stop();
+  });
+
+  test('a new event after a gap lets a covered late list skip the read', async () => {
+    const { hub, manager: current, channel } = await runningChannel();
+    hub.send('resync', { channel, reason: 'expired' });
+    hub.send('watch', {
+      channel,
+      type: 'BOOKMARK',
+      object: { metadata: { resourceVersion: '70' } },
+    });
+    await flush();
+
+    const late = joinLateList(current, '75');
+    await flush();
+    expect(late.reads()).toBe(0);
+    late.stop();
   });
 
   test('resync degraded sets connection state degraded until resync recovered', async () => {

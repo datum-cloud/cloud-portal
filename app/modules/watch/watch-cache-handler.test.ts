@@ -1,4 +1,4 @@
-import { applyWatchEvent, type WatchCacheConfig } from './watch-cache-handler';
+import { applyWatchEvent, listStartVersion, type WatchCacheConfig } from './watch-cache-handler';
 import type { ResyncReason, WatchEvent } from './watch.types';
 import { QueryClient, QueryObserver, type QueryKey } from '@tanstack/react-query';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -221,5 +221,24 @@ describe('watch resync scheduler: first load', () => {
     await t.respond(snapshot('10', 'a', 'b'));
 
     expect(t.requests()).toBe(2);
+  });
+});
+
+describe('listStartVersion', () => {
+  const key = ['rows', 'list'];
+
+  it('is the version the cached list was read at, not the newest watch write', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(key, { resourceVersion: '10', watchVersion: '12', items: [] });
+    expect(listStartVersion(qc, key)).toBe('10');
+  });
+
+  it('is undefined for a list cached as an array, an unknown key, or a non-numeric version', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(key, [{ name: 'a' }]);
+    expect(listStartVersion(qc, key)).toBeUndefined();
+    expect(listStartVersion(qc, ['other'])).toBeUndefined();
+    qc.setQueryData(key, { resourceVersion: 'abc', items: [] });
+    expect(listStartVersion(qc, key)).toBeUndefined();
   });
 });

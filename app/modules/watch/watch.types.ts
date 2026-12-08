@@ -55,6 +55,12 @@ export interface WatchOptions {
    * The server resolves the user from the authenticated session — do not pass a userId.
    */
   userScoped?: boolean;
+  /**
+   * The version the cached list was read at, asked for each time a subscribe
+   * is sent. A new upstream starts there instead of replaying every item. Not
+   * part of the channel key.
+   */
+  startVersion?: () => string | undefined;
 }
 
 export interface WatchConnection {
