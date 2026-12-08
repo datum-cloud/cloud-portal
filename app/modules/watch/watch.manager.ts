@@ -576,6 +576,8 @@ export class WatchManager {
   private handleWatchError(channel: string, payload: Record<string, unknown>): void {
     const sub = this.channels.get(channel);
     if (!sub) return;
+    // A failed upstream may have dropped events, throttled resync or not.
+    sub.seenVersion = undefined;
     const now = this.clock.now();
     const last = this.lastErrorResyncAt.get(channel);
     if (last !== undefined && now - last < this.errorResyncThrottleMs) return;
@@ -607,6 +609,9 @@ export class WatchManager {
     this.breadcrumb('watch resync', { reason, channels: this.channels.size });
     for (const [channel, sub] of this.channels) {
       this.resyncedThisConnection.add(channel);
+      // Events during the gap were never delivered, so what the channel has
+      // seen is unknown until a new event arrives.
+      sub.seenVersion = undefined;
       this.dispatch(sub, event);
     }
   }
@@ -617,6 +622,18 @@ export class WatchManager {
     const sub = this.channels.get(channel);
     if (!sub) return;
     const { reason } = payload;
+
+    // Recorded before any early return, including the one for a repeated
+    // joined: a list that joins this channel later is compared against it.
+    if (reason === 'joined') {
+      sub.seenVersion = payload.resourceVersion
+        ? newerVersion(sub.seenVersion, payload.resourceVersion)
+        : undefined;
+    } else if (reason !== 'auth') {
+      // expired, degraded, recovered: the upstream had a gap, so the channel
+      // cannot say which events it missed.
+      sub.seenVersion = undefined;
+    }
 
     if (reason === 'auth') {
       this.reopenAfterAuth(this.connectionEpoch);

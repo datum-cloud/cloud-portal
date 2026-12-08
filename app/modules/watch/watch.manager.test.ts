@@ -770,6 +770,98 @@ describe('WatchManager', () => {
     ]);
   });
 
+  /**
+   * Adds a list read at `listedAt` to the ZONE_LIST channel, backed by a real
+   * query cache, and counts how often that cache reads the list again.
+   */
+  function joinLateList(current: WatchManager, listedAt: string) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const key = ['zones', 'late', listedAt];
+    qc.setQueryData(key, { resourceVersion: listedAt, items: [] });
+    let reads = 0;
+    const observer = new QueryObserver(qc, {
+      queryKey: key,
+      queryFn: () => {
+        reads += 1;
+        return Promise.resolve({ resourceVersion: '99', items: [] });
+      },
+      staleTime: 300_000,
+    });
+    const stop = observer.subscribe(() => {});
+    const cfg = { queryKey: key, isDetail: false, getItemKey: (r: { name: string }) => r.name };
+    current.subscribe(
+      { ...ZONE_LIST, startVersion: () => listedAt },
+      (event) => void applyWatchEvent(qc, cfg, event as WatchEvent<{ name: string }>)
+    );
+    return { reads: () => reads, stop };
+  }
+
+  async function runningChannel() {
+    const started = await connected();
+    const channel = started.manager.buildChannelKey(ZONE_LIST);
+    started.manager.subscribe({ ...ZONE_LIST, startVersion: () => '7' }, () => {});
+    await until(() => started.hub.count('subscribe') === 3);
+    return { ...started, channel };
+  }
+
+  // This browser subscribed at 7 to an upstream the hub already ran at 50.
+  test('a later list reads again after a server joined moved the channel past it', async () => {
+    const { hub, manager: current, channel } = await runningChannel();
+    hub.send('resync', { channel, reason: 'joined', resourceVersion: '50' });
+    await flush();
+
+    const late = joinLateList(current, '7');
+    await until(() => late.reads() === 1);
+    late.stop();
+  });
+
+  test('a repeated server joined still moves the channel forward', async () => {
+    const { hub, manager: current, channel } = await runningChannel();
+    hub.send('resync', { channel, reason: 'joined', resourceVersion: '50' });
+    hub.send('resync', { channel, reason: 'joined', resourceVersion: '60' });
+    await flush();
+
+    const late = joinLateList(current, '55');
+    await until(() => late.reads() === 1);
+    late.stop();
+  });
+
+  // After a gap the channel cannot say what it missed, so a late list reads again.
+  test.each([
+    ['an expired upstream', { event: 'resync', data: { reason: 'expired' } }],
+    ['a degraded upstream', { event: 'resync', data: { reason: 'degraded', degraded: true } }],
+    ['a watch error', { event: 'watch-error', data: { code: 500 } }],
+  ])('a late list reads again after %s', async (_label, gap) => {
+    const { hub, manager: current, channel } = await runningChannel();
+    hub.send('watch', {
+      channel,
+      type: 'BOOKMARK',
+      object: { metadata: { resourceVersion: '50' } },
+    });
+    hub.send(gap.event, { channel, ...gap.data });
+    await flush();
+
+    const late = joinLateList(current, '55');
+    await until(() => late.reads() === 1);
+    late.stop();
+  });
+
+  test('a new event after a gap lets a covered late list skip the read', async () => {
+    const { hub, manager: current, channel } = await runningChannel();
+    hub.send('resync', { channel, reason: 'expired' });
+    hub.send('watch', {
+      channel,
+      type: 'BOOKMARK',
+      object: { metadata: { resourceVersion: '70' } },
+    });
+    await flush();
+
+    const late = joinLateList(current, '75');
+    await flush();
+    expect(late.reads()).toBe(0);
+    late.stop();
+  });
+
   test('resync degraded sets connection state degraded until resync recovered', async () => {
     const { hub, events, manager: current, secrets } = await connected();
     expect(current.getConnectionState()).toBe('live');
