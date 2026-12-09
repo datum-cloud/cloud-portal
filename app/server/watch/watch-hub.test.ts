@@ -463,6 +463,53 @@ describe('WatchHub resync events', () => {
     expect(events(a.writes, 'resync')).toEqual([]);
   });
 
+  // An upstream started at 0 replays every item at its own older version, in
+  // any order. The resume point must not fall back to one of those.
+  it('resumes from the newest version a replay sent, not the last one', async () => {
+    registerClient(hub, CLIENT_A);
+    await hub.subscribe(domainsReq(CLIENT_A));
+    await flush();
+    upstream.calls[0].push({
+      type: 'ADDED',
+      object: { metadata: { name: 'd1', resourceVersion: '42' } },
+    });
+    upstream.calls[0].push({
+      type: 'ADDED',
+      object: { metadata: { name: 'd2', resourceVersion: '7' } },
+    });
+    await flush();
+
+    upstream.calls[0].end();
+    await flush();
+    vi.advanceTimersByTime(1000);
+    await flush();
+
+    expect(new URL(upstream.calls[1].url).searchParams.get('resourceVersion')).toBe('42');
+  });
+
+  it('tells a joining client the newest version a replay sent', async () => {
+    registerClient(hub, CLIENT_A);
+    const b = registerClient(hub, CLIENT_B);
+    await hub.subscribe(domainsReq(CLIENT_A));
+    await flush();
+    upstream.calls[0].push({
+      type: 'ADDED',
+      object: { metadata: { name: 'd1', resourceVersion: '42' } },
+    });
+    upstream.calls[0].push({
+      type: 'ADDED',
+      object: { metadata: { name: 'd2', resourceVersion: '7' } },
+    });
+    await flush();
+
+    await hub.subscribe(domainsReq(CLIENT_B));
+    await flush();
+
+    expect(events(b.writes, 'resync')).toEqual([
+      { channel: DOMAINS_CHANNEL, reason: 'joined', resourceVersion: '42' },
+    ]);
+  });
+
   it('joined carries the version the upstream has reached', async () => {
     registerClient(hub, CLIENT_A);
     const b = registerClient(hub, CLIENT_B);

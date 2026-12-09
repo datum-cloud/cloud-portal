@@ -68,6 +68,19 @@ export interface WatchOwnerRegistry {
 
 export { buildChannelKey, buildWatchKey } from './watch-hub.keys';
 
+const DIGITS = /^\d+$/;
+
+/**
+ * The resume point after an event at `next`. An upstream started at 0 replays
+ * each item at its own older version, in any order, so the point only moves
+ * forward. A version that is not a number cannot be compared and is taken.
+ */
+function laterResourceVersion(current: string, next: string | undefined): string {
+  if (!next) return current;
+  if (!DIGITS.test(next) || !DIGITS.test(current)) return next;
+  return BigInt(next) > BigInt(current) ? next : current;
+}
+
 /**
  * Server-side watch multiplexer that manages upstream K8s Watch connections
  * and fans out events to browser clients via SSE.
@@ -502,7 +515,7 @@ export class WatchHub {
     }
 
     const rv = extractResourceVersion(event.object);
-    if (rv) upstream.resourceVersion = rv;
+    upstream.resourceVersion = laterResourceVersion(upstream.resourceVersion, rv);
     this.broadcastToChannel(upstream.key, {
       event: 'watch',
       data: {
