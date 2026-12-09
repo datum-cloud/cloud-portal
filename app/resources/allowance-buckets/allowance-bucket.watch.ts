@@ -22,13 +22,7 @@ export function useAllowanceBucketsWatch(
     throttleMs: 5000,
     // Don't drop ADDED events during the ~2s initial-sync window after subscribe —
     // a grant landing right then should still reach the cache.
+    // The shared writer upserts into `items` and skips rows older than the cached one.
     getItemKey: (b) => b.name,
-    updateListCache: (oldData, newItem) => {
-      // useResourceWatch guards oldData for null before invoking updateListCache.
-      const list = oldData as AllowanceBucket[];
-      const idx = list.findIndex((b) => b.name === newItem.name);
-      if (idx === -1) return [...list, newItem];
-      return list.map((b) => (b.name === newItem.name ? newItem : b));
-    },
   });
 }

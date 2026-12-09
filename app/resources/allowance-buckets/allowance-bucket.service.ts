@@ -1,5 +1,5 @@
 import { toAllowanceBucket } from './allowance-bucket.adapter';
-import type { AllowanceBucket } from './allowance-bucket.schema';
+import type { AllowanceBucket, VersionedAllowanceBucketList } from './allowance-bucket.schema';
 import {
   listQuotaMiloapisComV1Alpha1NamespacedAllowanceBucket,
   type ComMiloapisQuotaV1Alpha1AllowanceBucketList,
@@ -34,21 +34,25 @@ export function createAllowanceBucketService() {
       const startTime = Date.now();
 
       try {
-        const result = await this.fetchList(namespace, id);
+        const { items } = await this.listWithVersion(namespace, id);
 
         logger.service(SERVICE_NAME, 'list', {
           input: { namespace, id },
           duration: Date.now() - startTime,
         });
 
-        return result;
+        return items;
       } catch (error) {
         logger.error(`${SERVICE_NAME}.list failed`, error as Error);
         throw mapApiError(error);
       }
     },
 
-    async fetchList(namespace: 'organization' | 'project', id: string): Promise<AllowanceBucket[]> {
+    /** The rows and the version the list was read at, for the client cache. */
+    async listWithVersion(
+      namespace: 'organization' | 'project',
+      id: string
+    ): Promise<VersionedAllowanceBucketList> {
       const bucketNamespace =
         namespace === 'organization' ? buildOrganizationNamespace(id) : 'milo-system';
 
@@ -60,7 +64,11 @@ export function createAllowanceBucketService() {
       });
 
       const data = response.data as ComMiloapisQuotaV1Alpha1AllowanceBucketList;
-      return data.items?.map(toAllowanceBucket) ?? [];
+      const resourceVersion = data.metadata?.resourceVersion;
+      return {
+        items: data.items?.map(toAllowanceBucket) ?? [],
+        ...(resourceVersion ? { resourceVersion } : {}),
+      };
     },
   };
 }
