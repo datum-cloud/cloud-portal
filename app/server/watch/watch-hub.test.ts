@@ -464,9 +464,10 @@ describe('WatchHub resync events', () => {
   });
 
   // An upstream started at 0 replays every item at its own older version, in
-  // any order. The resume point must not fall back to one of those.
-  it('resumes from the newest version a replay sent, not the last one', async () => {
-    registerClient(hub, CLIENT_A);
+  // any order, so no version it has sent is a safe resume point until a
+  // bookmark says the replay is done.
+  it('restarts an interrupted replay at 0 so items it had not sent still arrive', async () => {
+    const a = registerClient(hub, CLIENT_A);
     await hub.subscribe(domainsReq(CLIENT_A));
     await flush();
     upstream.calls[0].push({
@@ -483,8 +484,40 @@ describe('WatchHub resync events', () => {
     await flush();
     vi.advanceTimersByTime(1000);
     await flush();
+    upstream.calls[1].push({
+      type: 'ADDED',
+      object: { metadata: { name: 'd3', resourceVersion: '30' } },
+    });
+    await flush();
 
-    expect(new URL(upstream.calls[1].url).searchParams.get('resourceVersion')).toBe('42');
+    expect(new URL(upstream.calls[1].url).searchParams.get('resourceVersion')).toBe('0');
+    expect(events(a.writes, 'watch').map((e) => e.object.metadata.name)).toContain('d3');
+    // The restarted replay cannot report deletes from the gap.
+    expect(events(a.writes, 'resync')).toEqual([{ channel: DOMAINS_CHANNEL, reason: 'expired' }]);
+  });
+
+  it('resumes from the bookmark that ends a replay, without a resync', async () => {
+    const a = registerClient(hub, CLIENT_A);
+    await hub.subscribe(domainsReq(CLIENT_A));
+    await flush();
+    upstream.calls[0].push({
+      type: 'ADDED',
+      object: { metadata: { name: 'd1', resourceVersion: '42' } },
+    });
+    upstream.calls[0].push({
+      type: 'ADDED',
+      object: { metadata: { name: 'd2', resourceVersion: '7' } },
+    });
+    upstream.calls[0].push({ type: 'BOOKMARK', object: { metadata: { resourceVersion: '50' } } });
+    await flush();
+
+    upstream.calls[0].end();
+    await flush();
+    vi.advanceTimersByTime(1000);
+    await flush();
+
+    expect(new URL(upstream.calls[1].url).searchParams.get('resourceVersion')).toBe('50');
+    expect(events(a.writes, 'resync')).toEqual([]);
   });
 
   it('tells a joining client the newest version a replay sent', async () => {

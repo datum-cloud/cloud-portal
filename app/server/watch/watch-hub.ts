@@ -371,6 +371,7 @@ export class WatchHub {
       // 0 it replays every item first. A version too old for Milo gets a 410,
       // which restarts at 0 and resyncs the channel.
       resourceVersion: startVersion ?? '0',
+      replaying: !startVersion || startVersion === '0',
       lastActivity: Date.now(),
       reconnectAttempts: 0,
       state: 'connecting',
@@ -385,6 +386,7 @@ export class WatchHub {
 
   private async connectUpstream(upstream: UpstreamWatch, token: string): Promise<void> {
     if (upstream.state !== 'backoff') this.setUpstreamState(upstream, 'connecting');
+    this.restartInterruptedReplay(upstream);
 
     try {
       const response = await fetch(buildWatchUrl(upstream), {
@@ -409,6 +411,17 @@ export class WatchHub {
       if (!this.isCurrent(upstream)) return;
       this.handleUpstreamFailure(upstream, token);
     }
+  }
+
+  /**
+   * A replay cut off before its bookmark may still owe items older than ones
+   * it sent, so it starts again at 0. That replay cannot report deletes of
+   * items already sent, so clients get `expired` once it streams.
+   */
+  private restartInterruptedReplay(upstream: UpstreamWatch): void {
+    if (!upstream.replaying || upstream.resourceVersion === '0') return;
+    upstream.resourceVersion = '0';
+    upstream.pendingResync = 'expired';
   }
 
   private async acceptResponse(
@@ -515,6 +528,7 @@ export class WatchHub {
     }
 
     const rv = extractResourceVersion(event.object);
+    if (event.type === 'BOOKMARK') upstream.replaying = false;
     upstream.resourceVersion = laterResourceVersion(upstream.resourceVersion, rv);
     this.broadcastToChannel(upstream.key, {
       event: 'watch',
@@ -531,6 +545,7 @@ export class WatchHub {
   /** An rv 0 replay never sends deletes from the gap, so clients get `resync` once it streams. */
   private onExpired(upstream: UpstreamWatch, token: string): void {
     upstream.resourceVersion = '0';
+    upstream.replaying = true;
     upstream.pendingResync = 'expired';
     clearTimeout(upstream.healthyTimer);
     upstream.healthyTimer = undefined;
