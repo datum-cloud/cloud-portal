@@ -862,6 +862,34 @@ describe('WatchManager', () => {
     late.stop();
   });
 
+  // A waiter holds no cache but needs the current state; one that joins a
+  // running channel missed whatever the channel delivered before it arrived.
+  test('a subscriber that asks for catch-up gets a resync when it joins a running channel', async () => {
+    const { hub, manager: current } = await connected();
+    current.subscribe(ZONE_LIST, () => {});
+    await until(() => hub.count('subscribe') === 3);
+
+    const waiter: WatchEvent[] = [];
+    const plain: WatchEvent[] = [];
+    current.subscribe({ ...ZONE_LIST, catchUpOnJoin: true }, (e) => waiter.push(e));
+    current.subscribe(ZONE_LIST, (e) => plain.push(e));
+    await flush();
+
+    expect(waiter).toEqual([{ type: 'RESYNC', object: { reason: 'joined' } }]);
+    expect(plain).toEqual([]);
+    expect(hub.count('subscribe')).toBe(3);
+  });
+
+  test('a subscriber that asks for catch-up gets no resync when it opens the channel', async () => {
+    const { hub, manager: current } = await connected();
+    const waiter: WatchEvent[] = [];
+    current.subscribe({ ...ZONE_LIST, catchUpOnJoin: true }, (e) => waiter.push(e));
+    await until(() => hub.count('subscribe') === 3);
+    await flush();
+
+    expect(waiter).toEqual([]);
+  });
+
   test('resync degraded sets connection state degraded until resync recovered', async () => {
     const { hub, events, manager: current, secrets } = await connected();
     expect(current.getConnectionState()).toBe('live');

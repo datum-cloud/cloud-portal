@@ -203,8 +203,11 @@ export class WatchManager {
     if (options.startVersion) sub.startVersions.set(typedCallback, options.startVersion);
     if (!existing) {
       this.sendOrQueueSubscribe(channel, sub);
-    } else if (options.startVersion && !this.pendingSubscriptions.has(channel)) {
-      this.catchUpLateList(sub, typedCallback);
+    } else if (
+      (options.startVersion || options.catchUpOnJoin) &&
+      !this.pendingSubscriptions.has(channel)
+    ) {
+      this.catchUpLateSubscriber(sub, typedCallback);
     }
 
     return () => {
@@ -315,11 +318,15 @@ export class WatchManager {
   }
 
   /**
-   * A list that joins after its channel's subscribe went out missed every event
-   * delivered before it arrived. Hand it a `joined` resync at the newest version
-   * the channel reached; its cache reads again unless its list covers that.
+   * A list, or a waiter that asked for it, that joins after its channel's
+   * subscribe went out missed every event delivered before it arrived. Hand it
+   * a `joined` resync at the newest version the channel reached: a list reads
+   * again unless it covers that, and a waiter reads the current state.
    */
-  private catchUpLateList(sub: ChannelSubscription, callback: WatchSubscriber<unknown>): void {
+  private catchUpLateSubscriber(
+    sub: ChannelSubscription,
+    callback: WatchSubscriber<unknown>
+  ): void {
     queueMicrotask(() => {
       if (!sub.subscribers.has(callback)) return;
       const object = sub.seenVersion
