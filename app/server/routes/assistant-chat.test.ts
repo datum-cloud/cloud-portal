@@ -194,3 +194,200 @@ describe('assistant-chat upstream URL params', () => {
     ]);
   });
 });
+
+describe('assistant-chat turn routes', () => {
+  const originalFetch = globalThis.fetch;
+  const TASK = '9f86d081884c7d659a2feaa0c55ad015';
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  function trackUpstream(response: () => Response = () => new Response('', { status: 200 })) {
+    const seen = { calls: [] as { url: string; init: RequestInit }[] };
+    globalThis.fetch = vi.fn((url: string, init: RequestInit) => {
+      seen.calls.push({ url, init });
+      return Promise.resolve(response());
+    }) as unknown as typeof fetch;
+    return seen;
+  }
+
+  function resume(path: string) {
+    return appWithSession().request(path, { method: 'GET' });
+  }
+
+  function cancel(path: string) {
+    return appWithSession().request(path, { method: 'POST' });
+  }
+
+  it.each([
+    ['GET', `/conversations/${CTX}/turns/${TASK}?projectId=p1`],
+    ['POST', `/conversations/${CTX}/turns/${TASK}/cancel?projectId=p1`],
+  ])('rejects an unauthenticated %s %s without calling upstream', async (method, path) => {
+    const seen = trackUpstream();
+    const app = new Hono<{ Variables: Variables }>();
+    app.route('/', assistantChatRoutes);
+
+    const res = await app.request(path, { method });
+
+    expect(res.status).toBe(401);
+    expect(seen.calls).toEqual([]);
+  });
+
+  it('forwards a reconnect with the bearer token, projectId and after, and streams it back', async () => {
+    const frames =
+      'data: {"type":"turn","taskId":"t"}\n\ndata: {"type":"done","state":"completed"}\n\n';
+    const seen = trackUpstream(
+      () => new Response(frames, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+    );
+
+    const res = await resume(`/conversations/${CTX}/turns/${TASK}?projectId=proj-1&after=12`);
+
+    expect(seen.calls).toHaveLength(1);
+    expect(seen.calls[0].url).toBe(
+      `http://assistant.internal.test/chat/conversations/${CTX}/turns/${TASK}?projectId=proj-1&after=12`
+    );
+    expect(seen.calls[0].init.method).toBe('GET');
+    expect(seen.calls[0].init.body).toBeUndefined();
+    const headers = seen.calls[0].init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe('Bearer the-token');
+    expect(headers.Accept).toBe('text/event-stream');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toBe('text/event-stream');
+    expect(await res.text()).toBe(frames);
+  });
+
+  it('streams reconnect frames as the assistant sends them', async () => {
+    const encoder = new TextEncoder();
+    let push: (chunk: string) => void = () => {};
+    let end: () => void = () => {};
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        push = (chunk) => controller.enqueue(encoder.encode(chunk));
+        end = () => controller.close();
+      },
+    });
+    trackUpstream(
+      () => new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+    );
+
+    const res = await resume(`/conversations/${CTX}/turns/${TASK}?projectId=p1`);
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+
+    push('data: {"type":"text_delta","text":"a"}\n\n');
+    expect(decoder.decode((await reader.read()).value)).toBe(
+      'data: {"type":"text_delta","text":"a"}\n\n'
+    );
+    push('data: {"type":"done","state":"completed"}\n\n');
+    expect(decoder.decode((await reader.read()).value)).toBe(
+      'data: {"type":"done","state":"completed"}\n\n'
+    );
+    end();
+    expect((await reader.read()).done).toBe(true);
+  });
+
+  it('omits after when the client sends none', async () => {
+    const seen = trackUpstream();
+    await resume(`/conversations/${CTX}/turns/${TASK}?projectId=p1`);
+    expect(seen.calls.map((call) => call.url)).toEqual([
+      `http://assistant.internal.test/chat/conversations/${CTX}/turns/${TASK}?projectId=p1`,
+    ]);
+  });
+
+  it('forwards a cancel with the bearer token and projectId, and passes its answer back', async () => {
+    const seen = trackUpstream(
+      () =>
+        new Response(JSON.stringify({ state: 'canceling' }), {
+          status: 202,
+          headers: { 'Content-Type': 'application/json' },
+        })
+    );
+
+    const res = await cancel(`/conversations/${CTX}/turns/${TASK}/cancel?projectId=proj-1`);
+
+    expect(seen.calls).toHaveLength(1);
+    expect(seen.calls[0].url).toBe(
+      `http://assistant.internal.test/chat/conversations/${CTX}/turns/${TASK}/cancel?projectId=proj-1`
+    );
+    expect(seen.calls[0].init.method).toBe('POST');
+    expect((seen.calls[0].init.headers as Record<string, string>).Authorization).toBe(
+      'Bearer the-token'
+    );
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ state: 'canceling' });
+  });
+
+  it('passes through an upstream error from a cancel unmodified', async () => {
+    trackUpstream(
+      () => new Response(JSON.stringify({ error: 'The turn already ended' }), { status: 409 })
+    );
+
+    const res = await cancel(`/conversations/${CTX}/turns/${TASK}/cancel?projectId=p1`);
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'The turn already ended' });
+  });
+
+  it('answers 502 when the assistant is unreachable', async () => {
+    globalThis.fetch = vi.fn(() =>
+      Promise.reject(new Error('connect refused'))
+    ) as unknown as typeof fetch;
+
+    expect((await resume(`/conversations/${CTX}/turns/${TASK}?projectId=p1`)).status).toBe(502);
+    expect((await cancel(`/conversations/${CTX}/turns/${TASK}/cancel?projectId=p1`)).status).toBe(
+      502
+    );
+  });
+
+  it('accepts the timestamp task id the assistant falls back to', async () => {
+    const seen = trackUpstream();
+    const res = await resume(
+      `/conversations/${CTX}/turns/ts-20261209T101112.123456789?projectId=p1`
+    );
+    expect(res.status).toBe(200);
+    expect(seen.calls.map((call) => call.url)).toEqual([
+      `http://assistant.internal.test/chat/conversations/${CTX}/turns/ts-20261209T101112.123456789?projectId=p1`,
+    ]);
+  });
+
+  it.each([
+    `/conversations/${CTX}/turns/..%2F..%2Fadmin?projectId=p1`,
+    `/conversations/${CTX}/turns/${TASK}%3Fx%3D1?projectId=p1`,
+    `/conversations/${CTX}/turns/${TASK.toUpperCase()}?projectId=p1`,
+    `/conversations/${CTX}/turns/t1?projectId=p1`,
+    `/conversations/ctx-1/turns/${TASK}?projectId=p1`,
+    `/conversations/${CTX}/turns/${TASK}?projectId=..%2Fother`,
+    `/conversations/${CTX}/turns/${TASK}?projectId=p1&after=-1`,
+    `/conversations/${CTX}/turns/${TASK}?projectId=p1&after=1.5`,
+    `/conversations/${CTX}/turns/${TASK}?projectId=p1&after=1%26admin%3Dtrue`,
+    `/conversations/${CTX}/turns/${TASK}?projectId=p1&after=`,
+  ])('rejects reconnect %s with 400 and never calls upstream', async (path) => {
+    const seen = trackUpstream();
+    const res = await resume(path);
+    expect(res.status).toBe(400);
+    expect(seen.calls).toEqual([]);
+  });
+
+  it.each([
+    `/conversations/${CTX}/turns/a%2Fb/cancel?projectId=p1`,
+    `/conversations/${CTX}/turns/${TASK}%23frag/cancel?projectId=p1`,
+    `/conversations/${CTX.toUpperCase()}/turns/${TASK}/cancel?projectId=p1`,
+    `/conversations/${CTX}/turns/${TASK}/cancel?projectId=p1%26admin%3Dtrue`,
+  ])('rejects cancel %s with 400 and never calls upstream', async (path) => {
+    const seen = trackUpstream();
+    const res = await cancel(path);
+    expect(res.status).toBe(400);
+    expect(seen.calls).toEqual([]);
+  });
+
+  it('forwards only projectId and after on a reconnect, and only projectId on a cancel', async () => {
+    const seen = trackUpstream();
+    await resume(`/conversations/${CTX}/turns/${TASK}?projectId=p1&after=3&admin=true`);
+    await cancel(`/conversations/${CTX}/turns/${TASK}/cancel?projectId=p1&after=3&admin=true`);
+    expect(seen.calls.map((call) => call.url)).toEqual([
+      `http://assistant.internal.test/chat/conversations/${CTX}/turns/${TASK}?projectId=p1&after=3`,
+      `http://assistant.internal.test/chat/conversations/${CTX}/turns/${TASK}/cancel?projectId=p1`,
+    ]);
+  });
+});
