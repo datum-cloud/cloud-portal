@@ -13,6 +13,7 @@
  * kubeconfigs), passed through to the TLS layer.
  */
 import { tlsDispatcher, type TlsFetchInit, type TlsOptions } from './plugin-fetch';
+import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { load as loadYaml } from 'js-yaml';
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -316,7 +317,11 @@ export class KubeClient {
     const auth = await this.authHeader();
     const fetchInit: TlsFetchInit = {
       ...init,
-      headers: { ...auth, ...(init.headers as Record<string, string> | undefined) },
+      headers: {
+        'User-Agent': upstreamUserAgent(),
+        ...auth,
+        ...(init.headers as Record<string, string> | undefined),
+      },
     };
     if (this.dispatcher) fetchInit.dispatcher = this.dispatcher;
     return this.fetchImpl(`${this.server}${path}`, fetchInit as RequestInit);

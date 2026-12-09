@@ -12,6 +12,7 @@
  * is a session-minting vector and must never exist in production; the handler
  * re-checks the gate defensively.
  */
+import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import type { Variables } from '@/server/types';
 import { AuthService } from '@/utils/auth';
 import { env } from '@/utils/env/env.server';
@@ -83,6 +84,7 @@ export function createDevSessionRoutes() {
           headers: {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
+            'User-Agent': upstreamUserAgent(c.req.header('User-Agent')),
           },
           body: JSON.stringify({
             apiVersion: 'authentication.k8s.io/v1',

@@ -15,6 +15,7 @@ import type {
   WatchSSEEvent,
   WatchStats,
 } from './watch-hub.types';
+import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { parseWatchEvent, extractResourceVersion } from '@/modules/watch/watch.parser';
 import { countWatchResync, countWatchUpstreamState } from '@/server/observability/watch-metrics';
 import type { SSEStreamingApi } from 'hono/streaming';
@@ -379,6 +380,9 @@ export class WatchHub {
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: 'application/json',
+          // No browser's: one upstream serves all of a user's tabs and is
+          // reopened on timers, long after the request that first asked for it.
+          'User-Agent': upstreamUserAgent(),
         },
       });
       const body = await this.acceptResponse(upstream, response, token);

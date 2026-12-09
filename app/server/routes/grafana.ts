@@ -1,5 +1,6 @@
 // app/server/routes/grafana.ts
 import type { Variables } from '../types';
+import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { logger } from '@/modules/logger';
 import { env } from '@/utils/env/env.server';
 import { AuthenticationError } from '@/utils/errors/app-error';
@@ -21,7 +22,10 @@ grafana.get('/test-connection', async (c) => {
     }
 
     const response = await fetch(`${grafanaUrl}/api/health`, {
-      headers: { Authorization: `Bearer ${session.accessToken}` },
+      headers: {
+        Authorization: `Bearer ${session.accessToken}`,
+        'User-Agent': upstreamUserAgent(),
+      },
     });
 
     return c.json({

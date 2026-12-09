@@ -31,6 +31,7 @@
  * forwards to Milo. If the assistant repo ever changes the wire protocol
  * behind that endpoint, this file does not need to change.
  */
+import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { logger } from '@/modules/logger';
 import type { Variables } from '@/server/types';
 import { encodePathSegments, isDns1123Label, isLowercaseUuid } from '@/server/upstream-params';
@@ -90,6 +91,7 @@ assistantChatRoutes.post('/conversations/:contextId/sendmessage', async (c) => {
         Authorization: `Bearer ${session.accessToken}`,
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
+        'User-Agent': upstreamUserAgent(c.req.header('User-Agent')),
       },
       body: requestBody,
       signal: controller.signal,

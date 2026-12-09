@@ -2,6 +2,7 @@ import { buildScopedPath, buildProxyPath } from './endpoints';
 import { generateMutationOp, generateQueryOp } from './generated';
 import type { FieldsSelection, Mutation, MutationRequest, Query, QueryRequest } from './generated';
 import type { GqlScope } from './types';
+import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { gatedFetch } from '@/modules/rate-limit';
 import { env } from '@/utils/env';
 import { mapApiError } from '@/utils/errors/error-mapper';
@@ -34,7 +35,7 @@ export function getGqlErrorRequestId(error: CombinedError): string | undefined {
 }
 
 /**
- * Wraps native fetch with Authorization and X-Request-ID headers
+ * Wraps native fetch with Authorization, X-Request-ID and User-Agent headers
  * sourced from AsyncLocalStorage (same data as the axios.server interceptor).
  */
 function buildAuthFetch(token?: string, requestId?: string, userAgent?: string): typeof fetch {
@@ -46,7 +47,7 @@ function buildAuthFetch(token?: string, requestId?: string, userAgent?: string):
         ...(init.headers ?? {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(requestId ? { 'X-Request-ID': requestId } : {}),
-        ...(userAgent ? { 'User-Agent': userAgent } : {}),
+        'User-Agent': upstreamUserAgent(userAgent),
       },
     });
 }
