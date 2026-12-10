@@ -13,19 +13,18 @@ export function sessionMiddleware() {
   return createMiddleware<{ Variables: Variables }>(async (c, next) => {
     const cookieHeader = c.req.header('Cookie') ?? null;
 
-    const { session, headers, refreshed } = await sessionManager.getValidSession(cookieHeader);
+    const { session, headers, refreshed, signedOut } =
+      await sessionManager.getValidSession(cookieHeader);
+
+    // A revoked session must clear the browser's cookies even though there is no session.
+    if ((session && refreshed) || signedOut) {
+      for (const value of headers.getSetCookie()) {
+        c.header('Set-Cookie', value, { append: true });
+      }
+    }
 
     if (session) {
       c.set('session', session);
-
-      if (refreshed) {
-        headers.forEach((value, key) => {
-          if (key.toLowerCase() === 'set-cookie') {
-            c.header('Set-Cookie', value, { append: true });
-          }
-        });
-      }
-
       Sentry.setUser({ id: session.sub });
     } else {
       // Reset Sentry user to prevent scope leaking from a previous request

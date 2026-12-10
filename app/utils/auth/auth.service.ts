@@ -35,6 +35,7 @@ import {
   toRefreshErrPayload,
   waitForRedisPayload,
 } from './refresh-store.server';
+import { checkOwnSession } from './session-check.server';
 import { readSidFromIdToken } from './sid';
 import { zitadelIssuer, zitadelStrategy } from '@/modules/auth/strategies/zitadel.server';
 import { logger } from '@/modules/logger';
@@ -451,12 +452,16 @@ export class AuthService {
       emailVerified: readEmailVerified(refreshedIdToken),
     };
 
+    // Every refresh leaves the own-session check pending, so a caller that
+    // refreshes outside getValidSession (the proxy retry) cannot skip it.
+    const previous = refreshRaw.get(AUTH_COOKIE_KEYS.REFRESH_TOKEN) as IRefreshTokenSession | null;
+    if (previous?.sid) newSession.sidCheckPending = true;
+
     // Update session cookie
     sessionRaw.set(AUTH_COOKIE_KEYS.SESSION, newSession);
     const sessionCookieHeader = await sessionStorage.commitSession(sessionRaw);
 
     // Update refresh token cookie (rotation - Zitadel issues new refresh token)
-    const previous = refreshRaw.get(AUTH_COOKIE_KEYS.REFRESH_TOKEN) as IRefreshTokenSession | null;
     const newRefreshData: IRefreshTokenSession = {
       refreshToken: refreshedTokens.refreshToken(),
       issuedAt: new Date(),
@@ -506,16 +511,11 @@ export class AuthService {
       if (refreshToken) {
         logger.debug('[auth] No session found, attempting to restore using refresh token...');
 
+        let restored: { session: IAccessTokenSession; headers: Headers };
         try {
           await this.backfillSid(cookieHeader, refreshRaw);
-          const { session: newSession, headers } = await this.refreshTokens(
-            refreshToken,
-            rawSession,
-            refreshRaw
-          );
-
+          restored = await this.refreshTokens(refreshToken, rawSession, refreshRaw);
           logger.debug('[auth] Session restored successfully');
-          return { session: newSession, headers, refreshed: true };
         } catch (error) {
           logger.debug('[auth] Failed to restore session', { error: String(error) });
 
@@ -562,6 +562,8 @@ export class AuthService {
 
           return { session: null, headers, refreshed: false };
         }
+
+        return this.applyOwnSessionCheck(cookieHeader, restored, true);
       }
 
       return { session: null, headers: defaultHeaders, refreshed: false };
@@ -573,14 +575,10 @@ export class AuthService {
     // Need to refresh
     if (isExpired || isNearExpiry) {
       if (refreshToken) {
+        let renewed: { session: IAccessTokenSession; headers: Headers };
         try {
           await this.backfillSid(cookieHeader, refreshRaw);
-          const { session: newSession, headers } = await this.refreshTokens(
-            refreshToken,
-            rawSession,
-            refreshRaw
-          );
-          return { session: newSession, headers, refreshed: true };
+          renewed = await this.refreshTokens(refreshToken, rawSession, refreshRaw);
         } catch (error) {
           const refreshError = categorizeRefreshError(error);
           const tokenExpiryTime = new Date(session.expiredAt).getTime();
@@ -659,6 +657,8 @@ export class AuthService {
 
           return { session: null, headers, refreshed: false };
         }
+
+        return this.applyOwnSessionCheck(cookieHeader, renewed, true);
       }
 
       // Token expired and no refresh token
@@ -671,8 +671,76 @@ export class AuthService {
       }
     }
 
-    // Session is valid
+    // Session is valid; a mark left by an earlier refresh means its check never ran
+    if (session.sidCheckPending) {
+      return this.applyOwnSessionCheck(cookieHeader, { session, headers: defaultHeaders }, false);
+    }
     return { session, headers: defaultHeaders, refreshed: false };
+  }
+
+  /**
+   * Asks the identity API whether this portal's own Zitadel session still
+   * exists. Runs after a refresh, and on a later request when an earlier check
+   * was inconclusive (`sidCheckPending`). Never throws into the caller's
+   * refresh-failure handling.
+   *
+   * - present: clears the mark.
+   * - unknown: keeps the user signed in and leaves the mark so it runs again.
+   * - gone (a definite 404): revokes the refresh token and clears the cookies.
+   * - no sid known: nothing to check, result returned unchanged.
+   */
+  private static async applyOwnSessionCheck(
+    cookieHeader: string | null,
+    result: { session: IAccessTokenSession; headers: Headers },
+    refreshed: boolean
+  ): Promise<SessionValidationResult> {
+    const { session, headers } = result;
+    const unchanged = { session, headers, refreshed };
+
+    const resultCookies = cookieHeaderOf(headers);
+    const sid =
+      (refreshed ? await this.readCurrentSid(resultCookies) : null) ??
+      (await this.readCurrentSid(cookieHeader));
+    if (!sid) return unchanged;
+
+    const state = await checkOwnSession({
+      sub: session.sub,
+      sid,
+      accessToken: session.accessToken,
+    });
+
+    if (state === 'present') {
+      if (!session.sidCheckPending) return unchanged;
+      const { sidCheckPending: _cleared, ...cleared } = session;
+      return {
+        session: cleared,
+        headers: await withSessionCookie(headers, cleared),
+        refreshed: true,
+      };
+    }
+
+    if (state === 'unknown') {
+      if (session.sidCheckPending) return unchanged;
+      const marked = { ...session, sidCheckPending: true };
+      return {
+        session: marked,
+        headers: await withSessionCookie(headers, marked),
+        refreshed,
+      };
+    }
+
+    console.warn('[AuthService] Own session was revoked; signing out', { sub: session.sub });
+    const { refreshToken } = await this.getRefreshToken(refreshed ? resultCookies : cookieHeader);
+    if (refreshToken) {
+      try {
+        await zitadelStrategy.revokeToken(refreshToken);
+      } catch (error) {
+        logger.debug('[auth] Failed to revoke refresh token of a revoked session', {
+          error: String(error),
+        });
+      }
+    }
+    return { session: null, headers: await signedOutHeaders(), refreshed: false, signedOut: true };
   }
 
   /**
@@ -784,6 +852,46 @@ export class AuthService {
     //    navigate so Zitadel can clear __Host-zitadel.useragent and end the SSO session).
     return { endSessionUrl: buildEndSessionUrl(idToken) };
   }
+}
+
+/** A Cookie header (name=value pairs) from a response's Set-Cookie headers. */
+function cookieHeaderOf(headers: Headers): string {
+  return headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(';')[0])
+    .join('; ');
+}
+
+/** Copy of `headers` with its `_session` Set-Cookie replaced by one carrying `session`. */
+async function withSessionCookie(headers: Headers, session: IAccessTokenSession): Promise<Headers> {
+  const raw = await sessionStorage.getSession(null);
+  raw.set(AUTH_COOKIE_KEYS.SESSION, session);
+  const sessionCookieHeader = await sessionStorage.commitSession(raw);
+
+  const next = new Headers();
+  for (const cookie of headers.getSetCookie()) {
+    if (!cookie.startsWith(`${AUTH_COOKIE_KEYS.SESSION}=`)) next.append('Set-Cookie', cookie);
+  }
+  next.append('Set-Cookie', sessionCookieHeader);
+  return next;
+}
+
+/** Headers that clear the session, refresh token and id token cookies. */
+async function signedOutHeaders(): Promise<Headers> {
+  const headers = new Headers();
+  headers.append(
+    'Set-Cookie',
+    await sessionStorage.destroySession(await sessionStorage.getSession(null))
+  );
+  headers.append(
+    'Set-Cookie',
+    await refreshTokenStorage.destroySession(await refreshTokenStorage.getSession(null))
+  );
+  headers.append(
+    'Set-Cookie',
+    await idTokenSessionStorage.destroySession(await idTokenSessionStorage.getSession(null))
+  );
+  return headers;
 }
 
 /**
