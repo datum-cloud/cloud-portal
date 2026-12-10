@@ -51,13 +51,14 @@ function DockPanelSkeleton() {
  * Widgets stay mounted (via `Activity`) once opened, so closing the panel or
  * switching widgets keeps their state, e.g. an in-progress chat.
  *
- * Every widget gets an `onClose` prop, and the latest `prompt` it was opened
- * with, if any. One that declares `handlesClose` renders
+ * Every widget gets an `onClose` prop, the latest `prompt` it was opened
+ * with, if any, and an `onChatChange` that keeps Patch's conversation in the
+ * URL (see `dock-state.ts`). One that declares `handlesClose` renders
  * its own close control, so the panel drops the one it otherwise overlays on its
  * top-right corner, where it would sit on top of the widget's header controls.
  */
 export function ProjectDockPanel() {
-  const { widgets, activeWidgetId, prompts, chatIds, close } = useProjectDock();
+  const { widgets, activeWidgetId, prompts, chatIds, close, reportChat } = useProjectDock();
   const { width, resizing, min, max, handleProps } = useDockWidth();
   const widgetsEverOpened = useRef(new Set<string>());
   // Keep showing the last widget while the panel slides closed.
@@ -145,6 +146,7 @@ export function ProjectDockPanel() {
                             onClose: close,
                             prompt: prompts[widget.id],
                             chatId: chatIds[widget.id],
+                            onChatChange: (chatId) => reportChat(widget.id, chatId),
                           } satisfies DockWidgetProps
                         }
                         fallback={<DockPanelSkeleton />}

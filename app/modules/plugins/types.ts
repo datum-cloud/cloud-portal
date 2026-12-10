@@ -338,8 +338,13 @@ export interface DockWidgetProps {
    * chat to the dock. A new value means switch to it.
    */
   chatId?: string;
-  /** Reports the widget's current conversation, so the host can move it elsewhere. */
-  onChatChange?: (chatId: string) => void;
+  /**
+   * Reports the widget's current conversation once it is saved, so the host
+   * can move it elsewhere and keep it in the page URL. `null` means the widget
+   * moved to a new, unsaved chat (e.g. "New chat"), so the host drops the old
+   * one from the URL.
+   */
+  onChatChange?: (chatId: string | null) => void;
   /**
    * Where the host placed the widget: the tall, narrow dock (default) or a wide
    * area in the page body.

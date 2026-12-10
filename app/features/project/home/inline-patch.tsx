@@ -42,7 +42,7 @@ export function InlinePatch({
     placement: 'inline',
     // Short turns and sensible defaults for someone setting up a project.
     surface: { name: 'home-first-run', network },
-    onChatChange: setSavedChatId,
+    onChatChange: (chatId) => setSavedChatId(chatId ?? undefined),
   };
 
   return (
