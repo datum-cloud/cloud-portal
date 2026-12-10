@@ -29,7 +29,13 @@ function setCookies(...values: string[]): Headers {
 function buildApp() {
   const app = new Hono<{ Variables: Variables }>();
   app.use('*', sessionMiddleware());
-  app.get('/', (c) => c.json({ hasSession: c.get('session') !== undefined }));
+  app.all('/', async (c) => {
+    return c.json({
+      hasSession: c.get('session') !== undefined,
+      cookie: c.req.raw.headers.get('Cookie'),
+      body: c.req.method === 'POST' ? await c.req.raw.text() : null,
+    });
+  });
   return app;
 }
 
@@ -57,7 +63,7 @@ describe('sessionMiddleware', () => {
       '_refresh_token=; Max-Age=0; Path=/',
       '_id_token=; Max-Age=0; Path=/',
     ]);
-    expect(await res.json()).toEqual({ hasSession: false });
+    expect(await res.json()).toMatchObject({ hasSession: false });
   });
 
   it('does not forward headers for an ordinary anonymous request', async () => {
@@ -78,5 +84,51 @@ describe('sessionMiddleware', () => {
     const res = await buildApp().request('/');
 
     expect(res.headers.getSetCookie()).toEqual(['_session=new; Path=/']);
+  });
+
+  it('strips the auth cookies from the request after a revocation and keeps the rest', async () => {
+    outcome = {
+      session: null,
+      signedOut: true,
+      refreshed: false,
+      headers: setCookies('_session=; Max-Age=0'),
+    };
+
+    const res = await buildApp().request('/', {
+      method: 'POST',
+      body: 'payload',
+      headers: { Cookie: 'theme=dark; _session=live; _refresh_token=rt; _id_token=id; lang=en' },
+    });
+
+    expect(await res.json()).toEqual({
+      hasSession: false,
+      cookie: 'theme=dark; lang=en',
+      body: 'payload',
+    });
+  });
+
+  it('drops the Cookie header entirely when only auth cookies were sent', async () => {
+    outcome = {
+      session: null,
+      signedOut: true,
+      refreshed: false,
+      headers: setCookies('_session=; Max-Age=0'),
+    };
+
+    const res = await buildApp().request('/', {
+      headers: { Cookie: '_session=live; _refresh_token=rt' },
+    });
+
+    expect(await res.json()).toMatchObject({ cookie: null });
+  });
+
+  it('leaves the request cookies alone for an ordinary anonymous request', async () => {
+    outcome = { session: null, refreshed: false, headers: setCookies('_session=x') };
+
+    const res = await buildApp().request('/', {
+      headers: { Cookie: 'theme=dark; _session=stale' },
+    });
+
+    expect(await res.json()).toMatchObject({ cookie: 'theme=dark; _session=stale' });
   });
 });

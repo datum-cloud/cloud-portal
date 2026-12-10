@@ -731,11 +731,16 @@ export class AuthService {
 
     console.warn('[AuthService] Own session was revoked; signing out', { sub: session.sub });
     const { refreshToken } = await this.getRefreshToken(refreshed ? resultCookies : cookieHeader);
-    if (refreshToken) {
+    // The same pair logout() revokes, each on its own so one failure cannot skip the other.
+    for (const [label, token] of [
+      ['access', session.accessToken],
+      ['refresh', refreshToken],
+    ] as const) {
+      if (!token) continue;
       try {
-        await zitadelStrategy.revokeToken(refreshToken);
+        await zitadelStrategy.revokeToken(token);
       } catch (error) {
-        logger.debug('[auth] Failed to revoke refresh token of a revoked session', {
+        logger.debug(`[auth] Failed to revoke ${label} token of a revoked session`, {
           error: String(error),
         });
       }

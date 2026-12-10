@@ -165,11 +165,34 @@ describe('getValidSession own-session check after a refresh', () => {
     const result = await AuthService.getValidSession(cookie);
 
     expect(result).toMatchObject({ session: null, signedOut: true, refreshed: false });
-    expect(revokeToken).toHaveBeenCalledTimes(1);
+    expect(revokeToken).toHaveBeenCalledTimes(2);
     expect(revokeToken).toHaveBeenCalledWith(`${lastToken}>RT2`);
     expect(clearedCookieNames(result.headers).sort()).toEqual(
       ['_id_token', '_refresh_token', '_session'].sort()
     );
+  });
+
+  test('a revoked session revokes the access token and the refresh token', async () => {
+    checkOwnSession.mockResolvedValue('gone');
+    const cookie = [await expiredSession(), await refreshCookie('RT1', 'S1')].join('; ');
+
+    await AuthService.getValidSession(cookie);
+
+    expect(revokeToken.mock.calls.map((c) => c[0]).sort()).toEqual(
+      [ACCESS_JWT, `${lastToken}>RT2`].sort()
+    );
+  });
+
+  test('a failing access token revocation does not skip the refresh token', async () => {
+    checkOwnSession.mockResolvedValue('gone');
+    revokeToken.mockImplementationOnce(() => Promise.reject(new Error('boom')));
+    const cookie = [await validSession(true), await refreshCookie('RT1', 'S1')].join('; ');
+
+    const result = await AuthService.getValidSession(cookie);
+
+    expect(result.signedOut).toBe(true);
+    expect(revokeToken).toHaveBeenCalledTimes(2);
+    expect(revokeToken).toHaveBeenLastCalledWith(lastToken);
   });
 
   test('an inconclusive check keeps the user and marks the session', async () => {

@@ -1,8 +1,21 @@
 import type { Variables } from '@/server/types';
 import { sessionManager } from '@/utils/auth';
+import { AUTH_COOKIE_KEYS } from '@/utils/auth/auth.config';
 import { AuthenticationError } from '@/utils/errors/app-error';
 import * as Sentry from '@sentry/react-router';
 import { createMiddleware } from 'hono/factory';
+
+const AUTH_COOKIE_NAMES: ReadonlySet<string> = new Set(Object.values(AUTH_COOKIE_KEYS));
+
+/** A Cookie header without the session, refresh token and id token cookies. */
+export function withoutAuthCookies(cookieHeader: string | null): string {
+  if (!cookieHeader) return '';
+  return cookieHeader
+    .split(';')
+    .map((pair) => pair.trim())
+    .filter((pair) => pair && !AUTH_COOKIE_NAMES.has(pair.split('=')[0]))
+    .join('; ');
+}
 
 /**
  * Global session middleware - runs for ALL requests.
@@ -16,11 +29,29 @@ export function sessionMiddleware() {
     const { session, headers, refreshed, signedOut } =
       await sessionManager.getValidSession(cookieHeader);
 
-    // A revoked session must clear the browser's cookies even though there is no session.
-    if ((session && refreshed) || signedOut) {
+    if (session && refreshed) {
       for (const value of headers.getSetCookie()) {
         c.header('Set-Cookie', value, { append: true });
       }
+    }
+
+    if (signedOut) {
+      // The request still carries the revoked session's cookies. Strip them from
+      // the request everything downstream reads, so no later step (route
+      // loaders, isAuthenticated, API proxies) can authenticate it from the
+      // stale cookies or re-commit them into the response.
+      const stripped = new Headers(c.req.raw.headers);
+      const remaining = withoutAuthCookies(stripped.get('Cookie'));
+      if (remaining) stripped.set('Cookie', remaining);
+      else stripped.delete('Cookie');
+      const raw = c.req.raw;
+      c.req.raw = new Request(raw.url, {
+        method: raw.method,
+        headers: stripped,
+        body: raw.body,
+        duplex: 'half',
+        signal: raw.signal,
+      } as RequestInit);
     }
 
     if (session) {
@@ -33,6 +64,18 @@ export function sessionMiddleware() {
     }
 
     await next();
+
+    if (signedOut) {
+      // Appended to the finished response, after anything downstream set, so the
+      // clearing cookies are the last word on _session, _refresh_token and
+      // _id_token. Headers set on the context before next() are dropped when a
+      // handler returns its own Response. A fresh Response because a redirect's
+      // headers are immutable.
+      c.res = new Response(c.res.body, c.res);
+      for (const value of headers.getSetCookie()) {
+        c.res.headers.append('Set-Cookie', value);
+      }
+    }
   });
 }
 
