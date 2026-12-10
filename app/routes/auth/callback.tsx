@@ -41,8 +41,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
     getSession,
     authenticate: (req) => authenticator.authenticate('zitadel', req),
     setSession: (cookieHeader, session) => AuthService.setSession(cookieHeader, session),
-    setRefreshToken: (cookieHeader, refreshToken) =>
-      AuthService.setRefreshToken(cookieHeader, refreshToken),
+    setRefreshToken: (cookieHeader, refreshToken, sid) =>
+      AuthService.setRefreshToken(cookieHeader, refreshToken, sid),
     readEmailVerified,
     setIdTokenSession,
     getRedirectIntent,

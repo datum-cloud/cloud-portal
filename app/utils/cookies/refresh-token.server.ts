@@ -26,13 +26,19 @@ type RefreshTokenResponse = {
  * Sets refresh token in dedicated cookie
  * @param request Request object
  * @param refreshToken Refresh token to store
+ * @param sid OIDC session id to keep with the refresh token
  * @returns Response with refresh token and headers
  */
 export async function setRefreshToken(
   request: Request,
-  refreshToken: string
+  refreshToken: string,
+  sid?: string | null
 ): Promise<RefreshTokenResponse> {
-  const headers = await AuthService.setRefreshToken(request.headers.get('Cookie'), refreshToken);
+  const headers = await AuthService.setRefreshToken(
+    request.headers.get('Cookie'),
+    refreshToken,
+    sid
+  );
   return { refreshToken, headers };
 }
 

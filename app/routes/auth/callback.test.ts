@@ -101,6 +101,15 @@ describe('handleAuthCallback', () => {
     expect(d.authenticate).not.toHaveBeenCalled();
   });
 
+  test('stores the id token sid with the refresh token', async () => {
+    const idToken = `x.${btoa(JSON.stringify({ sid: 'S1' }))}.y`;
+    const d = deps({ authenticate: vi.fn().mockResolvedValue(credentials({ idToken })) });
+
+    await run(d);
+
+    expect(d.setRefreshToken).toHaveBeenCalledWith('oauth_state=s', 'refresh-1', 'S1');
+  });
+
   test('sets session, refresh and id-token cookies and redirects to the fallback', async () => {
     const d = deps();
 
@@ -120,7 +129,7 @@ describe('handleAuthCallback', () => {
       emailVerified: true,
     });
     expect(d.readEmailVerified).toHaveBeenCalledWith('id-1');
-    expect(d.setRefreshToken).toHaveBeenCalledWith('oauth_state=s', 'refresh-1');
+    expect(d.setRefreshToken).toHaveBeenCalledWith('oauth_state=s', 'refresh-1', null);
     expect(d.clearRedirectIntent).not.toHaveBeenCalled();
     expect(debugSpy).toHaveBeenCalledWith(
       '[auth] callback received tokens',

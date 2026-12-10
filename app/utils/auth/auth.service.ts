@@ -35,9 +35,11 @@ import {
   toRefreshErrPayload,
   waitForRedisPayload,
 } from './refresh-store.server';
+import { readSidFromIdToken } from './sid';
 import { zitadelIssuer, zitadelStrategy } from '@/modules/auth/strategies/zitadel.server';
 import { logger } from '@/modules/logger';
 import { redisClient } from '@/modules/redis';
+import { idTokenSessionStorage, ID_TOKEN_KEY } from '@/utils/cookies/id-token.server';
 import { env } from '@/utils/env/env.server';
 import { categorizeRefreshError, RefreshError, RefreshErrorType } from '@/utils/errors/auth';
 import { randomUUID } from 'crypto';
@@ -182,11 +184,42 @@ export class AuthService {
    */
   static async getRefreshToken(cookieHeader: string | null): Promise<{
     refreshToken: string | null;
+    sid: string | null;
     rawSession: Awaited<ReturnType<typeof refreshTokenStorage.getSession>>;
   }> {
     const rawSession = await refreshTokenStorage.getSession(cookieHeader);
     const data = rawSession.get(AUTH_COOKIE_KEYS.REFRESH_TOKEN) as IRefreshTokenSession | null;
-    return { refreshToken: data?.refreshToken ?? null, rawSession };
+    return { refreshToken: data?.refreshToken ?? null, sid: data?.sid ?? null, rawSession };
+  }
+
+  /**
+   * The OIDC `sid` of the current Zitadel session: the one kept with the
+   * refresh token, else the one in the `_id_token` cookie (sign-ins from before
+   * the refresh cookie carried it), else null.
+   */
+  static async readCurrentSid(cookieHeader: string | null): Promise<string | null> {
+    const { sid } = await this.getRefreshToken(cookieHeader);
+    if (sid) return sid;
+    return readSidFromIdToken(await this.readIdTokenCookie(cookieHeader));
+  }
+
+  private static async readIdTokenCookie(cookieHeader: string | null): Promise<string | null> {
+    const idTokenSession = await idTokenSessionStorage.getSession(cookieHeader);
+    return (idTokenSession.get(ID_TOKEN_KEY) as string | undefined) ?? null;
+  }
+
+  /**
+   * A refresh token cookie written before `sid` was stored lacks it. Copy it
+   * from the `_id_token` cookie so the rotation that follows keeps it.
+   */
+  private static async backfillSid(
+    cookieHeader: string | null,
+    refreshRaw: Awaited<ReturnType<typeof refreshTokenStorage.getSession>>
+  ): Promise<void> {
+    const data = refreshRaw.get(AUTH_COOKIE_KEYS.REFRESH_TOKEN) as IRefreshTokenSession | null;
+    if (!data || data.sid) return;
+    const sid = readSidFromIdToken(await this.readIdTokenCookie(cookieHeader));
+    if (sid) refreshRaw.set(AUTH_COOKIE_KEYS.REFRESH_TOKEN, { ...data, sid });
   }
 
   /**
@@ -423,9 +456,11 @@ export class AuthService {
     const sessionCookieHeader = await sessionStorage.commitSession(sessionRaw);
 
     // Update refresh token cookie (rotation - Zitadel issues new refresh token)
+    const previous = refreshRaw.get(AUTH_COOKIE_KEYS.REFRESH_TOKEN) as IRefreshTokenSession | null;
     const newRefreshData: IRefreshTokenSession = {
       refreshToken: refreshedTokens.refreshToken(),
       issuedAt: new Date(),
+      ...(previous?.sid ? { sid: previous.sid } : {}),
     };
     refreshRaw.set(AUTH_COOKIE_KEYS.REFRESH_TOKEN, newRefreshData);
     const refreshCookieHeader = await refreshTokenStorage.commitSession(refreshRaw);
@@ -472,6 +507,7 @@ export class AuthService {
         logger.debug('[auth] No session found, attempting to restore using refresh token...');
 
         try {
+          await this.backfillSid(cookieHeader, refreshRaw);
           const { session: newSession, headers } = await this.refreshTokens(
             refreshToken,
             rawSession,
@@ -538,6 +574,7 @@ export class AuthService {
     if (isExpired || isNearExpiry) {
       if (refreshToken) {
         try {
+          await this.backfillSid(cookieHeader, refreshRaw);
           const { session: newSession, headers } = await this.refreshTokens(
             refreshToken,
             rawSession,
@@ -659,12 +696,14 @@ export class AuthService {
    */
   static async setRefreshToken(
     cookieHeader: string | null,
-    refreshToken: string
+    refreshToken: string,
+    sid?: string | null
   ): Promise<Headers> {
     const { rawSession } = await this.getRefreshToken(cookieHeader);
     const data: IRefreshTokenSession = {
       refreshToken,
       issuedAt: new Date(),
+      ...(typeof sid === 'string' && sid.length > 0 ? { sid } : {}),
     };
     rawSession.set(AUTH_COOKIE_KEYS.REFRESH_TOKEN, data);
     const cookie = await refreshTokenStorage.commitSession(rawSession);

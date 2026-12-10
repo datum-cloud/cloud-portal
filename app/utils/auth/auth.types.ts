@@ -36,6 +36,11 @@ export interface IAccessTokenSession {
 export interface IRefreshTokenSession {
   refreshToken: string;
   issuedAt: Date;
+  /**
+   * OIDC `sid` of the Zitadel session this refresh token belongs to. It stays
+   * the same across rotations; cookies written before this field existed lack it.
+   */
+  sid?: string;
 }
 
 /**
