@@ -19,7 +19,8 @@ const RESOURCE_ROUTES: Record<string, ResourceRouteConfig> = {
   // Project-scoped resources with full detail pages
   DNSZone: { pathSegment: 'dns-zones', defaultTab: '/dns-records' },
   Domain: { pathSegment: 'domains', defaultTab: '/overview' },
-  HTTPProxy: { pathSegment: 'edge' },
+  // Load balancers live under `alb`. The old `edge` path only redirects.
+  HTTPProxy: { pathSegment: 'alb', defaultTab: '/overview' },
   ExportPolicy: { pathSegment: 'export-policies', defaultTab: '/overview' },
   Secret: { pathSegment: 'secrets', defaultTab: '/overview' },
   ServiceAccount: { pathSegment: 'service-accounts', defaultTab: '/overview' },
