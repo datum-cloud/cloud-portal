@@ -1,5 +1,5 @@
 import BlankLayout from '@/layouts/blank.layout';
-import { sessionContext } from '@/server/context';
+import { optionalSessionSub } from '@/utils/auth/require-session.server';
 import { paths } from '@/utils/config/paths.config';
 import { mergeMeta, metaObject } from '@/utils/helpers/meta.helper';
 import { Button } from '@datum-cloud/datum-ui/button';
@@ -41,7 +41,7 @@ export const meta: MetaFunction = mergeMeta(() => [
 export const loader = ({ request, context }: LoaderFunctionArgs) => {
   return {
     outcome: cardAddedOutcome(new URL(request.url)),
-    signedIn: Boolean(context?.get(sessionContext)?.sub),
+    signedIn: optionalSessionSub(context) !== null,
   };
 };
 
