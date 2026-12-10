@@ -34,6 +34,7 @@ import { paths } from '@/utils/config/paths.config';
 import { QUERY_STALE_TIME } from '@/utils/config/query.config';
 import { transformControlPlaneStatus } from '@/utils/helpers/control-plane.helper';
 import {
+  DNS_ZONE_DELETE_RESERVATION_NOTE,
   type DnsZoneActivationReason,
   getDnsZoneDelegationState,
   getDnsZoneErrorGuidance,
@@ -214,7 +215,7 @@ function DnsZonesInner({ initialZones }: { initialZones: DnsZone[] }) {
         description: (
           <span>
             Are you sure you want to delete&nbsp;
-            <strong>{displayLabel}</strong>?
+            <strong>{displayLabel}</strong>? {DNS_ZONE_DELETE_RESERVATION_NOTE}
           </span>
         ),
         submitText: 'Delete',
@@ -236,7 +237,7 @@ function DnsZonesInner({ initialZones }: { initialZones: DnsZone[] }) {
         header: 'Zone Name',
         accessorKey: 'domainName',
         cell: ({ row }) => {
-          const { status, errorDescription, activationReason } = row.original._computed;
+          const { status, hasError, errorDescription, activationReason } = row.original._computed;
 
           return (
             <div className="flex items-center gap-2" data-e2e="dns-zone-card">
@@ -245,13 +246,15 @@ function DnsZonesInner({ initialZones }: { initialZones: DnsZone[] }) {
                   {row.original.domainName}
                 </span>
               </RowSyncName>
-              <BadgeProgrammingError
-                className="rounded-lg px-2 py-0.5"
-                isProgrammed={status.isProgrammed}
-                programmedReason={status.programmedReason}
-                statusMessage={errorDescription ?? status.message}
-                errorReasons={null}
-              />
+              {hasError && (
+                <BadgeProgrammingError
+                  className="rounded-lg px-2 py-0.5"
+                  isProgrammed={status.isProgrammed}
+                  programmedReason={status.programmedReason}
+                  statusMessage={errorDescription ?? status.message}
+                  errorReasons={null}
+                />
+              )}
               {activationReason && (
                 <span data-e2e={`dns-zone-pending-${activationReason}`}>
                   <BadgeStatus
@@ -264,7 +267,7 @@ function DnsZonesInner({ initialZones }: { initialZones: DnsZone[] }) {
                     showTooltip
                     tooltipText={
                       activationReason === 'domainVerification'
-                        ? 'Records stay in Validating until you verify you own this domain. Open the zone for the link to the verification record.'
+                        ? 'This zone serves once its domain is verified. Open the zone for ways to verify, including pointing the domain at Datum nameservers.'
                         : "Records stay in Validating until this domain's nameservers point at Datum. Open the zone for the values to set at your registrar."
                     }
                     className="rounded-lg px-2 py-0.5"

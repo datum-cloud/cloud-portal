@@ -1,14 +1,17 @@
 import { DateTime } from '@/components/date-time';
 import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { useResourcePermissions } from '@/modules/rbac';
+import type { DnsZone } from '@/resources/dns-zones';
 import {
   type Domain,
   getRefreshCooldownMessage,
   useRefreshCooldown,
   useRefreshDomainVerification,
 } from '@/resources/domains';
+import { paths } from '@/utils/config/paths.config';
+import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { Alert, AlertDescription, AlertTitle } from '@datum-cloud/datum-ui/alert';
-import { Button } from '@datum-cloud/datum-ui/button';
+import { Button, LinkButton } from '@datum-cloud/datum-ui/button';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@datum-cloud/datum-ui/card';
 import { useCopyToClipboard } from '@datum-cloud/datum-ui/hooks';
 import { Icon } from '@datum-cloud/datum-ui/icons';
@@ -25,6 +28,7 @@ import {
   TriangleAlertIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 /** Verification badge — text truncates, copy button always visible, click anywhere to copy */
 function VerificationBadge({ value }: { value: string }) {
@@ -139,9 +143,11 @@ function CheckSchedule({ last, next }: { last?: string; next?: string }) {
 export const DomainVerificationCard = ({
   domain,
   projectId,
+  dnsZone,
 }: {
   domain: Domain;
   projectId: string;
+  dnsZone?: DnsZone | null;
 }) => {
   const verification = domain.status?.verification;
   const dnsRecord = verification?.dnsRecord;
@@ -159,6 +165,24 @@ export const DomainVerificationCard = ({
     scope: 'project',
     verbs: ['update'],
   });
+  const { canCreate: canCreateDnsZone } = useResourcePermissions({
+    resource: 'dnszones',
+    group: 'dns.networking.miloapis.com',
+    scope: 'project',
+    verbs: ['create'],
+  });
+  const dnsZoneHref = dnsZone
+    ? getPathWithParams(paths.project.detail.dnsZones.detail.nameservers, {
+        projectId,
+        dnsZoneId: dnsZone.name,
+      })
+    : canCreateDnsZone
+      ? getPathWithParams(
+          paths.project.detail.dnsZones.root,
+          { projectId },
+          new URLSearchParams({ action: 'create', domainName: domain.domainName ?? '' })
+        )
+      : null;
   const { remainingSeconds, isOnCooldown } = useRefreshCooldown(
     domain.desiredVerificationRefreshAttempt
   );
@@ -211,6 +235,24 @@ export const DomainVerificationCard = ({
           <Text as="p" weight="normal">
             To verify domain ownership, use one of the methods below. Once verified, you may remove
             the record from your DNS system.
+          </Text>
+          <Text as="p" weight="normal" data-e2e="domain-verification-delegation-hint">
+            For a registered domain, pointing its nameservers at a Datum DNS zone verifies it
+            automatically.
+            {dnsZoneHref && (
+              <>
+                {' '}
+                <LinkButton
+                  as={Link}
+                  type="primary"
+                  theme="link"
+                  size="link"
+                  className="font-semibold"
+                  href={dnsZoneHref}>
+                  {dnsZone ? 'View DNS zone nameservers' : 'Set up DNS zone'}
+                </LinkButton>
+              </>
+            )}
           </Text>
           <CheckSchedule
             last={verification?.lastVerificationAttempt}

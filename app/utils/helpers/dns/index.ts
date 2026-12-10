@@ -111,7 +111,9 @@ export {
 
 // DNS zone error state + remediation guidance
 export {
+  DNS_ZONE_DELETE_RESERVATION_NOTE,
   isDnsZoneErrored,
+  isDnsZoneInUse,
   getDnsZoneErrorState,
   getDnsZoneErrorGuidance,
   type IDnsZoneErrorState,

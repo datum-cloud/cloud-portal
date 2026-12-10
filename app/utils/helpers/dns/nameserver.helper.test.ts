@@ -62,7 +62,7 @@ describe('getDnsZoneDelegationState', () => {
     expect(state.datumNameservers).toEqual(DATUM_NS);
   });
 
-  test('is pending on domain verification while the platform withholds nameservers', () => {
+  test('is pending on domain verification when the zone reports PendingDomainVerification', () => {
     const state = getDnsZoneDelegationState(
       zone({
         datumNs: [],
@@ -74,6 +74,26 @@ describe('getDnsZoneDelegationState', () => {
     expect(state.isPending).toBe(true);
     expect(state.reason).toBe('domainVerification');
     expect(state.domainName).toBe('example-com');
+  });
+
+  test('reaches the verification state when Programmed is also False for verification', () => {
+    const state = getDnsZoneDelegationState(
+      zone({
+        domainNs: ['dns1.registrar.com'],
+        programmed: 'False',
+        reason: 'PendingDomainVerification',
+        accepted: { status: 'False', reason: 'PendingDomainVerification' },
+      })
+    );
+    expect(state.isPending).toBe(true);
+    expect(state.reason).toBe('domainVerification');
+  });
+
+  test('does not report verification for an accepted zone', () => {
+    const state = getDnsZoneDelegationState(
+      zone({ domainNs: ['dns1.registrar.com'], accepted: { status: 'True', reason: 'Accepted' } })
+    );
+    expect(state.reason).toBe('nameserverDelegation');
   });
 
   test('reports verification before delegation when both are outstanding', () => {

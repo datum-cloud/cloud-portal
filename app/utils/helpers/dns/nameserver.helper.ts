@@ -1,4 +1,4 @@
-import { getDnsZoneErrorState } from './dns-zone-error.helper';
+import { getDnsZoneErrorState, PENDING_DOMAIN_VERIFICATION_REASON } from './dns-zone-error.helper';
 import type { DnsZone } from '@/resources/dns-zones';
 import { IDnsNameserver } from '@/resources/domains';
 
@@ -45,15 +45,13 @@ export function getNameserverSetupStatus(dnsZone?: DnsZone): INameserverSetupSta
 
 /**
  * Why a healthy zone is not serving traffic yet.
- * - `domainVerification`: the platform withholds nameservers until the operator
- *   proves they own the domain (zone condition `Accepted=False`,
- *   reason `PendingDomainVerification`). The fix lives on the domain page.
+ * - `domainVerification`: the zone reports `Accepted=False` with reason
+ *   `PendingDomainVerification`, which only happens where the platform requires
+ *   a verified domain before serving.
  * - `nameserverDelegation`: Datum assigned nameservers but the domain still
  *   points elsewhere. The fix lives at the registrar.
  */
 export type DnsZoneActivationReason = 'domainVerification' | 'nameserverDelegation';
-
-const PENDING_DOMAIN_VERIFICATION_REASON = 'pendingdomainverification';
 
 export interface IDnsZoneDelegationState {
   /**
@@ -76,7 +74,7 @@ function isPendingDomainVerification(dnsZone: DnsZone): boolean {
     (c) =>
       c.type === 'Accepted' &&
       c.status === 'False' &&
-      (c.reason ?? '').toLowerCase() === PENDING_DOMAIN_VERIFICATION_REASON
+      (c.reason ?? '').toLowerCase() === PENDING_DOMAIN_VERIFICATION_REASON.toLowerCase()
   );
 }
 
@@ -87,7 +85,7 @@ function isPendingDomainVerification(dnsZone: DnsZone): boolean {
  * that the error banner deliberately ignores. It is pending only when the
  * zone is not errored (errors have their own banner) and is backed by a
  * domain, and then either:
- * - the platform is waiting on domain ownership verification, or
+ * - the zone reports it is waiting on domain verification, or
  * - Datum has assigned nameservers, the domain's current nameservers have
  *   been looked up (an unknown list is "still looking up", not "wrong"), and
  *   not every Datum nameserver appears in that list.

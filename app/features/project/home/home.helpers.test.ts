@@ -192,6 +192,36 @@ describe('attentionItems', () => {
     expect(item.label.startsWith('bad.com: ')).toBe(true);
   });
 
+  it('names the conflicting zone and skips zones waiting on verification', () => {
+    const inUse = {
+      conditions: [
+        {
+          type: 'Accepted',
+          status: 'False',
+          reason: 'DNSZoneInUse',
+          message: 'taken.com is claimed by another project.',
+        },
+        {
+          type: 'Programmed',
+          status: 'False',
+          reason: 'DNSZoneInUse',
+          message: 'taken.com is claimed by another project.',
+        },
+      ],
+    };
+    const waiting = {
+      conditions: [
+        { type: 'Accepted', status: 'False', reason: 'PendingDomainVerification', message: '' },
+        { type: 'Programmed', status: 'False', reason: 'PendingDomainVerification', message: '' },
+      ],
+    };
+    const items = attentionItems({
+      ...none,
+      zones: [zone('taken.com', inUse), zone('waiting.com', waiting)],
+    });
+    expect(items.map((item) => item.label)).toEqual(['taken.com: This domain is already in use']);
+  });
+
   it('flags rejected load balancers and failed certificates, not ones still provisioning', () => {
     const rejected = { conditions: [{ type: 'Accepted', status: 'False', reason: 'Invalid' }] };
     const certFailed = {

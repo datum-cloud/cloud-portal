@@ -27,14 +27,14 @@ export const loader = (args: LoaderFunctionArgs) =>
 export const handle = route.handle;
 export const meta = route.meta;
 
-export default route.Page(() => {
+export default route.Page(({ data }) => {
   const { projectId = '', dnsZoneId = '' } = useParams<{
     projectId: string;
     dnsZoneId: string;
   }>();
   return (
     <div className="mx-auto w-full max-w-4xl py-8">
-      <DnsZoneDiscoveryPreview projectId={projectId} dnsZoneId={dnsZoneId} />
+      <DnsZoneDiscoveryPreview projectId={projectId} dnsZoneId={dnsZoneId} zone={data} />
     </div>
   );
 });

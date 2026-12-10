@@ -104,7 +104,11 @@ export default function DomainOverviewPage() {
         {isVerified ? (
           <DomainReadyCard domain={effectiveDomain} projectId={projectId ?? ''} />
         ) : (
-          <DomainVerificationCard domain={effectiveDomain} projectId={projectId ?? ''} />
+          <DomainVerificationCard
+            domain={effectiveDomain}
+            projectId={projectId ?? ''}
+            dnsZone={dnsZone}
+          />
         )}
       </Col>
       <Col span={24}>

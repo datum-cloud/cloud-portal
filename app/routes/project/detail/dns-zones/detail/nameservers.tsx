@@ -101,7 +101,7 @@ export default function DnsZoneNameserversPage() {
             icon={<Icon icon={InfoIcon} className="size-5" />}
             title={
               awaitingVerification
-                ? 'Verify Your Domain First'
+                ? 'Waiting for Domain Verification'
                 : nameserverSetup.isPartiallySetup
                   ? 'Nameserver Setup Incomplete'
                   : 'Your DNS Zone is Hosted Elsewhere'
@@ -111,8 +111,10 @@ export default function DnsZoneNameserversPage() {
                 <Text>
                   {awaitingVerification ? (
                     <>
-                      Datum assigns nameservers to this zone once you verify that you own the
-                      domain. Complete verification from the{' '}
+                      This zone serves once the domain is verified.{' '}
+                      {datumNameservers.length > 0 &&
+                        `For a registered domain, setting the nameservers at ${registrarLabel} to the ones below verifies it automatically. `}
+                      You can also verify with a TXT record or HTTP token from the{' '}
                       <Link
                         to={getPathWithParams(paths.project.detail.domains.detail.overview, {
                           projectId,
@@ -121,7 +123,7 @@ export default function DnsZoneNameserversPage() {
                         className="underline">
                         domain page
                       </Link>
-                      , then come back here to point {registrarLabel} at them.
+                      .
                     </>
                   ) : datumNameservers.length === 0 ? (
                     <>

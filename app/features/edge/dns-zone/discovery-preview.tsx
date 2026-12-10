@@ -1,10 +1,12 @@
 import { showMutationErrorToast } from '@/components/error/mutation-error-toast';
 import { toastApiError } from '@/components/error/toast-api-error';
 import { DnsRecordTable } from '@/features/edge/dns-records';
+import { DnsZoneErrorBanner } from '@/features/edge/dns-zone/components/dns-zone-error-banner';
 import { type IFlattenedDnsRecord, useBulkImportDnsRecords } from '@/resources/dns-records';
 import { useCreateDnsZoneDiscovery, useDnsZoneDiscovery } from '@/resources/dns-zone-discoveries';
+import { type DnsZone, useDnsZone, useDnsZoneWatch } from '@/resources/dns-zones';
 import { paths } from '@/utils/config/paths.config';
-import { transformFlattenedToRecordSets } from '@/utils/helpers/dns';
+import { isDnsZoneInUse, transformFlattenedToRecordSets } from '@/utils/helpers/dns';
 import { flattenDnsRecordSets, type ImportResult } from '@/utils/helpers/dns-record.helper';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { Button } from '@datum-cloud/datum-ui/button';
@@ -29,11 +31,20 @@ const MAX_POLL_ATTEMPTS = 5;
 export const DnsZoneDiscoveryPreview = ({
   projectId,
   dnsZoneId,
+  zone,
 }: {
   projectId: string;
   dnsZoneId: string;
+  zone?: DnsZone | null;
 }) => {
   const navigate = useNavigate();
+  const { data: liveZone } = useDnsZone(projectId, dnsZoneId, {
+    initialData: zone ?? undefined,
+    enabled: !!dnsZoneId,
+  });
+  useDnsZoneWatch(projectId, dnsZoneId, { enabled: !!dnsZoneId });
+  const currentZone = liveZone ?? zone;
+  const isRefused = isDnsZoneInUse(currentZone);
   const [dnsRecords, setDnsRecords] = useState<IFlattenedDnsRecord[]>([]);
   const [selectedRecords, setSelectedRecords] = useState<IFlattenedDnsRecord[]>([]);
   const [discoveryId, setDiscoveryId] = useState('');
@@ -59,7 +70,7 @@ export const DnsZoneDiscoveryPreview = ({
 
   const hasTriggeredRef = useRef(false);
   useEffect(() => {
-    if (projectId && dnsZoneId && !hasTriggeredRef.current) {
+    if (projectId && dnsZoneId && !hasTriggeredRef.current && !isRefused) {
       hasTriggeredRef.current = true;
       createDiscovery.mutate(dnsZoneId);
     }
@@ -123,6 +134,14 @@ export const DnsZoneDiscoveryPreview = ({
     }
   };
 
+  useEffect(() => {
+    if (!isRefused) return;
+    setShouldPoll(false);
+    setIsLoading(false);
+    setShowEmpty(true);
+    cleanUp();
+  }, [isRefused]);
+
   // Handle polling count and discovery data processing
   useEffect(() => {
     if (!shouldPoll) return;
@@ -158,7 +177,7 @@ export const DnsZoneDiscoveryPreview = ({
   }, [discoveryError]);
 
   const handleBulkImport = () => {
-    if (selectedRecords.length === 0) return;
+    if (isRefused || selectedRecords.length === 0) return;
 
     const recordSets = transformFlattenedToRecordSets(selectedRecords);
     bulkImportMutation.mutate({
@@ -176,7 +195,28 @@ export const DnsZoneDiscoveryPreview = ({
   return (
     <Card className="rounded-xl py-5">
       <AnimatePresence mode="wait">
-        {isLoading ? (
+        {isRefused ? (
+          <motion.div
+            key="refused"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.5 }}
+            data-e2e="dns-zone-discovery-refused">
+            <CardContent className="flex flex-col gap-4 px-5">
+              <DnsZoneErrorBanner zone={currentZone} />
+            </CardContent>
+            <CardFooter className="flex justify-end px-5">
+              <Button
+                htmlType="button"
+                type="quaternary"
+                theme="outline"
+                onClick={navigateToZoneDetails}>
+                Continue to DNS Zone
+              </Button>
+            </CardFooter>
+          </motion.div>
+        ) : isLoading ? (
           <motion.div
             key="pending"
             initial={{ opacity: 0 }}

@@ -32,13 +32,30 @@ export interface IDnsZoneErrorGuidance {
  * A single reason→guidance mapping rule.
  *
  * A rule matches when EITHER the K8s `reason` matches `reason` (case-insensitive)
- * OR the condition `message` matches `messagePattern`. Message matching is the
- * primary key because the control-plane types do not expose reason enums.
+ * OR the condition `message` matches `messagePattern`. A function `guidance`
+ * receives the raw condition message so it can quote it.
  */
 interface DnsZoneErrorRule {
   reason?: string;
   messagePattern?: RegExp;
-  guidance: IDnsZoneErrorGuidance;
+  guidance: IDnsZoneErrorGuidance | ((message?: string) => IDnsZoneErrorGuidance);
+}
+
+export const DNS_ZONE_IN_USE_REASON = 'DNSZoneInUse';
+export const PENDING_DOMAIN_VERIFICATION_REASON = 'PendingDomainVerification';
+
+const NON_ERROR_PROGRAMMED_REASONS = new Set([PENDING_DOMAIN_VERIFICATION_REASON.toLowerCase()]);
+
+const DNS_ZONE_IN_USE_GUIDANCE =
+  'This zone retries automatically and starts serving once the name is released. A deleted zone’s name stays reserved to its project for up to 24 hours. If the name is in another of your projects, delete that zone there. Otherwise, contact support.';
+
+export const DNS_ZONE_DELETE_RESERVATION_NOTE =
+  'Its name stays reserved to this project for up to 24 hours, so other projects can’t use it in that time.';
+
+function asSentence(text?: string): string {
+  const trimmed = text?.trim() ?? '';
+  if (!trimmed) return '';
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
 /**
@@ -50,13 +67,12 @@ interface DnsZoneErrorRule {
  */
 const DNS_ZONE_ERROR_RULES: DnsZoneErrorRule[] = [
   {
-    // e.g. "DNSZone claimed by another resource"
+    reason: DNS_ZONE_IN_USE_REASON,
     messagePattern: /claimed by another/i,
-    guidance: {
+    guidance: (message) => ({
       title: 'This domain is already in use',
-      description:
-        'Already claimed by another DNS zone. Delete the conflicting zone (it may be in this or another project), or use a different domain name.',
-    },
+      description: [asSentence(message), DNS_ZONE_IN_USE_GUIDANCE].filter(Boolean).join(' '),
+    }),
   },
   {
     // e.g. "invalid domain name", "not a registrable domain", public-suffix rejections
@@ -107,13 +123,33 @@ const GENERIC_GUIDANCE_FALLBACK =
 /**
  * Single source of truth for "is this DNS zone errored?".
  *
- * A zone is errored when its `Programmed` condition is `False` and a reason is
- * present. Operates on an already-transformed status so callers that have one
+ * A zone is errored when its `Programmed` condition is `False` with a reason
+ * other than `PendingDomainVerification`, which is a waiting state with its own
+ * notice. Operates on an already-transformed status so callers that have one
  * (e.g. the list page) can reuse it without re-running
  * {@link transformControlPlaneStatus}.
  */
 export function isDnsZoneErrored(status: IExtendedControlPlaneStatus): boolean {
-  return status.isProgrammed === false && !!status.programmedReason;
+  return (
+    status.isProgrammed === false &&
+    !!status.programmedReason &&
+    !NON_ERROR_PROGRAMMED_REASONS.has(status.programmedReason.toLowerCase())
+  );
+}
+
+/**
+ * True when the platform refused the zone because its name, a parent, or a
+ * child is held by another zone (`Accepted=False`, reason `DNSZoneInUse`).
+ */
+export function isDnsZoneInUse(zone?: DnsZone | null): boolean {
+  const conditions: { type?: string; status?: string; reason?: string }[] =
+    zone?.status?.conditions ?? [];
+  return conditions.some(
+    (c) =>
+      c.type === 'Accepted' &&
+      c.status === 'False' &&
+      (c.reason ?? '').toLowerCase() === DNS_ZONE_IN_USE_REASON.toLowerCase()
+  );
 }
 
 /**
@@ -156,7 +192,7 @@ export function getDnsZoneErrorGuidance(reason?: string, message?: string): IDns
   });
 
   if (matched) {
-    return matched.guidance;
+    return typeof matched.guidance === 'function' ? matched.guidance(message) : matched.guidance;
   }
 
   return {

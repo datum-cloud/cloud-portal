@@ -21,11 +21,10 @@ interface DnsZoneDelegationNoticeProps {
  * Detail-page notice for a healthy zone that cannot serve traffic yet.
  *
  * Two states qualify and neither is an error, so the error banner stays
- * silent while every record sits in "Validating": the platform is waiting for
- * the operator to verify they own the domain, or Datum has assigned
- * nameservers and the domain still points at another DNS host. This says
- * which one applies on whichever tab they land on, and links to where the fix
- * happens (the domain page, or the Nameservers tab with values to copy).
+ * silent while every record sits in "Validating": the zone reports it is
+ * waiting on domain verification (only where the platform requires it), or
+ * the domain still points at another DNS host. This says which one applies on
+ * whichever tab they land on, and links to where the fix happens.
  *
  * Renders nothing once delegation is complete, while the domain's nameservers
  * are still being looked up, or when the zone is errored.
@@ -71,14 +70,28 @@ export function DnsZoneDelegationNotice({
     return (
       <Alert variant="info" className={className} data-e2e="dns-zone-verification-notice">
         <Icon icon={InfoIcon} className="size-4" />
-        <AlertTitle className="text-sm">Verify domain ownership to activate this zone</AlertTitle>
+        <AlertTitle className="text-sm">Waiting for domain verification</AlertTitle>
         <AlertDescription>
           <div className="flex flex-col gap-3">
             <span>
-              Records stay in Validating until you prove you own {domainLabel}. Datum assigns
-              nameservers to the zone once verification passes. The domain page has the verification
-              record to add.
+              This zone serves once {domainLabel} is verified.{' '}
+              {datumNameservers.length > 0 &&
+                'For a registered domain, setting its nameservers at the registrar to the ones below verifies it automatically. '}
+              You can also verify with a TXT record or HTTP token from the domain page.
             </span>
+            {datumNameservers.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {datumNameservers.map((nameserver) => (
+                  <BadgeCopy
+                    key={nameserver}
+                    value={nameserver}
+                    text={nameserver}
+                    badgeTheme="solid"
+                    badgeType="quaternary"
+                  />
+                ))}
+              </div>
+            )}
             <div>
               <LinkButton as={Link} href={domainHref} size="xs" type="secondary" theme="outline">
                 Verify domain

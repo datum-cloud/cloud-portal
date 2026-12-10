@@ -7,6 +7,7 @@ import { useGuardedRouteData, useResourcePermissions } from '@/modules/rbac';
 import { useDeleteDnsZone, type DnsZone } from '@/resources/dns-zones';
 import type { Domain } from '@/resources/domains';
 import { paths } from '@/utils/config/paths.config';
+import { DNS_ZONE_DELETE_RESERVATION_NOTE } from '@/utils/helpers/dns';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { Col, Row } from '@datum-cloud/datum-ui/grid';
 import { LoaderOverlay } from '@datum-cloud/datum-ui/loader-overlay';
@@ -50,7 +51,7 @@ export default function DnsZoneSettingsPage() {
       description: (
         <span>
           Are you sure you want to delete&nbsp;
-          <strong>{displayLabel}</strong>?
+          <strong>{displayLabel}</strong>? {DNS_ZONE_DELETE_RESERVATION_NOTE}
         </span>
       ),
       submitText: 'Delete zone',
