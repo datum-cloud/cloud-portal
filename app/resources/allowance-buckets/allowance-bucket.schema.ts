@@ -32,6 +32,7 @@ export const allowanceBucketResourceSchema = z.object({
   createdAt: z.string().optional(),
   resourceType: z.string(),
   status: allowanceBucketStatusSchema.optional(),
+  resourceVersion: z.string().optional(),
 });
 
 export type AllowanceBucket = z.infer<typeof allowanceBucketResourceSchema>;
@@ -44,6 +45,16 @@ export const allowanceBucketListSchema = z.object({
 });
 
 export type AllowanceBucketList = z.infer<typeof allowanceBucketListSchema>;
+
+/**
+ * The cached list. `resourceVersion` is the version it was read at, so a watch
+ * can start from it instead of replaying every bucket.
+ */
+export type VersionedAllowanceBucketList = {
+  items: AllowanceBucket[];
+  resourceVersion?: string;
+  watchVersion?: string;
+};
 
 // Legacy interface
 export interface IAllowanceBucketControlResponse {

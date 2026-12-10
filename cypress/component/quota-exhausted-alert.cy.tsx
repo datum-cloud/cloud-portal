@@ -21,7 +21,8 @@ function mountAlert(buckets: unknown[] | undefined) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  if (buckets) qc.setQueryData(allowanceBucketKeys.list('project', 'proj-1'), buckets);
+  // The cache holds the list with its version; the hook selects the rows.
+  if (buckets) qc.setQueryData(allowanceBucketKeys.list('project', 'proj-1'), { items: buckets });
   qc.setQueryData(resourceRegistrationKeys.list('project', 'proj-1'), []);
   cy.mount(
     <QueryClientProvider client={qc}>
