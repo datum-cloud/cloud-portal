@@ -36,6 +36,14 @@ function buildApp() {
       body: c.req.method === 'POST' ? await c.req.raw.text() : null,
     });
   });
+  // Like React Router: a handler that builds and returns its own Response.
+  app.get('/raw', () => new Response('page'));
+  app.get('/sets-cookies', () => {
+    const headers = new Headers();
+    headers.append('Set-Cookie', '_session=fresh; Path=/');
+    headers.append('Set-Cookie', '_refresh_token=fresh-rt; Path=/');
+    return new Response('callback', { headers });
+  });
   return app;
 }
 
@@ -130,5 +138,88 @@ describe('sessionMiddleware', () => {
     });
 
     expect(await res.json()).toMatchObject({ cookie: 'theme=dark; _session=stale' });
+  });
+
+  it('delivers a refreshed session on a response the handler built itself', async () => {
+    outcome = {
+      session: { accessToken: 'a', expiredAt: new Date(), sub: 'u1', emailVerified: true },
+      refreshed: true,
+      headers: setCookies('_session=new; Path=/', '_refresh_token=new-rt; Path=/'),
+    };
+
+    const res = await buildApp().request('/raw');
+
+    expect(res.headers.getSetCookie()).toEqual([
+      '_session=new; Path=/',
+      '_refresh_token=new-rt; Path=/',
+    ]);
+  });
+
+  it('sends each refreshed cookie once when the handler uses the context helpers', async () => {
+    outcome = {
+      session: { accessToken: 'a', expiredAt: new Date(), sub: 'u1', emailVerified: true },
+      refreshed: true,
+      headers: setCookies('_session=new; Path=/', '_refresh_token=new-rt; Path=/'),
+    };
+
+    const res = await buildApp().request('/');
+
+    expect(res.headers.getSetCookie()).toEqual([
+      '_session=new; Path=/',
+      '_refresh_token=new-rt; Path=/',
+    ]);
+  });
+
+  it('does not override a cookie the handler set itself with a refreshed one', async () => {
+    outcome = {
+      session: { accessToken: 'a', expiredAt: new Date(), sub: 'u1', emailVerified: true },
+      refreshed: true,
+      headers: setCookies('_session=old; Path=/', '_id_token=keep; Path=/'),
+    };
+
+    const res = await buildApp().request('/sets-cookies');
+
+    expect(res.headers.getSetCookie()).toEqual([
+      '_session=fresh; Path=/',
+      '_refresh_token=fresh-rt; Path=/',
+      '_id_token=keep; Path=/',
+    ]);
+  });
+
+  it('does not clear cookies a handler set to a fresh login on a signed-out request', async () => {
+    outcome = {
+      session: null,
+      signedOut: true,
+      refreshed: false,
+      headers: setCookies(
+        '_session=; Max-Age=0; Path=/',
+        '_refresh_token=; Max-Age=0; Path=/',
+        '_id_token=; Max-Age=0; Path=/'
+      ),
+    };
+
+    const res = await buildApp().request('/sets-cookies');
+
+    expect(res.headers.getSetCookie()).toEqual([
+      '_session=fresh; Path=/',
+      '_refresh_token=fresh-rt; Path=/',
+      '_id_token=; Max-Age=0; Path=/',
+    ]);
+  });
+
+  it('clears the cookies on a signed-out response the handler built itself', async () => {
+    outcome = {
+      session: null,
+      signedOut: true,
+      refreshed: false,
+      headers: setCookies('_session=; Max-Age=0', '_refresh_token=; Max-Age=0'),
+    };
+
+    const res = await buildApp().request('/raw');
+
+    expect(res.headers.getSetCookie()).toEqual([
+      '_session=; Max-Age=0',
+      '_refresh_token=; Max-Age=0',
+    ]);
   });
 });

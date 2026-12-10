@@ -25,6 +25,8 @@ export interface AuthCallbackDeps {
   ) => Promise<Headers>;
   readEmailVerified: (idToken: string | null | undefined) => boolean;
   setIdTokenSession: (request: Request, idToken: string) => Promise<{ headers: Headers }>;
+  /** Clears the id token cookie, so a previous login's token cannot outlive this one. */
+  clearIdTokenSession: (request: Request) => Promise<{ headers: Headers }>;
   getRedirectIntent: (
     request: Request
   ) => Promise<{ path?: string | null; sub?: string | null } | null | undefined>;
@@ -100,6 +102,9 @@ export async function handleAuthCallback(
     if (idToken) {
       const idTokenResponse = await deps.setIdTokenSession(request, idToken);
       idTokenHeaders = idTokenResponse.headers;
+    } else {
+      // The cookie names this device's Zitadel session; a stale one would name the old login's.
+      idTokenHeaders = (await deps.clearIdTokenSession(request)).headers;
     }
 
     // Combine all headers

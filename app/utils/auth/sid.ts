@@ -14,3 +14,26 @@ export function readSidFromIdToken(idToken: string | null | undefined): string |
     return null;
   }
 }
+
+/** Reads the `sub` of an id_token the same way: null when absent or unreadable. */
+export function readSubFromIdToken(idToken: string | null | undefined): string | null {
+  if (!idToken) return null;
+  try {
+    const { sub } = jwtDecode<{ sub?: unknown }>(idToken);
+    return typeof sub === 'string' && sub.length > 0 ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The `sid` of an id_token, but only when the token belongs to `sub`. An id
+ * token left over from another login must never name this session.
+ */
+export function readSidForSubject(
+  idToken: string | null | undefined,
+  sub: string | null | undefined
+): string | null {
+  if (sub && readSubFromIdToken(idToken) !== sub) return null;
+  return readSidFromIdToken(idToken);
+}

@@ -35,8 +35,8 @@ import {
   toRefreshErrPayload,
   waitForRedisPayload,
 } from './refresh-store.server';
-import { checkOwnSession } from './session-check.server';
-import { readSidFromIdToken } from './sid';
+import { checkOwnSession, OWN_SESSION_CHECK_RETRY_MS } from './session-check.server';
+import { readSidForSubject } from './sid';
 import { zitadelIssuer, zitadelStrategy } from '@/modules/auth/strategies/zitadel.server';
 import { logger } from '@/modules/logger';
 import { redisClient } from '@/modules/redis';
@@ -196,12 +196,16 @@ export class AuthService {
   /**
    * The OIDC `sid` of the current Zitadel session: the one kept with the
    * refresh token, else the one in the `_id_token` cookie (sign-ins from before
-   * the refresh cookie carried it), else null.
+   * the refresh cookie carried it), else null. When `sub` is given, the id
+   * token only counts if it belongs to that user.
    */
-  static async readCurrentSid(cookieHeader: string | null): Promise<string | null> {
+  static async readCurrentSid(
+    cookieHeader: string | null,
+    sub?: string | null
+  ): Promise<string | null> {
     const { sid } = await this.getRefreshToken(cookieHeader);
     if (sid) return sid;
-    return readSidFromIdToken(await this.readIdTokenCookie(cookieHeader));
+    return readSidForSubject(await this.readIdTokenCookie(cookieHeader), sub);
   }
 
   private static async readIdTokenCookie(cookieHeader: string | null): Promise<string | null> {
@@ -211,15 +215,17 @@ export class AuthService {
 
   /**
    * A refresh token cookie written before `sid` was stored lacks it. Copy it
-   * from the `_id_token` cookie so the rotation that follows keeps it.
+   * from the `_id_token` cookie so the rotation that follows keeps it, provided
+   * that id token belongs to the session's user.
    */
   private static async backfillSid(
     cookieHeader: string | null,
-    refreshRaw: Awaited<ReturnType<typeof refreshTokenStorage.getSession>>
+    refreshRaw: Awaited<ReturnType<typeof refreshTokenStorage.getSession>>,
+    sub: string
   ): Promise<void> {
     const data = refreshRaw.get(AUTH_COOKIE_KEYS.REFRESH_TOKEN) as IRefreshTokenSession | null;
     if (!data || data.sid) return;
-    const sid = readSidFromIdToken(await this.readIdTokenCookie(cookieHeader));
+    const sid = readSidForSubject(await this.readIdTokenCookie(cookieHeader), sub);
     if (sid) refreshRaw.set(AUTH_COOKIE_KEYS.REFRESH_TOKEN, { ...data, sid });
   }
 
@@ -513,7 +519,7 @@ export class AuthService {
 
         let restored: { session: IAccessTokenSession; headers: Headers };
         try {
-          await this.backfillSid(cookieHeader, refreshRaw);
+          // No backfill here: without a session there is no user to check the id token against.
           restored = await this.refreshTokens(refreshToken, rawSession, refreshRaw);
           logger.debug('[auth] Session restored successfully');
         } catch (error) {
@@ -577,7 +583,7 @@ export class AuthService {
       if (refreshToken) {
         let renewed: { session: IAccessTokenSession; headers: Headers };
         try {
-          await this.backfillSid(cookieHeader, refreshRaw);
+          await this.backfillSid(cookieHeader, refreshRaw, session.sub);
           renewed = await this.refreshTokens(refreshToken, rawSession, refreshRaw);
         } catch (error) {
           const refreshError = categorizeRefreshError(error);
@@ -672,7 +678,8 @@ export class AuthService {
     }
 
     // Session is valid; a mark left by an earlier refresh means its check never ran
-    if (session.sidCheckPending) {
+    const retryAt = session.sidCheckRetryAt;
+    if (session.sidCheckPending && !(retryAt !== undefined && Date.now() < retryAt)) {
       return this.applyOwnSessionCheck(cookieHeader, { session, headers: defaultHeaders }, false);
     }
     return { session, headers: defaultHeaders, refreshed: false };
@@ -699,8 +706,8 @@ export class AuthService {
 
     const resultCookies = cookieHeaderOf(headers);
     const sid =
-      (refreshed ? await this.readCurrentSid(resultCookies) : null) ??
-      (await this.readCurrentSid(cookieHeader));
+      (refreshed ? await this.readCurrentSid(resultCookies, session.sub) : null) ??
+      (await this.readCurrentSid(cookieHeader, session.sub));
     if (!sid) return unchanged;
 
     const state = await checkOwnSession({
@@ -709,9 +716,15 @@ export class AuthService {
       accessToken: session.accessToken,
     });
 
-    if (state === 'present') {
+    if (state === 'present' || state === 'unverifiable') {
+      if (state === 'unverifiable') {
+        // The API answered but cannot say; keep the user and stop asking until the next refresh.
+        console.warn('[AuthService] Own session could not be verified; not checking again', {
+          sub: session.sub,
+        });
+      }
       if (!session.sidCheckPending) return unchanged;
-      const { sidCheckPending: _cleared, ...cleared } = session;
+      const { sidCheckPending: _pending, sidCheckRetryAt: _retryAt, ...cleared } = session;
       return {
         session: cleared,
         headers: await withSessionCookie(headers, cleared),
@@ -720,27 +733,29 @@ export class AuthService {
     }
 
     if (state === 'unknown') {
-      if (session.sidCheckPending) return unchanged;
-      const marked = { ...session, sidCheckPending: true };
+      // No usable answer: keep the user, and ask again after a pause.
+      const marked = {
+        ...session,
+        sidCheckPending: true,
+        sidCheckRetryAt: Date.now() + OWN_SESSION_CHECK_RETRY_MS,
+      };
       return {
         session: marked,
         headers: await withSessionCookie(headers, marked),
-        refreshed,
+        refreshed: true,
       };
     }
 
     console.warn('[AuthService] Own session was revoked; signing out', { sub: session.sub });
     const { refreshToken } = await this.getRefreshToken(refreshed ? resultCookies : cookieHeader);
-    // The same pair logout() revokes, each on its own so one failure cannot skip the other.
-    for (const [label, token] of [
-      ['access', session.accessToken],
-      ['refresh', refreshToken],
-    ] as const) {
-      if (!token) continue;
+    // Only the refresh token: the access token was already handed to this user's
+    // other devices' watch connections by the refresh hook, and revoking it
+    // would break their live updates. The request's own cookies are stripped.
+    if (refreshToken) {
       try {
-        await zitadelStrategy.revokeToken(token);
+        await zitadelStrategy.revokeToken(refreshToken);
       } catch (error) {
-        logger.debug(`[auth] Failed to revoke ${label} token of a revoked session`, {
+        logger.debug('[auth] Failed to revoke refresh token of a revoked session', {
           error: String(error),
         });
       }

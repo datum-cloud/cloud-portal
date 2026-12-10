@@ -33,6 +33,8 @@ export interface IAccessTokenSession {
    * finds the session; kept when the check was inconclusive so it runs again.
    */
   sidCheckPending?: boolean;
+  /** Epoch ms before which an inconclusive check is not retried. Cleared with the mark. */
+  sidCheckRetryAt?: number;
 }
 
 /**

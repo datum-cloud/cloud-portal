@@ -49,6 +49,9 @@ function deps(overrides: Partial<AuthCallbackDeps> = {}) {
     setRefreshToken: vi.fn(async () => cookieHeaders('_refresh_token=new')),
     readEmailVerified: vi.fn(() => true),
     setIdTokenSession: vi.fn(async () => ({ headers: cookieHeaders('_id_token=new') })),
+    clearIdTokenSession: vi.fn(async () => ({
+      headers: cookieHeaders('_id_token=; Max-Age=0'),
+    })),
     getRedirectIntent: vi.fn(async () => ({ path: undefined, sub: undefined })),
     clearRedirectIntent: vi.fn(async () => ({
       headers: cookieHeaders('_redirect_intent=; Max-Age=0'),
@@ -199,13 +202,18 @@ describe('handleAuthCallback', () => {
     });
   });
 
-  test('skips the id-token cookie when no id token is returned', async () => {
+  test('clears a previous id-token cookie when no id token is returned', async () => {
     const d = deps({ authenticate: vi.fn(async () => credentials({ idToken: undefined })) });
 
     const response = await run(d);
 
     expect(d.setIdTokenSession).not.toHaveBeenCalled();
-    expect(response.headers.getSetCookie()).toEqual(['_session=new', '_refresh_token=new']);
+    expect(d.clearIdTokenSession).toHaveBeenCalledTimes(1);
+    expect(response.headers.getSetCookie()).toEqual([
+      '_session=new',
+      '_refresh_token=new',
+      '_id_token=; Max-Age=0',
+    ]);
   });
 
   test('redirects to login and logs the error when authenticate throws', async () => {

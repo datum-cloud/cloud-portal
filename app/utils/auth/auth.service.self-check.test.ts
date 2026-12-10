@@ -20,10 +20,12 @@ vi.mock('@/modules/auth/strategies/zitadel.server', () => ({
   },
 }));
 
-const checkOwnSession = vi.fn((_input: unknown): Promise<'present' | 'gone' | 'unknown'> =>
-  Promise.resolve('present')
+const checkOwnSession = vi.fn(
+  (_input: unknown): Promise<'present' | 'gone' | 'unknown' | 'unverifiable'> =>
+    Promise.resolve('present')
 );
 vi.mock('./session-check.server', () => ({
+  OWN_SESSION_CHECK_RETRY_MS: 60_000,
   checkOwnSession: (input: unknown) => checkOwnSession(input),
 }));
 
@@ -85,6 +87,15 @@ async function refreshCookie(refreshToken: string, sid?: string): Promise<string
   return cookiePairs(await AuthService.setRefreshToken(null, refreshToken, sid));
 }
 
+const idTokenWith = (sid: string, sub: string) => `x.${btoa(JSON.stringify({ sid, sub }))}.y`;
+
+async function idTokenCookie(sid: string, sub: string): Promise<string> {
+  const { setIdTokenSession } = await import('@/utils/cookies/id-token.server');
+  const request = new Request('https://portal.example.test/');
+  const { headers } = await setIdTokenSession(request, idTokenWith(sid, sub));
+  return cookiePairs(headers);
+}
+
 async function sessionCookie(opts: {
   expiresInMs: number;
   sidCheckPending?: boolean;
@@ -106,7 +117,8 @@ const validSession = (sidCheckPending = false) =>
 
 async function sessionIn(headers: Headers) {
   const raw = await sessionStorage.getSession(cookiePairs(headers));
-  return raw.get(AUTH_COOKIE_KEYS.SESSION) as { sidCheckPending?: boolean } | undefined;
+  return raw.get(AUTH_COOKIE_KEYS.SESSION) as
+    { sidCheckPending?: boolean; sidCheckRetryAt?: number } | undefined;
 }
 
 function clearedCookieNames(headers: Headers): string[] {
@@ -165,34 +177,123 @@ describe('getValidSession own-session check after a refresh', () => {
     const result = await AuthService.getValidSession(cookie);
 
     expect(result).toMatchObject({ session: null, signedOut: true, refreshed: false });
-    expect(revokeToken).toHaveBeenCalledTimes(2);
+    expect(revokeToken).toHaveBeenCalledTimes(1);
     expect(revokeToken).toHaveBeenCalledWith(`${lastToken}>RT2`);
     expect(clearedCookieNames(result.headers).sort()).toEqual(
       ['_id_token', '_refresh_token', '_session'].sort()
     );
   });
 
-  test('a revoked session revokes the access token and the refresh token', async () => {
+  test('a revoked session revokes only the refresh token', async () => {
     checkOwnSession.mockResolvedValue('gone');
     const cookie = [await expiredSession(), await refreshCookie('RT1', 'S1')].join('; ');
 
     await AuthService.getValidSession(cookie);
 
-    expect(revokeToken.mock.calls.map((c) => c[0]).sort()).toEqual(
-      [ACCESS_JWT, `${lastToken}>RT2`].sort()
-    );
+    // The access token stays valid: the refresh hook has already handed it to
+    // the user's other devices' watch connections.
+    expect(revokeToken.mock.calls).toEqual([[`${lastToken}>RT2`]]);
   });
 
-  test('a failing access token revocation does not skip the refresh token', async () => {
+  test('a failing refresh token revocation still signs out', async () => {
     checkOwnSession.mockResolvedValue('gone');
     revokeToken.mockImplementationOnce(() => Promise.reject(new Error('boom')));
     const cookie = [await validSession(true), await refreshCookie('RT1', 'S1')].join('; ');
 
     const result = await AuthService.getValidSession(cookie);
 
-    expect(result.signedOut).toBe(true);
-    expect(revokeToken).toHaveBeenCalledTimes(2);
-    expect(revokeToken).toHaveBeenLastCalledWith(lastToken);
+    expect(result).toMatchObject({ session: null, signedOut: true });
+    expect(revokeToken).toHaveBeenCalledTimes(1);
+  });
+
+  test('an unverifiable check clears the mark and is not retried', async () => {
+    checkOwnSession.mockResolvedValue('unverifiable');
+    const cookie = [await validSession(true), await refreshCookie('RT1', 'S1')].join('; ');
+
+    const first = await AuthService.getValidSession(cookie);
+
+    expect(first.session).not.toBeNull();
+    expect(first.session?.sidCheckPending).toBeFalsy();
+    expect(first.refreshed).toBe(true);
+    expect((await sessionIn(first.headers))?.sidCheckPending).toBeUndefined();
+    expect(checkOwnSession).toHaveBeenCalledTimes(1);
+
+    const nextCookie = [cookiePairs(first.headers), await refreshCookie('RT1', 'S1')].join('; ');
+    await AuthService.getValidSession(nextCookie);
+    expect(checkOwnSession).toHaveBeenCalledTimes(1);
+  });
+
+  test('an inconclusive check is retried no sooner than a minute later', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2030-01-01T00:00:00Z'));
+      checkOwnSession.mockResolvedValue('unknown');
+      const cookie = [await validSession(true), await refreshCookie('RT1', 'S1')].join('; ');
+
+      const first = await AuthService.getValidSession(cookie);
+
+      expect(first.session?.sidCheckPending).toBe(true);
+      expect(first.session?.sidCheckRetryAt).toBe(Date.now() + 60_000);
+      expect(first.refreshed).toBe(true);
+      expect(checkOwnSession).toHaveBeenCalledTimes(1);
+
+      const nextCookie = [cookiePairs(first.headers), await refreshCookie('RT1', 'S1')].join('; ');
+
+      vi.setSystemTime(Date.now() + 10_000);
+      const early = await AuthService.getValidSession(nextCookie);
+      expect(checkOwnSession).toHaveBeenCalledTimes(1);
+      expect(early.session?.sidCheckPending).toBe(true);
+      expect(early.refreshed).toBe(false);
+
+      vi.setSystemTime(Date.now() + 51_000);
+      checkOwnSession.mockResolvedValue('present');
+      const late = await AuthService.getValidSession(nextCookie);
+      expect(checkOwnSession).toHaveBeenCalledTimes(2);
+      expect(late.session?.sidCheckPending).toBeFalsy();
+      expect(late.session?.sidCheckRetryAt).toBeUndefined();
+      expect((await sessionIn(late.headers))?.sidCheckRetryAt).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('an id token of another user is not used to find the sid', async () => {
+    const cookie = [
+      await expiredSession(),
+      await refreshCookie('RT1'),
+      await idTokenCookie('S-other', 'someone-else'),
+    ].join('; ');
+
+    const result = await AuthService.getValidSession(cookie);
+
+    expect(checkOwnSession).not.toHaveBeenCalled();
+    expect(result.session).not.toBeNull();
+    const rotated = await AuthService.getRefreshToken(cookiePairs(result.headers));
+    expect(rotated.sid).toBeNull();
+  });
+
+  test('an id token of the same user still provides the sid', async () => {
+    const cookie = [
+      await expiredSession(),
+      await refreshCookie('RT1'),
+      await idTokenCookie('S2', 'user-123'),
+    ].join('; ');
+
+    await AuthService.getValidSession(cookie);
+
+    expect(checkOwnSession).toHaveBeenCalledWith(expect.objectContaining({ sid: 'S2' }));
+  });
+
+  test("a restored session is not checked with another user's id token sid", async () => {
+    const cookie = [
+      await refreshCookie('RT1'),
+      await idTokenCookie('S-other', 'someone-else'),
+    ].join('; ');
+
+    const result = await AuthService.getValidSession(cookie);
+
+    expect(result.session).not.toBeNull();
+    expect(checkOwnSession).not.toHaveBeenCalled();
   });
 
   test('an inconclusive check keeps the user and marks the session', async () => {
@@ -237,7 +338,8 @@ describe('getValidSession own-session check after a refresh', () => {
     const result = await AuthService.getValidSession(cookie);
 
     expect(result.session?.sidCheckPending).toBe(true);
-    expect(result.refreshed).toBe(false);
+    expect(result.session?.sidCheckRetryAt).toBeGreaterThan(Date.now());
+    expect(result.refreshed).toBe(true);
     expect(revokeToken).not.toHaveBeenCalled();
   });
 

@@ -8,6 +8,7 @@ import { createProjectService } from '@/resources/projects';
 import { AuthService, readEmailVerified } from '@/utils/auth';
 import {
   clearRedirectIntent,
+  destroyIdTokenSession,
   getRedirectIntent,
   getSession,
   setIdTokenSession,
@@ -45,6 +46,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
       AuthService.setRefreshToken(cookieHeader, refreshToken, sid),
     readEmailVerified,
     setIdTokenSession,
+    clearIdTokenSession: destroyIdTokenSession,
     getRedirectIntent,
     clearRedirectIntent,
     allowedOrigins: env.server.websiteOrigins,

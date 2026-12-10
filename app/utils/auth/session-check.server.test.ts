@@ -16,8 +16,21 @@ const SUB = 'user-123';
 const SID = 'session/456';
 const ACCESS_TOKEN = 'secret-access-token';
 
-function respondWith(status: number) {
-  return vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status }));
+function respondWith(status: number, body: BodyInit | null = null) {
+  return vi.fn<typeof fetch>().mockResolvedValue(new Response(body, { status }));
+}
+
+/** The Kubernetes Status a missing Session resource answers with. */
+function notFoundStatus(overrides: Record<string, unknown> = {}, name: string = SID): string {
+  return JSON.stringify({
+    kind: 'Status',
+    apiVersion: 'v1',
+    status: 'Failure',
+    reason: 'NotFound',
+    code: 404,
+    details: { name, group: 'identity.miloapis.com', kind: 'sessions' },
+    ...overrides,
+  });
 }
 
 function check(fetchImpl: typeof fetch, timeoutMs?: number) {
@@ -33,15 +46,27 @@ describe('checkOwnSession', () => {
     await expect(check(respondWith(200))).resolves.toBe('present');
   });
 
-  test('reports gone for a 404', async () => {
-    await expect(check(respondWith(404))).resolves.toBe('gone');
+  test('reports gone for a 404 whose Status names this session', async () => {
+    await expect(check(respondWith(404, notFoundStatus()))).resolves.toBe('gone');
   });
 
-  test('reports unknown for a 403 and logs the status', async () => {
-    await expect(check(respondWith(403))).resolves.toBe('unknown');
+  test.each([
+    ['an empty body', null],
+    ['a Status for another session', notFoundStatus({}, 'other-session')],
+    ['a Status with another reason', notFoundStatus({ reason: 'Forbidden' })],
+    ['a Status without details', JSON.stringify({ kind: 'Status', reason: 'NotFound' })],
+    ['an HTML body', '<html><body>404 page not found</body></html>'],
+    ['a JSON body that is not an object', '"not found"'],
+  ])('does not report gone for a 404 with %s', async (_label, body) => {
+    await expect(check(respondWith(404, body))).resolves.toBe('unverifiable');
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([401, 403])('reports unverifiable for a %i and logs the status', async (status) => {
+    await expect(check(respondWith(status))).resolves.toBe('unverifiable');
 
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(warn.mock.calls)).toContain('403');
+    expect(JSON.stringify(warn.mock.calls)).toContain(String(status));
     expect(JSON.stringify(warn.mock.calls)).not.toContain(ACCESS_TOKEN);
   });
 
@@ -81,6 +106,29 @@ describe('checkOwnSession', () => {
     );
     expect(init?.method).toBe('GET');
     expect(new Headers(init?.headers).get('Authorization')).toBe(`Bearer ${ACCESS_TOKEN}`);
+  });
+
+  test('a malformed sid does not throw and is not gone', async () => {
+    const fetchImpl = respondWith(404, notFoundStatus());
+
+    const state = await checkOwnSession({
+      sub: SUB,
+      sid: 'bad\ud800sid',
+      accessToken: ACCESS_TOKEN,
+      fetchImpl,
+    });
+
+    expect(state).not.toBe('gone');
+  });
+
+  test('cancels the response body it does not read', async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({ cancel });
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(body, { status: 200 }));
+
+    await check(fetchImpl);
+
+    expect(cancel).toHaveBeenCalled();
   });
 
   test('defaults the timeout to two seconds', () => {

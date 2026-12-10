@@ -32,10 +32,12 @@ vi.mock('@/utils/env/env.server', () => ({ env: fakeEnv }));
 vi.mock('@/modules/redis', () => ({ redisClient: null }));
 vi.mock('@sentry/react-router', () => ({ setUser: vi.fn() }));
 
-const checkOwnSession = vi.fn((_input: unknown): Promise<'present' | 'gone' | 'unknown'> =>
-  Promise.resolve('gone')
+const checkOwnSession = vi.fn(
+  (_input: unknown): Promise<'present' | 'gone' | 'unknown' | 'unverifiable'> =>
+    Promise.resolve('gone')
 );
 vi.mock('@/utils/auth/session-check.server', () => ({
+  OWN_SESSION_CHECK_RETRY_MS: 60_000,
   checkOwnSession: (input: unknown) => checkOwnSession(input),
 }));
 

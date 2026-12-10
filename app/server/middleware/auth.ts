@@ -17,6 +17,20 @@ export function withoutAuthCookies(cookieHeader: string | null): string {
     .join('; ');
 }
 
+const cookieName = (setCookie: string): string => setCookie.split(';')[0].split('=')[0].trim();
+
+/** Cookie name to the value the response sets it to ('' for a cleared cookie). */
+function cookieValuesByName(setCookies: string[]): Map<string, string> {
+  const values = new Map<string, string>();
+  for (const cookie of setCookies) {
+    const pair = cookie.split(';')[0];
+    const isDeleted =
+      /;\s*Max-Age=0\b/i.test(cookie) || /;\s*Expires=Thu, 01 Jan 1970/i.test(cookie);
+    values.set(cookieName(cookie), isDeleted ? '' : pair.slice(pair.indexOf('=') + 1).trim());
+  }
+  return values;
+}
+
 /**
  * Global session middleware - runs for ALL requests.
  * Sets session in context if valid, handles cookie refresh.
@@ -28,12 +42,6 @@ export function sessionMiddleware() {
 
     const { session, headers, refreshed, signedOut } =
       await sessionManager.getValidSession(cookieHeader);
-
-    if (session && refreshed) {
-      for (const value of headers.getSetCookie()) {
-        c.header('Set-Cookie', value, { append: true });
-      }
-    }
 
     if (signedOut) {
       // The request still carries the revoked session's cookies. Strip them from
@@ -65,16 +73,22 @@ export function sessionMiddleware() {
 
     await next();
 
-    if (signedOut) {
-      // Appended to the finished response, after anything downstream set, so the
-      // clearing cookies are the last word on _session, _refresh_token and
-      // _id_token. Headers set on the context before next() are dropped when a
-      // handler returns its own Response. A fresh Response because a redirect's
-      // headers are immutable.
-      c.res = new Response(c.res.body, c.res);
-      for (const value of headers.getSetCookie()) {
-        c.res.headers.append('Set-Cookie', value);
-      }
+    // Delivered on the finished response, not with c.header() before next():
+    // Hono drops headers set that way when a handler returns its own Response,
+    // as React Router does. A fresh Response because a redirect's headers are
+    // immutable.
+    const outgoing = signedOut || (session && refreshed) ? headers.getSetCookie() : [];
+    if (outgoing.length === 0) return;
+
+    c.res = new Response(c.res.body, c.res);
+    const alreadySet = cookieValuesByName(c.res.headers.getSetCookie());
+    for (const cookie of outgoing) {
+      const existing = alreadySet.get(cookieName(cookie));
+      // A cookie the handler set is newer than ours: a refreshed session must
+      // not replace it, and clearing must not wipe a login it just made.
+      // Clearing still replaces empty values, i.e. the handler's own clearing.
+      if (existing !== undefined && (!signedOut || existing !== '')) continue;
+      c.res.headers.append('Set-Cookie', cookie);
     }
   });
 }

@@ -34,7 +34,7 @@ const { AuthService, sessionStorage } = await import('./auth.service');
 const { AUTH_COOKIE_KEYS } = await import('./auth.config');
 const { setIdTokenSession } = await import('@/utils/cookies/id-token.server');
 
-const idTokenWith = (sid: string) => `x.${btoa(JSON.stringify({ sid }))}.y`;
+const idTokenWith = (sid: string, sub = 'user-123') => `x.${btoa(JSON.stringify({ sid, sub }))}.y`;
 
 /** Cookie header value from a Set-Cookie header set. */
 function cookiePairs(headers: Headers): string {
@@ -48,9 +48,9 @@ async function refreshCookie(refreshToken: string, sid?: string): Promise<string
   return cookiePairs(await AuthService.setRefreshToken(null, refreshToken, sid));
 }
 
-async function idTokenCookie(sid: string): Promise<string> {
+async function idTokenCookie(sid: string, sub?: string): Promise<string> {
   const request = new Request('https://portal.example.test/');
-  const { headers } = await setIdTokenSession(request, idTokenWith(sid));
+  const { headers } = await setIdTokenSession(request, idTokenWith(sid, sub));
   return cookiePairs(headers);
 }
 
@@ -99,6 +99,15 @@ describe('AuthService.readCurrentSid', () => {
     expect(await AuthService.readCurrentSid(cookie)).toBe('S2');
   });
 
+  test('ignores an id token of another user when the session user is known', async () => {
+    const cookie = [await refreshCookie('RT1'), await idTokenCookie('S2', 'someone-else')].join(
+      '; '
+    );
+
+    expect(await AuthService.readCurrentSid(cookie, 'user-123')).toBeNull();
+    expect(await AuthService.readCurrentSid(cookie, 'someone-else')).toBe('S2');
+  });
+
   test('returns null when neither cookie has a sid', async () => {
     expect(await AuthService.readCurrentSid(await refreshCookie('RT1'))).toBeNull();
     expect(await AuthService.readCurrentSid(null)).toBeNull();
@@ -114,6 +123,19 @@ describe('getValidSession keeps the sid across a refresh', () => {
     expect(result.refreshed).toBe(true);
     const rotated = await AuthService.getRefreshToken(cookiePairs(result.headers));
     expect(rotated).toMatchObject({ refreshToken: 'RT2', sid: 'S1' });
+  });
+
+  test("a refresh does not backfill the sid from another user's id token", async () => {
+    const cookie = [
+      await expiredSessionCookie(),
+      await refreshCookie('RT1-foreign'),
+      await idTokenCookie('S3', 'someone-else'),
+    ].join('; ');
+
+    const result = await AuthService.getValidSession(cookie);
+
+    const rotated = await AuthService.getRefreshToken(cookiePairs(result.headers));
+    expect(rotated.sid).toBeNull();
   });
 
   test('a refresh backfills the sid from the id token cookie', async () => {
