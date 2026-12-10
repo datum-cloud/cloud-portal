@@ -25,15 +25,14 @@ export const meta: MetaFunction = mergeMeta(() => {
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   try {
-    const { idToken } = await getIdTokenSession(request);
+    const { idToken, headers } = await getIdTokenSession(request);
 
-    let currentSession: string | null = null;
-    if (idToken) {
-      const decoded = jwtDecode<{ sid: string }>(idToken);
-      currentSession = decoded.sid;
-    }
+    if (!idToken) return data({ currentSession: null });
 
-    return data({ currentSession });
+    const decoded = jwtDecode<{ sid?: string }>(idToken);
+
+    // Send the cookie back so its lifetime restarts on each visit.
+    return data({ currentSession: decoded.sid ?? null }, { headers });
   } catch {
     return data({ currentSession: null });
   }
@@ -164,11 +163,10 @@ export default function AccountActiveSessionsPage() {
   return (
     <Table.Client
       title="Active Sessions"
-      description="Sign-ins from the last 12 hours. The device you're using now is always listed."
       columns={columns}
       data={sessionsData}
       loading={isLoading}
-      empty="No recent sign-ins found"
+      empty="no active sessions found"
     />
   );
 }
