@@ -61,6 +61,13 @@ export interface WatchOptions {
    * part of the channel key.
    */
   startVersion?: () => string | undefined;
+  /**
+   * For a subscriber that holds no cache but needs the current state, such as a
+   * wait for a resource to become Ready. When it joins a channel that is already
+   * running it gets a `joined` resync, so it can read what it missed. Not part
+   * of the channel key.
+   */
+  catchUpOnJoin?: boolean;
 }
 
 export interface WatchConnection {
