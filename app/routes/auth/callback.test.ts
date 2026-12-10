@@ -29,7 +29,7 @@ function credentials(overrides: Partial<IAuthSession> = {}): IAuthSession {
     refreshToken: 'refresh-1',
     idToken: 'id-1',
     ...overrides,
-  } as IAuthSession;
+  };
 }
 
 function access(canRead = true) {
