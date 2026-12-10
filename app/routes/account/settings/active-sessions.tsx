@@ -162,7 +162,6 @@ export default function AccountActiveSessionsPage() {
 
   return (
     <Table.Client
-      title="Active Sessions"
       columns={columns}
       data={sessionsData}
       loading={isLoading}
