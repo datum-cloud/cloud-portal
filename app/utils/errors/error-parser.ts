@@ -40,8 +40,12 @@ const FIELD_ERROR_TYPES: ReadonlySet<string> = new Set([
   'Type mismatch',
 ]);
 
-/** The offending value K8s prints inside a field error: quoted, numeric, boolean or omitted. */
-const FIELD_VALUE_PATTERN = /^(?:"[^"]*"|<omitted>|-?\d+(?:\.\d+)?|true|false|null)$/;
+/**
+ * The offending value K8s prints inside a field error: quoted, numeric,
+ * boolean, omitted, or a `%#v` Go literal such as `[]string{"a"}`.
+ */
+const FIELD_VALUE_PATTERN =
+  /^(?:"[^"]*"|<omitted>|-?\d+(?:\.\d+)?|true|false|null|[\w.*[\]]+\{.*\})$/;
 
 function capitalize(str: string): string {
   if (!str) return str;
@@ -80,6 +84,24 @@ function explainFieldError(segments: string[]): string {
 }
 
 /**
+ * The last segment that is not a webhook or resource prefix. Used when the
+ * message starts with nothing the parser recognises, so internal detail in
+ * front of the reason (service URLs, IPs, resource names) stays hidden.
+ */
+function lastMeaningfulSegment(segments: string[]): string {
+  for (let i = segments.length - 1; i >= 0; i--) {
+    const segment = segments[i];
+    const notFound = humanizeNotFound(segment);
+    if (notFound) return notFound;
+    if (K8S_RESOURCE_PATH_PATTERN.test(segment) || ADMISSION_WEBHOOK_PATTERN.test(segment)) {
+      continue;
+    }
+    return capitalize(segment);
+  }
+  return capitalize(segments[segments.length - 1]);
+}
+
+/**
  * Parse a raw K8s Status message to extract the user-friendly portion.
  *
  * K8s messages nest their context in front of the reason, joined by ": ":
@@ -108,6 +130,10 @@ export function parseK8sMessage(raw: string): string {
     if (notFound) return notFound;
     if (!isPrefixSegment(segments[start], segments[start + 1])) break;
     start++;
+  }
+
+  if (start === 0 && !FIELD_ERROR_TYPES.has(segments[0])) {
+    return lastMeaningfulSegment(segments);
   }
 
   const notFound = humanizeNotFound(segments[start]);

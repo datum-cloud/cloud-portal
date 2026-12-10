@@ -41,4 +41,34 @@ describe('parseK8sMessage field errors', () => {
       'admission webhook "vuserinvitation.kb.io" denied the request: UserInvitation.iam.miloapis.com "x" is invalid: spec.organizationRef: Duplicate value: "datum"';
     expect(parseK8sMessage(raw)).toBe('Duplicate value: "datum"');
   });
+
+  it('drops a value K8s prints as a Go literal', () => {
+    const raw =
+      'admission webhook "v.kb.io" denied the request: HTTPProxy.networking.datumapis.com "p" is invalid: spec.hostnames: Duplicate value: []string{"a"}: duplicate hostname';
+    expect(parseK8sMessage(raw)).toBe('Duplicate hostname');
+  });
+});
+
+// Messages with no prefix the parser knows keep the last segment, so internal
+// detail in front of the reason never reaches the user.
+describe('parseK8sMessage unrecognised prefixes', () => {
+  it('keeps only the reason of a resourceVersion conflict', () => {
+    const raw =
+      'Operation cannot be fulfilled on dnszones.dns.networking.miloapis.com "z": the object has been modified; please apply your changes to the latest version and try again';
+    expect(parseK8sMessage(raw)).toBe(
+      'The object has been modified; please apply your changes to the latest version and try again'
+    );
+  });
+
+  it('hides the internal webhook URL and IP of a failed webhook call', () => {
+    const raw =
+      'Internal error occurred: failed calling webhook "vhttpproxy.kb.io": failed to call webhook: Post "https://np-webhook.svc:443/validate?timeout=10s": dial tcp 10.0.0.1:443: connect: connection refused';
+    expect(parseK8sMessage(raw)).toBe('Connection refused');
+  });
+
+  it('keeps only the reason for a core kind without an API group', () => {
+    const raw =
+      'Secret "s" is invalid: data[k k]: Invalid value: "k k": a valid config key must consist of alphanumeric characters';
+    expect(parseK8sMessage(raw)).toBe('A valid config key must consist of alphanumeric characters');
+  });
 });
