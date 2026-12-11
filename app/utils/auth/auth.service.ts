@@ -458,10 +458,14 @@ export class AuthService {
       emailVerified: readEmailVerified(refreshedIdToken),
     };
 
+    // A sign-in from before the sid was stored gets it from the refreshed id
+    // token, as long as that token belongs to the same user.
+    const previous = refreshRaw.get(AUTH_COOKIE_KEYS.REFRESH_TOKEN) as IRefreshTokenSession | null;
+    const sid = previous?.sid ?? readSidForSubject(refreshedIdToken, decoded.sub);
+
     // Every refresh leaves the own-session check pending, so a caller that
     // refreshes outside getValidSession (the proxy retry) cannot skip it.
-    const previous = refreshRaw.get(AUTH_COOKIE_KEYS.REFRESH_TOKEN) as IRefreshTokenSession | null;
-    if (previous?.sid) newSession.sidCheckPending = true;
+    if (sid) newSession.sidCheckPending = true;
 
     // Update session cookie
     sessionRaw.set(AUTH_COOKIE_KEYS.SESSION, newSession);
@@ -471,7 +475,7 @@ export class AuthService {
     const newRefreshData: IRefreshTokenSession = {
       refreshToken: refreshedTokens.refreshToken(),
       issuedAt: new Date(),
-      ...(previous?.sid ? { sid: previous.sid } : {}),
+      ...(sid ? { sid } : {}),
     };
     refreshRaw.set(AUTH_COOKIE_KEYS.REFRESH_TOKEN, newRefreshData);
     const refreshCookieHeader = await refreshTokenStorage.commitSession(refreshRaw);

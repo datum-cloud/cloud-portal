@@ -152,3 +152,52 @@ describe('getValidSession keeps the sid across a refresh', () => {
     expect(rotated).toMatchObject({ refreshToken: 'RT2', sid: 'S2' });
   });
 });
+
+describe('a refresh takes the sid from the refreshed id token when none is stored', () => {
+  function rotatedTokensWithIdToken(idToken: string) {
+    return { ...rotatedTokens(), idToken: () => idToken };
+  }
+
+  test('an older sign-in with no sid anywhere gets one and is checked', async () => {
+    refreshImpl = () => Promise.resolve(rotatedTokensWithIdToken(idTokenWith('S9')));
+    const cookie = [await expiredSessionCookie(), await refreshCookie('RT1-legacy')].join('; ');
+
+    const result = await AuthService.getValidSession(cookie);
+
+    expect(result.refreshed).toBe(true);
+    const rotated = await AuthService.getRefreshToken(cookiePairs(result.headers));
+    expect(rotated).toMatchObject({ refreshToken: 'RT2', sid: 'S9' });
+    const { session } = await AuthService.getSession(cookiePairs(result.headers));
+    expect(session?.sidCheckPending).toBe(true);
+  });
+
+  test('a session restored from the refresh cookie alone gets the sid too', async () => {
+    refreshImpl = () => Promise.resolve(rotatedTokensWithIdToken(idTokenWith('S9')));
+
+    const result = await AuthService.getValidSession(await refreshCookie('RT1-restore'));
+
+    const rotated = await AuthService.getRefreshToken(cookiePairs(result.headers));
+    expect(rotated).toMatchObject({ refreshToken: 'RT2', sid: 'S9' });
+  });
+
+  test('ignores a refreshed id token of another user', async () => {
+    refreshImpl = () =>
+      Promise.resolve(rotatedTokensWithIdToken(idTokenWith('S9', 'someone-else')));
+    const cookie = [await expiredSessionCookie(), await refreshCookie('RT1-other')].join('; ');
+
+    const result = await AuthService.getValidSession(cookie);
+
+    const rotated = await AuthService.getRefreshToken(cookiePairs(result.headers));
+    expect(rotated.sid).toBeNull();
+  });
+
+  test('keeps a stored sid over the one in the refreshed id token', async () => {
+    refreshImpl = () => Promise.resolve(rotatedTokensWithIdToken(idTokenWith('S9')));
+    const cookie = [await expiredSessionCookie(), await refreshCookie('RT1-kept', 'S1')].join('; ');
+
+    const result = await AuthService.getValidSession(cookie);
+
+    const rotated = await AuthService.getRefreshToken(cookiePairs(result.headers));
+    expect(rotated.sid).toBe('S1');
+  });
+});
