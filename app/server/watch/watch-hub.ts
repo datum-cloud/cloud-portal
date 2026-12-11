@@ -69,6 +69,19 @@ export interface WatchOwnerRegistry {
 
 export { buildChannelKey, buildWatchKey } from './watch-hub.keys';
 
+const DIGITS = /^\d+$/;
+
+/**
+ * The resume point after an event at `next`. An upstream started at 0 replays
+ * each item at its own older version, in any order, so the point only moves
+ * forward. A version that is not a number cannot be compared and is taken.
+ */
+function laterResourceVersion(current: string, next: string | undefined): string {
+  if (!next) return current;
+  if (!DIGITS.test(next) || !DIGITS.test(current)) return next;
+  return BigInt(next) > BigInt(current) ? next : current;
+}
+
 /**
  * Server-side watch multiplexer that manages upstream K8s Watch connections
  * and fans out events to browser clients via SSE.
@@ -359,6 +372,7 @@ export class WatchHub {
       // 0 it replays every item first. A version too old for Milo gets a 410,
       // which restarts at 0 and resyncs the channel.
       resourceVersion: startVersion ?? '0',
+      replaying: !startVersion || startVersion === '0',
       lastActivity: Date.now(),
       reconnectAttempts: 0,
       state: 'connecting',
@@ -373,6 +387,7 @@ export class WatchHub {
 
   private async connectUpstream(upstream: UpstreamWatch, token: string): Promise<void> {
     if (upstream.state !== 'backoff') this.setUpstreamState(upstream, 'connecting');
+    this.restartInterruptedReplay(upstream);
 
     try {
       const response = await fetch(buildWatchUrl(upstream), {
@@ -400,6 +415,17 @@ export class WatchHub {
       if (!this.isCurrent(upstream)) return;
       this.handleUpstreamFailure(upstream, token);
     }
+  }
+
+  /**
+   * A replay cut off before its bookmark may still owe items older than ones
+   * it sent, so it starts again at 0. That replay cannot report deletes of
+   * items already sent, so clients get `expired` once it streams.
+   */
+  private restartInterruptedReplay(upstream: UpstreamWatch): void {
+    if (!upstream.replaying || upstream.resourceVersion === '0') return;
+    upstream.resourceVersion = '0';
+    upstream.pendingResync = 'expired';
   }
 
   private async acceptResponse(
@@ -506,7 +532,8 @@ export class WatchHub {
     }
 
     const rv = extractResourceVersion(event.object);
-    if (rv) upstream.resourceVersion = rv;
+    if (event.type === 'BOOKMARK') upstream.replaying = false;
+    upstream.resourceVersion = laterResourceVersion(upstream.resourceVersion, rv);
     this.broadcastToChannel(upstream.key, {
       event: 'watch',
       data: {
@@ -522,6 +549,7 @@ export class WatchHub {
   /** An rv 0 replay never sends deletes from the gap, so clients get `resync` once it streams. */
   private onExpired(upstream: UpstreamWatch, token: string): void {
     upstream.resourceVersion = '0';
+    upstream.replaying = true;
     upstream.pendingResync = 'expired';
     clearTimeout(upstream.healthyTimer);
     upstream.healthyTimer = undefined;

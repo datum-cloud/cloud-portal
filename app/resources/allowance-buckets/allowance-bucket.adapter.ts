@@ -35,6 +35,7 @@ export function toAllowanceBucket(raw: ComMiloapisQuotaV1Alpha1AllowanceBucket):
       : undefined,
     resourceType: spec.resourceType,
     status: toAllowanceBucketStatus(status),
+    ...(metadata?.resourceVersion ? { resourceVersion: metadata.resourceVersion } : {}),
   };
 }
 

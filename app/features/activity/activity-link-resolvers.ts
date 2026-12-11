@@ -1,8 +1,14 @@
+import { computeWorkloadHref } from '@/features/edge/proxy/overview/compute-backend';
 import type { ResourceLinkResolver } from '@datum-cloud/activity-ui';
 
 interface ResourceRouteConfig {
   pathSegment: string;
   defaultTab?: string;
+  /**
+   * Link to the section's list rather than one item: for kinds whose own name
+   * is not a detail page in that section.
+   */
+  listOnly?: boolean;
 }
 
 /**
@@ -11,30 +17,33 @@ interface ResourceRouteConfig {
  * detail page. Kinds without an entry render as plain text.
  *
  * Keys must be valid `ActivityResourceKind` values (see ./kinds.ts).
- *
- * Sub-resources (DNSRecordSet, ServiceAccountKey) link back to their parent's
- * relevant tab — they don't have their own detail pages in the portal.
  */
 const RESOURCE_ROUTES: Record<string, ResourceRouteConfig> = {
   // Project-scoped resources with full detail pages
   DNSZone: { pathSegment: 'dns-zones', defaultTab: '/dns-records' },
   Domain: { pathSegment: 'domains', defaultTab: '/overview' },
-  HTTPProxy: { pathSegment: 'edge' },
+  // Load balancers live under `alb`. The old `edge` path only redirects.
+  HTTPProxy: { pathSegment: 'alb', defaultTab: '/overview' },
   ExportPolicy: { pathSegment: 'export-policies', defaultTab: '/overview' },
   Secret: { pathSegment: 'secrets', defaultTab: '/overview' },
   ServiceAccount: { pathSegment: 'service-accounts', defaultTab: '/overview' },
 
-  // Sub-resources — link to parent's relevant tab
-  // DNSRecordSet has no detail page; link to the parent zone's records list.
-  // The activity record carries the parent zone's name in its ResourceRef
-  // chain, but our resolver receives only the leaf resource. We fall back
-  // to the dns-zones index page; users can find the specific record from there.
-  DNSRecordSet: { pathSegment: 'dns-zones' },
-
-  // ServiceAccountKey — link to parent service-account's keys tab
-  // (Same caveat — fallback navigation, not direct deep-link)
-  ServiceAccountKey: { pathSegment: 'service-accounts', defaultTab: '/keys' },
+  // Sub-resources without detail pages. The resolver only sees the leaf
+  // resource, not its parent, so these go to the parent section's list:
+  // a record set's name is not its zone's, and a key's name is a numeric ID,
+  // not its service account's.
+  DNSRecordSet: { pathSegment: 'dns-zones', listOnly: true },
+  ServiceAccountKey: { pathSegment: 'service-accounts', listOnly: true },
 };
+
+export interface ResourceLinkResolverOptions {
+  /**
+   * Slug the compute plugin is mounted under for this project (see
+   * `useComputePluginSlug`). Workloads link to their page under it; without
+   * it, the plugin isn't available and they stay plain text.
+   */
+  computePluginSlug?: string;
+}
 
 /**
  * Resolve activity resource references to cloud-portal routes.
@@ -43,13 +52,23 @@ const RESOURCE_ROUTES: Record<string, ResourceRouteConfig> = {
  * Captures projectId via closure — cloud-portal users are always
  * within a single project context for project-scoped pages.
  */
-export function createResourceLinkResolver(projectId: string): ResourceLinkResolver {
+export function createResourceLinkResolver(
+  projectId: string,
+  { computePluginSlug }: ResourceLinkResolverOptions = {}
+): ResourceLinkResolver {
   return (resource) => {
+    if (resource.kind === 'Workload' && resource.apiGroup === 'compute.datumapis.com') {
+      return computePluginSlug
+        ? computeWorkloadHref(projectId, computePluginSlug, resource.name)
+        : undefined;
+    }
+
     const routeConfig = RESOURCE_ROUTES[resource.kind];
     if (!routeConfig) return undefined;
 
-    const suffix = routeConfig.defaultTab ?? '';
-    return `/project/${projectId}/${routeConfig.pathSegment}/${resource.name}${suffix}`;
+    const section = `/project/${projectId}/${routeConfig.pathSegment}`;
+    if (routeConfig.listOnly) return section;
+    return `${section}/${resource.name}${routeConfig.defaultTab ?? ''}`;
   };
 }
 

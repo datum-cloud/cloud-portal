@@ -1,4 +1,4 @@
-import type { AllowanceBucket } from './allowance-bucket.schema';
+import type { AllowanceBucket, VersionedAllowanceBucketList } from './allowance-bucket.schema';
 import { allowanceBucketKeys, createAllowanceBucketService } from './allowance-bucket.service';
 import {
   useQuery,
@@ -9,14 +9,28 @@ import {
 
 export const ALLOWANCE_BUCKETS_STALE_TIME = 30_000;
 
+// Module scope keeps `select` stable, so it reruns only when the cache changes.
+const selectItems = (list: VersionedAllowanceBucketList): AllowanceBucket[] => list.items;
+
+/** Caches the list with its version, so the watch starts from it; callers get the rows. */
+export function allowanceBucketsQueryOptions(scope: 'organization' | 'project', id: string) {
+  return {
+    queryKey: allowanceBucketKeys.list(scope, id),
+    queryFn: () => createAllowanceBucketService().listWithVersion(scope, id),
+    select: selectItems,
+  };
+}
+
 export function useAllowanceBuckets(
   scope: 'organization' | 'project',
   id: string,
-  options?: Omit<UseQueryOptions<AllowanceBucket[]>, 'queryKey' | 'queryFn'>
+  options?: Omit<
+    UseQueryOptions<VersionedAllowanceBucketList, Error, AllowanceBucket[]>,
+    'queryKey' | 'queryFn' | 'select'
+  >
 ) {
   return useQuery({
-    queryKey: allowanceBucketKeys.list(scope, id),
-    queryFn: () => createAllowanceBucketService().list(scope, id),
+    ...allowanceBucketsQueryOptions(scope, id),
     enabled: !!id,
     staleTime: ALLOWANCE_BUCKETS_STALE_TIME,
     retry: 1,

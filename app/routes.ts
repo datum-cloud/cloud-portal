@@ -320,6 +320,11 @@ export default [
   route('account-under-review', 'routes/fraud/account-under-review.tsx'),
   route('account-suspended', 'routes/fraud/account-suspended.tsx'),
   route('verify-email', 'routes/fraud/verify-email.tsx'),
+  // Where Stripe Checkout returns people after a hosted card page, usually
+  // opened from the terminal. Public: it reads the session only to offer a
+  // link back to the portal, and never redirects to sign in.
+  route('billing/card-added', 'routes/billing/card-added.tsx'),
+
   // Global Routes
   route('logout', 'routes/auth/logout.tsx', { id: 'logout' }),
 

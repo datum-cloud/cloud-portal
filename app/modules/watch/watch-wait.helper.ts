@@ -181,6 +181,9 @@ export function waitForWatch<T>(options: WatchWaitOptions): {
         projectId: options.projectId,
         namespace: options.namespace,
         name: options.name,
+        // A channel that is already running sent its events before this wait
+        // existed; the resync it gets on joining makes it read the current state.
+        catchUpOnJoin: true,
       },
       (event: WatchEvent) => {
         if (resolved) return;

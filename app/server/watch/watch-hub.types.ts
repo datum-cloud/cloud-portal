@@ -43,6 +43,11 @@ export interface UpstreamWatch {
   controller: AbortController;
   /** Latest resourceVersion received; used to resume after reconnection. */
   resourceVersion: string;
+  /**
+   * Started at 0 and no bookmark yet. The replay sends items in any order, so
+   * a version it has sent is not a safe resume point until a bookmark arrives.
+   */
+  replaying: boolean;
   /** Timestamp of the last data chunk received from K8s. */
   lastActivity: number;
   /** Number of consecutive reconnection attempts (reset on successful connect). */
