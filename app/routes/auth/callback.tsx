@@ -8,6 +8,7 @@ import { createProjectService } from '@/resources/projects';
 import { AuthService, readEmailVerified } from '@/utils/auth';
 import {
   clearRedirectIntent,
+  destroyIdTokenSession,
   getRedirectIntent,
   getSession,
   setIdTokenSession,
@@ -41,10 +42,11 @@ export async function loader({ request }: LoaderFunctionArgs) {
     getSession,
     authenticate: (req) => authenticator.authenticate('zitadel', req),
     setSession: (cookieHeader, session) => AuthService.setSession(cookieHeader, session),
-    setRefreshToken: (cookieHeader, refreshToken) =>
-      AuthService.setRefreshToken(cookieHeader, refreshToken),
+    setRefreshToken: (cookieHeader, refreshToken, sid) =>
+      AuthService.setRefreshToken(cookieHeader, refreshToken, sid),
     readEmailVerified,
     setIdTokenSession,
+    clearIdTokenSession: destroyIdTokenSession,
     getRedirectIntent,
     clearRedirectIntent,
     allowedOrigins: env.server.websiteOrigins,
