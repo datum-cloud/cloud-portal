@@ -1,4 +1,4 @@
-import { ResourceActivityFeed, useProjectActivityClient } from '@/features/activity';
+import { PortalActivityExplorer, useProjectActivity } from '@/features/activity/datum-ui';
 import { mergeMeta, metaObject } from '@/utils/helpers/meta.helper';
 import { PageTitle } from '@datum-cloud/datum-ui/page-title';
 import type { MetaFunction } from 'react-router';
@@ -10,19 +10,12 @@ export const handle = {
 export const meta: MetaFunction = mergeMeta(() => metaObject('Activity'));
 
 export default function ProjectActivityLogsPage() {
-  const { client, resourceLinkResolver } = useProjectActivityClient();
+  const activity = useProjectActivity();
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-h-0 flex-1 flex-col gap-6">
       <PageTitle title="Activity" titleClassName="text-3xl" />
-      <ResourceActivityFeed
-        client={client}
-        resourceLinkResolver={resourceLinkResolver}
-        changeSource="all"
-        compact={false}
-        variant="digest"
-        feedProps={{ hiddenFilters: ['changeSource'] }}
-      />
+      <PortalActivityExplorer {...activity} />
     </div>
   );
 }

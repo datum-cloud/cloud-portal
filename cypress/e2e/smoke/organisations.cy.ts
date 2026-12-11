@@ -21,19 +21,10 @@ import { getPathWithParams } from '@/utils/helpers/path.helper';
  */
 
 /**
- * Org Activity Log Table Selectors
+ * Activity feed selectors (datum-ui Activity components)
  *
- * Data-e2e attributes:
- * - Row card: [data-e2e="activity-card"]
- * - User: [data-e2e="activity-user"] (shown for org scope)
- * - Action: [data-e2e="activity-action"]
- * - Target/Details: [data-e2e="activity-target"]
- * - Date: [data-e2e="activity-date"]
- *
- * Usage Examples:
- * - Get all activity cards: cy.get('[data-e2e="activity-card"]')
- * - Get user from first row: cy.get('[data-e2e="activity-user"]').first()
- * - Get action from first row: cy.get('[data-e2e="activity-action"]').first()
+ * - Feed: [data-slot="activity-feed"]
+ * - Feed body: [data-slot="activity-feed-body"], aria-busy while the first page loads
  */
 
 describe('Load org list', () => {
@@ -113,15 +104,18 @@ describe('Load org list', () => {
     });
   });
 
-  it('should navigate to the org activity tab and check the activity table', () => {
+  it('should navigate to the org activity tab and see the activity feed', () => {
     cy.getPersonalOrgId().then((personalOrgId) => {
       cy.log(`Personal Org ID: ${personalOrgId}`);
       cy.visit(getPathWithParams(paths.org.detail.settings.activity, { orgId: personalOrgId }));
     });
 
     // Smoke goal: the activity page loads without crashing.
-    // The <table> element is always rendered regardless of whether rows exist,
-    // so waiting for it confirms the page settled without racing against data load.
-    cy.get('table', { timeout: 10000 }).should('exist');
+    // The feed body renders whether or not there are rows, and drops aria-busy
+    // once the first page settles, so this doesn't race the data load.
+    cy.get('[data-slot="activity-feed-body"]', { timeout: 15000 }).should(
+      'not.have.attr',
+      'aria-busy'
+    );
   });
 });

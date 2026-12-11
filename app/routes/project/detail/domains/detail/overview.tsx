@@ -1,4 +1,4 @@
-import { ResourceActivityFeed, useProjectActivityClient } from '@/features/activity';
+import { PortalActivityPanel, useProjectActivity } from '@/features/activity/datum-ui';
 import { DnssecAlert } from '@/features/edge/domain/dnssec/dnssec-alert';
 import { isDnssecAlertRisk } from '@/features/edge/domain/dnssec/dnssec-alert-copy';
 import { DomainGeneralCard } from '@/features/edge/domain/overview/general-card';
@@ -6,13 +6,15 @@ import { DomainReadyCard } from '@/features/edge/domain/overview/ready-card';
 import { DomainRegistrationCard } from '@/features/edge/domain/overview/registration-card';
 import { DomainVerificationCard } from '@/features/edge/domain/overview/verification-card';
 import { NotesList } from '@/features/notes';
-import { ResourceColumnFrame } from '@/features/project/home/resource-column';
+import { ResourceColumnEmpty, ResourceColumnFrame } from '@/features/project/home/resource-column';
 import { useGuardedRouteData, useResourcePermissions } from '@/modules/rbac';
 import { ControlPlaneStatus } from '@/resources/base';
 import { type DnsZone } from '@/resources/dns-zones';
 import { type Domain, useDomain, useDomainWatch } from '@/resources/domains';
+import { paths } from '@/utils/config/paths.config';
 import { transformControlPlaneStatus } from '@/utils/helpers/control-plane.helper';
 import { buildDnssecRiskInput, getDnssecRisk } from '@/utils/helpers/dns';
+import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { Col, Row } from '@datum-cloud/datum-ui/grid';
 import { toast } from '@datum-cloud/datum-ui/toast';
 import { Text } from '@datum-cloud/datum-ui/typography';
@@ -30,7 +32,7 @@ export default function DomainOverviewPage() {
   const dnsZone = companions.dnsZone;
   const { projectId } = useParams();
 
-  const { client: activityClient, resourceLinkResolver } = useProjectActivityClient();
+  const activity = useProjectActivity();
 
   const { canList: canViewNotes } = useResourcePermissions({
     resource: 'notes',
@@ -137,18 +139,17 @@ export default function DomainOverviewPage() {
       )}
       <Col span={24}>
         <ResourceColumnFrame title="Activity" bodyClassName="h-auto">
-          <ResourceActivityFeed
-            client={activityClient}
-            resourceLinkResolver={resourceLinkResolver}
-            resourceKinds={['Domain']}
-            resourceName={effectiveDomain?.name}
-            compact={false}
-            variant="digest"
-            pageSize={10}
-            urlSync={false}
+          <PortalActivityPanel
+            {...activity}
+            resource={{ kind: 'Domain', name: effectiveDomain?.name }}
             // The activity API caps one query at 30 days (and keeps 60), so
             // reach as far back as it allows instead of the 7-day default.
-            feedProps={{ showFilters: false, initialTimeRange: { start: 'now-30d' } }}
+            timeRange={{ start: 'now-30d' }}
+            openHref={(name) =>
+              `${getPathWithParams(paths.project.detail.activity, { projectId: projectId ?? '' })}?activity=${encodeURIComponent(name)}`
+            }
+            aria-label="Domain activity"
+            emptyState={<ResourceColumnEmpty>No changes in the last 30 days.</ResourceColumnEmpty>}
           />
         </ResourceColumnFrame>
       </Col>

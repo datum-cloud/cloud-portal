@@ -1,13 +1,14 @@
 import { toRecentItems, type RecentItem } from './home.helpers';
 import { ResourceColumnBody, ResourceColumnEmpty, ResourceColumnFrame } from './resource-column';
-import { ResourceActivityFeed, useProjectActivityClient } from '@/features/activity';
+import { PortalActivityPanel, useProjectActivity } from '@/features/activity/datum-ui';
 import { KindIcon, kindDisplayName } from '@/features/search/shared/kindIcon';
 import { readRecents } from '@/resources/search/search.recents';
 import { paths } from '@/utils/config/paths.config';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
+import type { ActivityFilters } from '@datum-cloud/datum-ui/activity';
 import { Text } from '@datum-cloud/datum-ui/typography';
 import { cn } from '@datum-cloud/datum-ui/utils';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 type ActivityTab = 'changes' | 'recents';
 
@@ -48,30 +49,38 @@ export function ActivityColumn({ projectId }: { projectId: string }) {
           ))}
         </div>
       }>
-      {tab === 'changes' ? <RecentChanges /> : <Recents projectId={projectId} />}
+      {tab === 'changes' ? (
+        <RecentChanges projectId={projectId} />
+      ) : (
+        <Recents projectId={projectId} />
+      )}
     </ResourceColumnFrame>
   );
 }
 
+/** People's changes only: automation stays on the Activity page. */
+const HUMAN_ONLY: ActivityFilters = { changeSource: 'human' };
+
 /**
- * Changes people made in the last week, in the same day-grouped digest the
- * project Activity page shows, with repeated changes collapsed into one row.
- * The search and filter bar stay on the Activity page, and filters are never
- * written to the home page URL.
+ * The last changes people made, grouped by day, with your own reading "You".
+ * Locked to human changes (no filter controls here). A row opens on the
+ * project Activity page, where its details unfold in place.
  */
-function RecentChanges() {
-  const { client, resourceLinkResolver } = useProjectActivityClient();
+function RecentChanges({ projectId }: { projectId: string }) {
+  const activity = useProjectActivity();
+  const openHref = useCallback(
+    (name: string) =>
+      `${getPathWithParams(paths.project.detail.activity, { projectId })}?source=human&activity=${encodeURIComponent(name)}`,
+    [projectId]
+  );
 
   return (
-    <ResourceActivityFeed
-      client={client}
-      resourceLinkResolver={resourceLinkResolver}
-      changeSource="human"
-      compact={false}
-      variant="digest"
-      pageSize={10}
-      urlSync={false}
-      feedProps={{ showFilters: false }}
+    <PortalActivityPanel
+      {...activity}
+      lockedFilters={HUMAN_ONLY}
+      openHref={openHref}
+      aria-label="Recent changes"
+      emptyState={<ResourceColumnEmpty>No changes in the last week.</ResourceColumnEmpty>}
     />
   );
 }

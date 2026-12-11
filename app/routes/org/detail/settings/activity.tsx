@@ -1,4 +1,4 @@
-import { ResourceActivityFeed, useOrgActivityClient } from '@/features/activity';
+import { PortalActivityExplorer, useOrgActivity } from '@/features/activity/datum-ui';
 import { mergeMeta, metaObject } from '@/utils/helpers/meta.helper';
 import type { MetaFunction } from 'react-router';
 
@@ -11,13 +11,9 @@ export const handle = {
 };
 
 export default function OrgActivityPage() {
-  const { client, resourceLinkResolver } = useOrgActivityClient();
+  const activity = useOrgActivity();
 
-  return (
-    <ResourceActivityFeed
-      client={client}
-      resourceLinkResolver={resourceLinkResolver}
-      compact={false}
-    />
-  );
+  // The settings layout above holds the title and tabs. No live feed: org
+  // roles can't watch activities yet (the history query still works).
+  return <PortalActivityExplorer {...activity} live={false} />;
 }
