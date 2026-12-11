@@ -13,12 +13,15 @@ describe('Load account settings', () => {
     cy.login();
   });
 
-  it('should navigate to activity tab and see the activity table', () => {
+  it('should navigate to activity tab and see the activity feed', () => {
     cy.visit(paths.account.settings.activity);
     // Smoke goal: the activity page loads without crashing.
-    // The <table> element is always rendered regardless of whether rows exist,
-    // so waiting for it confirms the page settled without racing against data load.
-    cy.get('table', { timeout: 10000 }).should('exist');
+    // The feed body renders whether or not there are rows, and drops aria-busy
+    // once the first page settles, so this doesn't race the data load.
+    cy.get('[data-slot="activity-feed-body"]', { timeout: 15000 }).should(
+      'not.have.attr',
+      'aria-busy'
+    );
   });
 
   it('should navigate to general tab and see profile, notifications, and account identity', () => {
@@ -48,7 +51,7 @@ describe('Load account settings', () => {
     cy.get('body', { timeout: 10000 }).should(($body) => {
       const hasTable = $body.find('table').length > 0;
       const hasEmpty = $body.text().includes('no active sessions found');
-      expect(hasTable || hasEmpty, 'sessions table or empty-state card').to.be.true;
+      expect(hasTable || hasEmpty, 'sessions table or empty-state card').to.equal(true);
     });
 
     // Both `cy.login()` and the GraphQL sessions query are bypass-style: the
