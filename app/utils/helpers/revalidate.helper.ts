@@ -35,3 +35,20 @@ export function skipRevalidateWithinSameProjectResource(
     return defaultShouldRevalidate;
   };
 }
+
+/**
+ * Skip loader revalidation when only the query string changes (same path, no
+ * form submission): in-page state such as an activity feed's filters or the
+ * activity it has open shouldn't re-run the layout's server loaders.
+ */
+export const skipRevalidateOnSearchChange: ShouldRevalidateFunction = ({
+  currentUrl,
+  nextUrl,
+  formMethod,
+  defaultShouldRevalidate,
+}) => {
+  if (!formMethod && currentUrl.pathname === nextUrl.pathname) {
+    return false;
+  }
+  return defaultShouldRevalidate;
+};
