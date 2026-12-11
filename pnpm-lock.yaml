@@ -224,10 +224,10 @@ importers:
         version: 1.21.3(zod@4.6.7)
       '@datum-cloud/activity-ui':
         specifier: ^0.7.1
-        version: 0.7.1(@datum-cloud/datum-ui@3.15.0(aeda0a949381b08d1bdaa808e8e481e2))(@monaco-editor/react@4.7.0(monaco-editor@0.56.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@radix-ui/react-tooltip@1.2.16(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(monaco-editor@0.56.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.7.1(@datum-cloud/datum-ui@3.16.0(aeda0a949381b08d1bdaa808e8e481e2))(@monaco-editor/react@4.7.0(monaco-editor@0.56.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@radix-ui/react-tooltip@1.2.16(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(monaco-editor@0.56.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@datum-cloud/datum-ui':
-        specifier: ^3.15.0
-        version: 3.15.0(aeda0a949381b08d1bdaa808e8e481e2)
+        specifier: ^3.16.0
+        version: 3.16.0(aeda0a949381b08d1bdaa808e8e481e2)
       '@datum-cloud/portal-plugin-sdk':
         specifier: ^1.1.0
         version: 1.1.0(react@19.3.1)
@@ -806,8 +806,8 @@ packages:
     peerDependencies:
       ai: '>=7 <8'
 
-  '@datum-cloud/datum-ui@3.15.0':
-    resolution: {integrity: sha512-S0/HE0ArDxVd13FcwGr0oRpxzbeCRLOqpdX1vyaC0jNWAnGQJq34ZHExMqVfvVAvxS568i/xiBbuylGmtvb9vw==}
+  '@datum-cloud/datum-ui@3.16.0':
+    resolution: {integrity: sha512-9MB0y2d47Xc/+dEkRC1xQykFWYSaENb8sLi2v0q/U99xrqcpuoHYP3hs7Z2jFZEsqExpVRJh0V8hjAShJGQknA==}
     peerDependencies:
       '@conform-to/react': '>=1.19.4 <2'
       '@conform-to/zod': '>=1.19.4 <2'
@@ -8229,9 +8229,9 @@ snapshots:
 
   '@date-fns/tz@1.5.0': {}
 
-  '@datum-cloud/activity-ui@0.7.1(@datum-cloud/datum-ui@3.15.0(aeda0a949381b08d1bdaa808e8e481e2))(@monaco-editor/react@4.7.0(monaco-editor@0.56.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@radix-ui/react-tooltip@1.2.16(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(monaco-editor@0.56.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@datum-cloud/activity-ui@0.7.1(@datum-cloud/datum-ui@3.16.0(aeda0a949381b08d1bdaa808e8e481e2))(@monaco-editor/react@4.7.0(monaco-editor@0.56.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@radix-ui/react-tooltip@1.2.16(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(monaco-editor@0.56.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@datum-cloud/datum-ui': 3.15.0(aeda0a949381b08d1bdaa808e8e481e2)
+      '@datum-cloud/datum-ui': 3.16.0(aeda0a949381b08d1bdaa808e8e481e2)
       '@monaco-editor/react': 4.7.0(monaco-editor@0.56.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@radix-ui/react-tooltip': 1.2.16(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       class-variance-authority: 0.7.1
@@ -8247,7 +8247,7 @@ snapshots:
     dependencies:
       ai: 7.0.189(zod@4.6.7)
 
-  '@datum-cloud/datum-ui@3.15.0(aeda0a949381b08d1bdaa808e8e481e2)':
+  '@datum-cloud/datum-ui@3.16.0(aeda0a949381b08d1bdaa808e8e481e2)':
     dependencies:
       '@datum-cloud/datum-ui-assistant-core': 0.2.0(ai@7.0.189(zod@4.6.7))
       '@radix-ui/react-avatar': 1.2.6(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
