@@ -47,3 +47,16 @@ export async function requireSessionSub(
 
   throw redirect(buildReauthUrl(returnToForRequest(request)));
 }
+
+/**
+ * Returns the signed-in user's id when there is a session, or null, for a
+ * public page that only adapts to one and must never redirect to sign in.
+ *
+ * @param context Loader context carrying {@link sessionContext}
+ * @returns The session's user id (`sub`), or null when signed out
+ */
+export function optionalSessionSub(
+  context: LoaderFunctionArgs['context'] | undefined
+): string | null {
+  return context?.get(sessionContext)?.sub ?? null;
+}

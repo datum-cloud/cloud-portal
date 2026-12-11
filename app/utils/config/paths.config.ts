@@ -31,6 +31,9 @@ export const paths = {
     statusApi: '/api/fraud-status',
   },
   invitationAccept: '/invitation/:invitationId/accept',
+  // Public page Stripe Checkout returns people to after a hosted card
+  // page (stripe-provider's spec.hostedSetup success and cancel URLs).
+  cardAdded: '/billing/card-added',
   account: {
     root: '/account',
     organizations: {
