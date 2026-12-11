@@ -3,6 +3,7 @@ import {
   createOrgResourceLinkResolver,
   createResourceLinkResolver,
 } from './activity-link-resolvers';
+import { useComputePluginSlug } from '@/features/edge/proxy/overview/compute-backend';
 import { useApp } from '@/providers/app.provider';
 import { useProjectContext } from '@/providers/project.provider';
 import {
@@ -45,9 +46,10 @@ export function useProjectActivityClient(): ActivityClientBundle {
     );
   }, [project?.name, projectId]);
 
+  const computePluginSlug = useComputePluginSlug(projectId);
   const resourceLinkResolver = useMemo(
-    () => createResourceLinkResolver(projectId ?? ''),
-    [projectId]
+    () => createResourceLinkResolver(projectId ?? '', { computePluginSlug }),
+    [projectId, computePluginSlug]
   );
 
   return { client, resourceLinkResolver };
