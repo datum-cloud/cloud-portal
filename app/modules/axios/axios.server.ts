@@ -2,6 +2,7 @@ import { getRequestContext } from './request-context';
 import { alreadyHandled, retryRefusedReads } from './retry-on-429';
 import { createUpstreamErrorHandler } from './upstream-error.server';
 import { UPSTREAM_TIMEOUT_MS } from './upstream-timeout';
+import { upstreamUserAgent } from './user-agent';
 import { logger } from '@/modules/logger';
 import { generateCurl } from '@/modules/logger/curl.generator';
 import { LOGGER_CONFIG } from '@/modules/logger/logger.config';
@@ -21,7 +22,8 @@ import Axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'ax
  * - Retries a list or a get refused with a short 429, after its Retry-After
  * - Auto-injects Authorization header from AsyncLocalStorage
  * - Auto-injects X-Request-ID for tracing
- * - Forwards browser User-Agent from request context when set
+ * - Sends the portal's User-Agent, followed by the browser's when the request
+ *   context has one
  */
 export const http = Axios.create({
   baseURL: env.public.apiUrl,
@@ -46,20 +48,21 @@ const onRequest = (config: InternalAxiosRequestConfig): InternalAxiosRequestConf
     config.headers['X-Request-ID'] = ctx.requestId;
   }
 
-  // Forward browser User-Agent for upstream audit logs
-  if (ctx?.userAgent) {
-    config.headers = config.headers || {};
-    const headers = config.headers;
-    const existing =
-      typeof headers.get === 'function'
-        ? headers.get('User-Agent')
-        : (headers as { 'User-Agent'?: string })['User-Agent'];
-    if (!existing) {
-      if (typeof headers.set === 'function') {
-        headers.set('User-Agent', ctx.userAgent);
-      } else {
-        (headers as { 'User-Agent': string })['User-Agent'] = ctx.userAgent;
-      }
+  // Identify the portal, and the browser it acts for, in upstream audit logs.
+  // Set here rather than as an axios default: a default would count as the
+  // header already being present. A User-Agent the caller passed is kept.
+  config.headers = config.headers || {};
+  const headers = config.headers;
+  const existing =
+    typeof headers.get === 'function'
+      ? headers.get('User-Agent')
+      : (headers as { 'User-Agent'?: string })['User-Agent'];
+  if (!existing) {
+    const userAgent = upstreamUserAgent(ctx?.userAgent);
+    if (typeof headers.set === 'function') {
+      headers.set('User-Agent', userAgent);
+    } else {
+      (headers as { 'User-Agent': string })['User-Agent'] = userAgent;
     }
   }
 

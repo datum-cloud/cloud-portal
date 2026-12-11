@@ -1,5 +1,6 @@
 // app/server/routes/graphql.ts
 import { isUpstreamTimeout, UpstreamTimeoutError, upstreamSignal } from './upstream-deadline';
+import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { parseScope, buildScopedEndpoint } from '@/modules/graphql/endpoints';
 import { logger } from '@/modules/logger';
 import type { Variables } from '@/server/types';
@@ -139,7 +140,6 @@ async function forwardGraphql(
 
 /** Headers forwarded upstream on every GraphQL call, minus Authorization. */
 function graphqlUpstreamHeaders(c: Context<{ Variables: Variables }>): Record<string, string> {
-  const browserUA = c.req.header('User-Agent');
   return {
     'Content-Type': 'application/json',
     'X-Request-ID': c.get('requestId') ?? '',
@@ -147,6 +147,6 @@ function graphqlUpstreamHeaders(c: Context<{ Variables: Variables }>): Record<st
     // into the same trace in Sentry.
     ...(c.req.header('sentry-trace') ? { 'sentry-trace': c.req.header('sentry-trace')! } : {}),
     ...(c.req.header('baggage') ? { baggage: c.req.header('baggage')! } : {}),
-    ...(browserUA ? { 'User-Agent': browserUA } : {}),
+    'User-Agent': upstreamUserAgent(c.req.header('User-Agent')),
   };
 }

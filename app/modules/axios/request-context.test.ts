@@ -1,4 +1,5 @@
 import { getRequestContext, oncePerRequest, withRequestContext } from './request-context';
+import { upstreamUserAgent } from './user-agent';
 import { LOGGER_CONFIG } from '@/modules/logger/logger.config';
 import { requestContextMiddleware } from '@/server/middleware/request-context';
 import type { Variables } from '@/server/types';
@@ -319,5 +320,66 @@ describe('axios 401 retry with a rotated session', () => {
       expect(getRequestContext()!.token).toBe('old');
     });
     expect(tokens).toEqual(['Bearer old']);
+  });
+});
+
+describe('axios upstream User-Agent', () => {
+  const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) Test/1.0';
+  const PORTAL = upstreamUserAgent();
+
+  /** Answers 200 and records the User-Agent each request went out with. */
+  const recordingAdapter = () => {
+    const sent: unknown[] = [];
+    const adapter = (config: InternalAxiosRequestConfig): Promise<AxiosResponse> => {
+      sent.push(config.headers.get('User-Agent'));
+      return Promise.resolve({ status: 200, statusText: 'OK', data: {}, headers: {}, config });
+    };
+    return { adapter, sent };
+  };
+
+  const logApiCalls = LOGGER_CONFIG.logApiCalls;
+  beforeEach(() => {
+    LOGGER_CONFIG.logApiCalls = false;
+  });
+
+  afterEach(() => {
+    LOGGER_CONFIG.logApiCalls = logApiCalls;
+  });
+
+  it('names the portal, then the browser the request came from', async () => {
+    const { adapter, sent } = recordingAdapter();
+
+    await withRequestContext({ ...CTX(), userAgent: BROWSER_UA }, () =>
+      http.get('/x', { adapter })
+    );
+
+    expect(sent).toEqual([`${PORTAL} ${BROWSER_UA}`]);
+  });
+
+  it('names the portal alone when the request carried no User-Agent', async () => {
+    const { adapter, sent } = recordingAdapter();
+
+    await withRequestContext(CTX(), () => http.get('/x', { adapter }));
+
+    expect(sent).toEqual([PORTAL]);
+  });
+
+  it('names the portal alone outside a request', async () => {
+    const { adapter, sent } = recordingAdapter();
+
+    expect(getRequestContext()).toBeUndefined();
+    await http.get('/x', { adapter });
+
+    expect(sent).toEqual([PORTAL]);
+  });
+
+  it('keeps a User-Agent the caller passed', async () => {
+    const { adapter, sent } = recordingAdapter();
+
+    await withRequestContext({ ...CTX(), userAgent: BROWSER_UA }, () =>
+      http.get('/x', { adapter, headers: { 'User-Agent': 'caller/1.0' } })
+    );
+
+    expect(sent).toEqual(['caller/1.0']);
   });
 });

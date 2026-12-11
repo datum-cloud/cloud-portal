@@ -99,6 +99,7 @@ export function createProjectResourceRoutes({
         type,
         accessToken: session.accessToken,
         requestId,
+        userAgent: c.req.header('User-Agent'),
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {

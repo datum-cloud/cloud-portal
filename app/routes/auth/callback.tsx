@@ -24,6 +24,7 @@ import { LoaderFunctionArgs } from 'react-router';
 function accessAs(accessToken: string, sub: string): ReturnToAccess {
   const ctx = {
     requestId: getRequestContext()?.requestId ?? '',
+    userAgent: getRequestContext()?.userAgent,
     token: accessToken,
     userId: sub,
     cookieHeader: null,

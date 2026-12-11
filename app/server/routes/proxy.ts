@@ -5,6 +5,7 @@ import {
   upstreamSignal,
 } from './upstream-deadline';
 import { isEmailNotVerifiedDenial } from '@/features/account/email-verification/email-verification-error';
+import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { logger } from '@/modules/logger';
 import { getClientIP } from '@/server/middleware/client-ip';
 import { extractQuotaDenialLabels, quotaDeniedTotal } from '@/server/observability/quota-metrics';
@@ -50,13 +51,10 @@ proxyRoutes.all('/*', async (c) => {
       Authorization: `Bearer ${session.accessToken}`,
       'Content-Type': c.req.header('Content-Type') ?? 'application/json',
       'X-Request-ID': c.get('requestId'),
+      // The portal, then the browser's User-Agent, so the API server audit log
+      // captures both.
+      'User-Agent': upstreamUserAgent(c.req.header('User-Agent')),
     };
-
-    // Forward the browser's User-Agent so the API server audit log captures it.
-    const browserUA = c.req.header('User-Agent');
-    if (browserUA) {
-      upstreamHeaders['User-Agent'] = browserUA;
-    }
 
     // Forward the client IP so the API server audit log captures it in sourceIPs.
     if (clientIP) {

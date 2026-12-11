@@ -23,6 +23,7 @@ vi.mock('@/modules/logger', () => ({
 const { proxyRoutes } = await import('./proxy');
 const { graphqlRoutes } = await import('./graphql');
 const { reportDeadlineCutoff } = await import('./upstream-deadline');
+const { upstreamUserAgent } = await import('@/modules/axios/user-agent');
 const { errorHandler } = await import('@/server/middleware/error-handler');
 
 function appWithSession() {
@@ -256,5 +257,44 @@ describe('deadline cut-off reporting', () => {
     controller.abort(disconnect());
 
     expect(onCutoff).not.toHaveBeenCalled();
+  });
+});
+
+describe('upstream User-Agent', () => {
+  const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) Test/1.0';
+
+  /** The User-Agent of the one upstream call the route made. */
+  function sentUserAgent(fetchMock: MockInstance<typeof fetch>) {
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    return new Headers(fetchMock.mock.calls[0][1]?.headers).get('User-Agent');
+  }
+
+  const okFetch = () => vi.fn<typeof fetch>(() => Promise.resolve(Response.json({})));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('the proxy names the portal, then the browser', async () => {
+    const fetchMock = okFetch();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await appWithSession().request('/api/proxy/apis/example/v1/things', {
+      headers: { 'User-Agent': BROWSER_UA },
+    });
+
+    expect(sentUserAgent(fetchMock)).toBe(`${upstreamUserAgent()} ${BROWSER_UA}`);
+  });
+
+  test('the GraphQL proxy names the portal alone when the browser sent none', async () => {
+    const fetchMock = okFetch();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await appWithSession().request('/api/graphql', {
+      method: 'POST',
+      body: JSON.stringify({ query: '{ __typename }' }),
+    });
+
+    expect(sentUserAgent(fetchMock)).toBe(upstreamUserAgent());
   });
 });

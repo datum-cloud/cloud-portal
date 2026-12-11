@@ -1,4 +1,5 @@
 import type { WebsiteResourceType } from './registry';
+import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { getProjectControlPlanePath } from '@/resources/base/utils';
 
 /** One listed resource as the website sees it: its name, plus the display name when set. */
@@ -30,6 +31,8 @@ export interface ListArgs {
   type: WebsiteResourceType;
   accessToken: string;
   requestId?: string;
+  /** The calling browser's User-Agent, forwarded for upstream audit logs. */
+  userAgent?: string;
   signal?: AbortSignal;
 }
 
@@ -77,7 +80,7 @@ export function toResourceList(body: unknown, displayNameAnnotation: string): Re
 export function createLiveLister(apiUrl: string, fetchImpl: typeof fetch = fetch): ResourceLister {
   const base = apiUrl.replace(/\/+$/, '');
 
-  return async ({ projectId, type, accessToken, requestId, signal }) => {
+  return async ({ projectId, type, accessToken, requestId, userAgent, signal }) => {
     const url =
       `${base}${getProjectControlPlanePath(projectId)}` +
       `/apis/${type.group}/${type.version}/namespaces/${type.namespace}/${type.plural}` +
@@ -86,6 +89,7 @@ export function createLiveLister(apiUrl: string, fetchImpl: typeof fetch = fetch
     const headers: Record<string, string> = {
       Authorization: `Bearer ${accessToken}`,
       Accept: METADATA_ACCEPT,
+      'User-Agent': upstreamUserAgent(userAgent),
       ...(requestId ? { 'X-Request-ID': requestId } : {}),
     };
 
