@@ -4,6 +4,7 @@ import {
   toCreateInvitationPayload,
   toUpdateInvitationStatePayload,
 } from './invitation.adapter';
+import { toInvitationCreateError } from './invitation.errors';
 import type { Invitation, CreateInvitationInput } from './invitation.schema';
 import {
   listIamMiloapisComV1Alpha1NamespacedUserInvitation,
@@ -185,7 +186,7 @@ export function createInvitationService() {
         return invitation;
       } catch (error) {
         logger.error(`${SERVICE_NAME}.create failed`, error as Error);
-        throw mapApiError(error);
+        throw toInvitationCreateError(error);
       }
     },
 

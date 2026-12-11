@@ -108,7 +108,7 @@ function InviteForm({ orgId }: { orgId: string }) {
         if (errors.length === 1) {
           const result = errors[0];
           return (
-            <Text size="xs" textColor="muted">
+            <Text size="xs">
               {result.email}: {result.error}
             </Text>
           );
@@ -117,9 +117,7 @@ function InviteForm({ orgId }: { orgId: string }) {
           <ul className="list-inside list-disc text-xs">
             {errors.map((result, index) => (
               <li key={index}>
-                <span className="text-muted-foreground">
-                  {result.email}: {result.error}
-                </span>
+                {result.email}: {result.error}
               </li>
             ))}
           </ul>
