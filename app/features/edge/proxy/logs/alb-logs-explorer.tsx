@@ -79,7 +79,12 @@ export function AlbLogsExplorer({
       onRefresh={onRefresh}
       columns={EXPLORER_COLUMNS}
       className={cn('bg-card min-h-0 flex-1', className)}>
-      <Logs.Explorer className="bg-card **:data-[slot=logs-filters]:bg-card min-h-0 flex-1" />
+      {/* The logs page gives the explorer a bounded box; fill it rather than
+          capping at the viewport. */}
+      <Logs.Explorer
+        layout="fill"
+        className="bg-card **:data-[slot=logs-filters]:bg-card min-h-0 flex-1"
+      />
     </Logs.Root>
   );
 }
