@@ -24,7 +24,9 @@ function loadAndStartServer() {
 }
 
 try {
-  // Load observability services first
+  // Normally a no-op that reuses what the --import preload (instrument.js)
+  // started. Kept so the server still gets observability if it is run without
+  // the preload, though http and axios are then not reliably traced.
   console.log('📊 Loading observability services...');
 
   import('../build/observability/index.js')
