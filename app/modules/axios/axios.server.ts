@@ -1,5 +1,6 @@
 import { getRequestContext } from './request-context';
 import { alreadyHandled, retryRefusedReads } from './retry-on-429';
+import { upstreamHttpAgent, upstreamHttpsAgent } from './upstream-agent.server';
 import { createUpstreamErrorHandler } from './upstream-error.server';
 import { UPSTREAM_TIMEOUT_MS } from './upstream-timeout';
 import { upstreamUserAgent } from './user-agent';
@@ -18,7 +19,7 @@ import Axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'ax
 
 /**
  * Server-side axios instance for SSR loaders and actions.
- * - Connects directly to API_URL (no proxy)
+ * - Connects directly to API_URL (no proxy), reusing idle connections
  * - Retries a list or a get refused with a short 429, after its Retry-After
  * - Auto-injects Authorization header from AsyncLocalStorage
  * - Auto-injects X-Request-ID for tracing
@@ -28,6 +29,8 @@ import Axios, { AxiosError, AxiosResponse, InternalAxiosRequestConfig } from 'ax
 export const http = Axios.create({
   baseURL: env.public.apiUrl,
   timeout: UPSTREAM_TIMEOUT_MS,
+  httpAgent: upstreamHttpAgent,
+  httpsAgent: upstreamHttpsAgent,
 });
 
 const onRequest = (config: InternalAxiosRequestConfig): InternalAxiosRequestConfig => {

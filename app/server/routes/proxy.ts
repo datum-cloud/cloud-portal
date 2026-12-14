@@ -5,6 +5,7 @@ import {
   upstreamSignal,
 } from './upstream-deadline';
 import { isEmailNotVerifiedDenial } from '@/features/account/email-verification/email-verification-error';
+import { upstreamFetch } from '@/modules/axios/upstream-agent.server';
 import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { logger } from '@/modules/logger';
 import { getClientIP } from '@/server/middleware/client-ip';
@@ -66,7 +67,7 @@ proxyRoutes.all('/*', async (c) => {
     const requestBody = c.req.method !== 'GET' ? await c.req.text() : undefined;
 
     const callUpstream = (accessToken: string) =>
-      fetch(`${env.public.apiUrl}${path}${queryString}`, {
+      upstreamFetch(`${env.public.apiUrl}${path}${queryString}`, {
         method: c.req.method,
         headers: { ...upstreamHeaders, Authorization: `Bearer ${accessToken}` },
         body: requestBody,

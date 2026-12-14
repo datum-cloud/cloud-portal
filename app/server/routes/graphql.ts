@@ -1,5 +1,6 @@
 // app/server/routes/graphql.ts
 import { isUpstreamTimeout, UpstreamTimeoutError, upstreamSignal } from './upstream-deadline';
+import { upstreamFetch } from '@/modules/axios/upstream-agent.server';
 import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { parseScope, buildScopedEndpoint } from '@/modules/graphql/endpoints';
 import { logger } from '@/modules/logger';
@@ -108,7 +109,7 @@ async function forwardGraphql(
   const body = c.req.method !== 'GET' ? await c.req.text() : undefined;
 
   const call = (accessToken: string) =>
-    fetch(targetUrl, {
+    upstreamFetch(targetUrl, {
       method: c.req.method,
       headers: { ...headers, Authorization: `Bearer ${accessToken}` },
       body,
