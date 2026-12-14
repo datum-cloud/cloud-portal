@@ -22,10 +22,40 @@
  * module table) is imported dynamically, so it is fetched only when a plugin
  * component actually mounts, never as part of a project page's own bundle.
  * The guard in lazy-plugin-component.test.ts keeps it that way.
+ *
+ * Every plugin component it renders gets the host's {@link PluginComponentProps}
+ * (the signed-in user), merged under the extension point's own
+ * `componentProps`.
  */
 import type { PluginRemoteRef } from './federation-host';
 import { useHydrated } from '@/hooks/useHydrated';
-import { Suspense, use, type ComponentType, type ReactNode } from 'react';
+import type { PluginComponentProps, PluginCurrentUser } from '@/modules/plugins/types';
+import { useApp } from '@/providers/app.provider';
+import type { User } from '@/resources/users';
+import { Suspense, use, useMemo, type ComponentType, type ReactNode } from 'react';
+
+/**
+ * The signed-in user as plugins see it. Same mapping as the portal's own
+ * Activity feed (`toActivityCurrentUser` in
+ * `app/features/activity/datum-ui/adapters.ts`): `uid` is the iam User name
+ * (`user.sub`), not the object's Kubernetes UID. Kept here rather than imported
+ * so project pages don't pull the Activity module into their bundle.
+ */
+export function toPluginCurrentUser(user: User | undefined): PluginCurrentUser | undefined {
+  if (!user?.sub && !user?.email) return undefined;
+  return { uid: user.sub, email: user.email };
+}
+
+/**
+ * The props a plugin component is rendered with: the host's props, then the
+ * extension point's `componentProps`, which win on a clash.
+ */
+export function mergePluginComponentProps(
+  hostProps: PluginComponentProps,
+  componentProps: object | undefined
+): PluginComponentProps & Record<string, unknown> {
+  return { ...hostProps, ...componentProps };
+}
 
 /**
  * Cache of in-flight/resolved plugin component promises, keyed by container
@@ -57,18 +87,18 @@ function getComponentPromise(
 function ResolvedPluginComponent({
   pluginRef,
   codeRef,
-  componentProps,
+  props,
 }: {
   pluginRef: PluginRemoteRef;
   codeRef: string;
-  componentProps?: object;
+  props: PluginComponentProps & Record<string, unknown>;
 }) {
-  const Component = use(getComponentPromise(pluginRef, codeRef));
+  const Component = use(getComponentPromise(pluginRef, codeRef)) as ComponentType<
+    PluginComponentProps & Record<string, unknown>
+  >;
   // Rendering a runtime-resolved component is the whole point of the plugin
-  // system; the module-level promise cache keeps this identity stable, which
-  // `react-hooks/static-components` cannot infer — hence the scoped disable.
-  // eslint-disable-next-line react-hooks/static-components
-  return <Component {...componentProps} />;
+  // system; the module-level promise cache keeps this identity stable.
+  return <Component {...props} />;
 }
 
 /**
@@ -84,11 +114,21 @@ export function LazyPluginComponent({
 }: {
   pluginRef: PluginRemoteRef;
   codeRef: string;
-  /** Props for the plugin component, for extension points that define some (dock widgets). */
+  /**
+   * Props for the plugin component, for extension points that define some
+   * (dock widgets, dialogs). Added to {@link PluginComponentProps}, and win
+   * over them on a clash.
+   */
   componentProps?: object;
   fallback: ReactNode;
 }) {
   const hydrated = useHydrated();
+  const { user } = useApp();
+  const currentUser = useMemo(() => toPluginCurrentUser(user), [user]);
+  const props = useMemo(
+    () => mergePluginComponentProps({ currentUser }, componentProps),
+    [currentUser, componentProps]
+  );
 
   if (!hydrated) {
     if (typeof window !== 'undefined') {
@@ -100,11 +140,7 @@ export function LazyPluginComponent({
 
   return (
     <Suspense fallback={fallback}>
-      <ResolvedPluginComponent
-        pluginRef={pluginRef}
-        codeRef={codeRef}
-        componentProps={componentProps}
-      />
+      <ResolvedPluginComponent pluginRef={pluginRef} codeRef={codeRef} props={props} />
     </Suspense>
   );
 }
