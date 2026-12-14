@@ -1,5 +1,5 @@
 import { type MiddlewareContext, type NextFunction } from './middleware';
-import { isOrgSetupComplete } from '@/features/onboarding/legacy-setup/org-setup-status.server';
+import { isOrgSetupCompleteCached } from '@/features/onboarding/legacy-setup/org-setup-status.server';
 import { isOnboardingDevBypassEnabled } from '@/features/onboarding/onboarding-dev-bypass';
 import { isUserOrgOwner } from '@/resources/members/member-owner';
 import { getProjectForRequest } from '@/resources/projects/project-request-cache.server';
@@ -33,7 +33,7 @@ function projectIdFromPathname(pathname: string): string | undefined {
  * checks error) so the caller can continue.
  */
 async function resolveOrgSetupRedirect(orgId: string): Promise<Response | null> {
-  const complete = await isOrgSetupComplete(orgId);
+  const complete = await isOrgSetupCompleteCached(orgId);
   if (complete) {
     return null;
   }

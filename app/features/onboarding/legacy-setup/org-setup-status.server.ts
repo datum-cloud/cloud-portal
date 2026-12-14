@@ -1,8 +1,11 @@
+import { createCachedOrgSetupCheck } from './org-setup-ready-cache.server';
 import { isOrgSetupCompleteFromLoadResult, type OrgSetupLoadResult } from './org-setup-status';
 import { logger } from '@/modules/logger';
+import { redisClient } from '@/modules/redis';
 import { createBillingAccountService } from '@/resources/billing-accounts';
 import { getOrganizationForRequest } from '@/resources/organizations/organization-request-cache.server';
 import { createPaymentMethodService } from '@/resources/payment-methods';
+import { createTtlCache } from '@/server/routes/website/ttl-cache';
 import { AuthenticationError, AuthorizationError } from '@/utils/errors';
 
 /** Sentinel: a transient auth error while checking billing/payment inputs. */
@@ -48,3 +51,14 @@ async function loadOrgSetupInputs(orgId: string): Promise<OrgSetupLoadResult> {
 export async function isOrgSetupComplete(orgId: string): Promise<boolean> {
   return isOrgSetupCompleteFromLoadResult(await loadOrgSetupInputs(orgId));
 }
+
+/**
+ * {@link isOrgSetupComplete} for the org and project setup gates. A "complete"
+ * verdict is cached per org for an hour (Redis when configured, else in
+ * memory), so later loads skip the org, billing account, and payment method
+ * reads. Incomplete orgs are always re-checked.
+ */
+export const isOrgSetupCompleteCached = createCachedOrgSetupCheck(
+  loadOrgSetupInputs,
+  createTtlCache<true>(redisClient, 'org-setup-ready:')
+);
