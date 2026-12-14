@@ -25,6 +25,14 @@ export const slugifyBillingAccountName = (raw: string): string =>
   generateId(raw, { prefix: 'ba', randomLength: 6, maxLength: 63 });
 
 /**
+ * Name of the billing account onboarding creates for a new organization: the
+ * organization's own name. Billing creates an organization's account under the
+ * same name, so whichever of the two gets there first, the other finds that
+ * account (the create returns 409) instead of making a second one.
+ */
+export const organizationBillingAccountName = (orgId: string): string => orgId;
+
+/**
  * Bindings are immutable so the name needs to be unique per
  * (project, account, attempt). The project ref plus a base36 timestamp
  * suffix keeps retries against the same pair from colliding.

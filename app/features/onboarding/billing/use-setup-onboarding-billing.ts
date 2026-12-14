@@ -8,7 +8,7 @@ import {
 import { logger } from '@/modules/logger';
 import { retryOnTransientAuthError } from '@/resources/base/utils';
 import { createBillingAccountService } from '@/resources/billing-accounts';
-import { slugifyBillingAccountName } from '@/resources/billing/_naming';
+import { organizationBillingAccountName } from '@/resources/billing/_naming';
 import { waitForMembershipRolesApplied } from '@/resources/members';
 import { createOrganizationService, organizationKeys } from '@/resources/organizations';
 import { buildOrganizationNamespace } from '@/utils/common';
@@ -35,134 +35,149 @@ export interface SetupOnboardingBillingInput {
   existingSetup?: OnboardingBillingSetup;
 }
 
+/**
+ * Creates (or updates) the organization and its billing account from the
+ * onboarding contact details. Exported for tests; components use
+ * `useSetupOnboardingBilling`.
+ */
+export async function setupOnboardingBilling({
+  contactInfo,
+  displayNameOverride,
+  existingOrgId,
+  existingSetup,
+}: SetupOnboardingBillingInput): Promise<OnboardingBillingSetup> {
+  const displayName = displayNameOverride?.trim() || orgDisplayNameFromContact(contactInfo);
+  const billingContact = toBillingAccountContactInfo(contactInfo);
+
+  if (existingSetup) {
+    const org = await createOrganizationService().get(existingSetup.orgId);
+    await createOrganizationService().updateContactInfo(existingSetup.orgId, {
+      displayName,
+      contactInfo: toOrganizationContactInfoPatch(contactInfo, org.contactInfo),
+    });
+    await createBillingAccountService().update(existingSetup.orgId, existingSetup.accountName, {
+      displayName,
+      contactInfo: billingContact,
+    });
+    return existingSetup;
+  }
+
+  let orgId = existingOrgId;
+  const createdOrgInThisRequest = !orgId;
+
+  if (!orgId) {
+    const org = await createOrganizationService().createOnboarding({
+      displayName,
+      contactInfo: toOrganizationContactInfo(contactInfo),
+    });
+    orgId = org.name;
+  } else {
+    const org = await createOrganizationService().get(orgId);
+    await createOrganizationService().updateContactInfo(orgId, {
+      displayName,
+      contactInfo: toOrganizationContactInfoPatch(contactInfo, org.contactInfo),
+    });
+  }
+
+  const namespace = buildOrganizationNamespace(orgId);
+  // Billing creates the same account under the same name once it has the
+  // organization's contact details. If it got there first, the create
+  // below returns 409 and the service hands back billing's account.
+  const intendedAccountName = organizationBillingAccountName(orgId);
+
+  try {
+    // Wait for owner PolicyBindings via the membership status (user-scoped
+    // read — no OpenFGA checks). Do not poll SAR here: each denied check
+    // refreshes OpenFGA's 30s query cache and can block the first create for
+    // tens of seconds even after PolicyBinding is Ready.
+    await waitForMembershipRolesApplied(orgId);
+
+    const account = await retryOnTransientAuthError(
+      () =>
+        createBillingAccountService().create({
+          orgId,
+          displayName,
+          name: billingContact.name,
+          invoiceEmails: billingContact.invoiceEmails,
+          businessName: billingContact.businessName,
+          address: billingContact.address,
+          accountName: intendedAccountName,
+        }),
+      {
+        operation: 'onboarding.createBillingAccount',
+        attempts: 4,
+        baseDelayMs: 500,
+        maxDelayMs: 2000,
+      }
+    );
+
+    const accountName = account.metadata?.name;
+    if (!accountName) {
+      throw new Error('Billing account was created without a resource name');
+    }
+
+    return {
+      orgId,
+      accountName,
+      namespace,
+    };
+  } catch (error) {
+    const recovered = await createBillingAccountService().recoverFromAmbiguousCreateFailure(
+      orgId,
+      intendedAccountName
+    );
+    if (recovered?.metadata?.name) {
+      return {
+        orgId,
+        accountName: recovered.metadata.name,
+        namespace,
+      };
+    }
+
+    if (createdOrgInThisRequest) {
+      // Never tear down an org that already has a billing account. The
+      // create can report a transient failure to the client *after* the
+      // account (and possibly a payment method / attached card) exist
+      // server-side; deleting the org here would destroy that healthy
+      // state. Only roll back a bare org that never got its account.
+      let hasBillingAccount = false;
+      try {
+        const accounts = await createBillingAccountService().list(orgId);
+        hasBillingAccount = accounts.length > 0;
+      } catch (listError) {
+        logger.warn(
+          `Could not confirm billing account state for ${orgId} before rollback; skipping delete to avoid destroying a partial setup`,
+          { error: listError instanceof Error ? listError.message : String(listError) }
+        );
+        hasBillingAccount = true;
+      }
+
+      if (hasBillingAccount) {
+        logger.warn(
+          `Skipping rollback of ${orgId}: a billing account already exists, leaving it as a resumable partial setup`
+        );
+      } else {
+        try {
+          await createOrganizationService().delete(orgId);
+        } catch (rollbackError) {
+          logger.error(
+            `Failed to roll back organization ${orgId} after billing setup failed`,
+            rollbackError as Error
+          );
+        }
+      }
+    }
+    throw error;
+  }
+}
+
 export function useSetupOnboardingBilling(
   options?: UseMutationOptions<OnboardingBillingSetup, Error, SetupOnboardingBillingInput>
 ) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ contactInfo, displayNameOverride, existingOrgId, existingSetup }) => {
-      const displayName = displayNameOverride?.trim() || orgDisplayNameFromContact(contactInfo);
-      const billingContact = toBillingAccountContactInfo(contactInfo);
-      const intendedAccountName = slugifyBillingAccountName(displayName);
-
-      if (existingSetup) {
-        const org = await createOrganizationService().get(existingSetup.orgId);
-        await createOrganizationService().updateContactInfo(existingSetup.orgId, {
-          displayName,
-          contactInfo: toOrganizationContactInfoPatch(contactInfo, org.contactInfo),
-        });
-        await createBillingAccountService().update(existingSetup.orgId, existingSetup.accountName, {
-          displayName,
-          contactInfo: billingContact,
-        });
-        return existingSetup;
-      }
-
-      let orgId = existingOrgId;
-      const createdOrgInThisRequest = !orgId;
-
-      if (!orgId) {
-        const org = await createOrganizationService().createOnboarding({
-          displayName,
-          contactInfo: toOrganizationContactInfo(contactInfo),
-        });
-        orgId = org.name;
-      } else {
-        const org = await createOrganizationService().get(orgId);
-        await createOrganizationService().updateContactInfo(orgId, {
-          displayName,
-          contactInfo: toOrganizationContactInfoPatch(contactInfo, org.contactInfo),
-        });
-      }
-
-      const namespace = buildOrganizationNamespace(orgId);
-
-      try {
-        // Wait for owner PolicyBindings via the membership status (user-scoped
-        // read — no OpenFGA checks). Do not poll SAR here: each denied check
-        // refreshes OpenFGA's 30s query cache and can block the first create for
-        // tens of seconds even after PolicyBinding is Ready.
-        await waitForMembershipRolesApplied(orgId);
-
-        const account = await retryOnTransientAuthError(
-          () =>
-            createBillingAccountService().create({
-              orgId,
-              displayName,
-              name: billingContact.name,
-              invoiceEmails: billingContact.invoiceEmails,
-              businessName: billingContact.businessName,
-              address: billingContact.address,
-              accountName: intendedAccountName,
-            }),
-          {
-            operation: 'onboarding.createBillingAccount',
-            attempts: 4,
-            baseDelayMs: 500,
-            maxDelayMs: 2000,
-          }
-        );
-
-        const accountName = account.metadata?.name;
-        if (!accountName) {
-          throw new Error('Billing account was created without a resource name');
-        }
-
-        return {
-          orgId,
-          accountName,
-          namespace,
-        };
-      } catch (error) {
-        const recovered = await createBillingAccountService().recoverFromAmbiguousCreateFailure(
-          orgId,
-          intendedAccountName
-        );
-        if (recovered?.metadata?.name) {
-          return {
-            orgId,
-            accountName: recovered.metadata.name,
-            namespace,
-          };
-        }
-
-        if (createdOrgInThisRequest) {
-          // Never tear down an org that already has a billing account. The
-          // create can report a transient failure to the client *after* the
-          // account (and possibly a payment method / attached card) exist
-          // server-side; deleting the org here would destroy that healthy
-          // state. Only roll back a bare org that never got its account.
-          let hasBillingAccount = false;
-          try {
-            const accounts = await createBillingAccountService().list(orgId);
-            hasBillingAccount = accounts.length > 0;
-          } catch (listError) {
-            logger.warn(
-              `Could not confirm billing account state for ${orgId} before rollback; skipping delete to avoid destroying a partial setup`,
-              { error: listError instanceof Error ? listError.message : String(listError) }
-            );
-            hasBillingAccount = true;
-          }
-
-          if (hasBillingAccount) {
-            logger.warn(
-              `Skipping rollback of ${orgId}: a billing account already exists, leaving it as a resumable partial setup`
-            );
-          } else {
-            try {
-              await createOrganizationService().delete(orgId);
-            } catch (rollbackError) {
-              logger.error(
-                `Failed to roll back organization ${orgId} after billing setup failed`,
-                rollbackError as Error
-              );
-            }
-          }
-        }
-        throw error;
-      }
-    },
+    mutationFn: setupOnboardingBilling,
     ...options,
     // Every branch above either creates the organization or renames it, and the
     // org list is what the header switcher and /account/organizations render
