@@ -11,6 +11,7 @@ import { forwardedProtoMiddleware } from './middleware/forwarded-proto';
 import { loggerMiddleware } from './middleware/logger';
 import { requestContextMiddleware } from './middleware/request-context';
 import { secureHeadersMiddleware } from './middleware/secure-headers';
+import { serverTimingMiddleware } from './middleware/server-timing';
 import { nativeRequestMiddleware } from './native-request';
 import { ensureRuntimeMetrics } from './observability/runtime-metrics';
 import { createApiApp } from './routes/api';
@@ -173,6 +174,10 @@ if (process.env.NODE_ENV === 'production') {
     })
   );
 }
+
+// Server-Timing on documents and .data responses. First in the chain, after the
+// static assets, so the total covers every middleware below it.
+app.use('*', serverTimingMiddleware());
 
 // Prometheus metrics (OpenTelemetry handled by observability factory)
 if (env.public.otelMetricsEnabled) {
