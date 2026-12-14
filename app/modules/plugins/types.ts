@@ -323,8 +323,37 @@ export interface DockProjectProperties {
   handlesClose?: boolean;
 }
 
+/**
+ * The signed-in user, as the host hands it to plugin components. The same
+ * values the portal's own Activity feed uses for its viewer, so a plugin that
+ * renders `@datum-cloud/datum-ui/activity` can pass it straight through as
+ * `currentUser` and the user's own changes read "You".
+ */
+export interface PluginCurrentUser {
+  /** The iam User name (the session's `sub`), which activities carry as `spec.actor.uid`. */
+  uid?: string;
+  /** The user's email address, which activities carry as `spec.actor.name`. */
+  email?: string;
+}
+
+/**
+ * Props the host passes to every plugin component it renders: pages, service
+ * mounts, cards, columns, heroes, header content, dock widgets and dialogs.
+ * Extension points that define their own props (e.g. {@link DockWidgetProps})
+ * add to these, and on a clash the extension point's own value wins.
+ *
+ * Additive contract: a component that ignores its props keeps working, and new
+ * keys only ever get added. Read `currentUser` as optional; it is `undefined`
+ * when no user is signed in, and older hosts don't pass it at all. It stands in
+ * until the plugin SDK has a hook for the signed-in user.
+ */
+export interface PluginComponentProps {
+  /** The signed-in user, or `undefined` when there is none. */
+  currentUser?: PluginCurrentUser;
+}
+
 /** Props the host mounts every `portal.dock/project` component with. */
-export interface DockWidgetProps {
+export interface DockWidgetProps extends PluginComponentProps {
   /** Closes the dock panel. */
   onClose: () => void;
   /**

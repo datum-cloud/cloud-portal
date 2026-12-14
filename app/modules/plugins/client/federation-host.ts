@@ -107,10 +107,12 @@ const DATUM_UI_SHARED: Record<string, unknown> = {
 
 /**
  * Subpaths too heavy to put in the host's plugin bundle (the Monaco editor,
- * recharts, the assistant's chat stack). They are still host-backed singletons,
- * but load only when a plugin first imports one.
+ * recharts, the assistant's chat stack, the Activity feed and its filters).
+ * They are still host-backed singletons, but load only when a plugin first
+ * imports one.
  */
 const DATUM_UI_SHARED_LAZY: Record<string, () => Promise<unknown>> = {
+  '@datum-cloud/datum-ui/activity': () => import('@datum-cloud/datum-ui/activity'),
   '@datum-cloud/datum-ui/assistant': () => import('@datum-cloud/datum-ui/assistant'),
   '@datum-cloud/datum-ui/chart': () => import('@datum-cloud/datum-ui/chart'),
   '@datum-cloud/datum-ui/code-editor': () => import('@datum-cloud/datum-ui/code-editor'),

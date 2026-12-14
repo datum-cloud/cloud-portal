@@ -278,6 +278,8 @@ Two packages define the integration surface; service teams never hand-write bund
   - `usePluginFetch()` — fetch pre-scoped to the current project's control plane, through the portal's authenticated Milo proxy. This is the only data path — every API call a plugin issues, including calls to a service's own aggregated apiserver, goes through it.
   - `useResourceWatch()` — live resource updates through the portal's watch stream.
 
+  Until the SDK has a hook for the signed-in user, the host passes it as a prop instead: every plugin component it renders (pages, cards, columns, heroes, header content, dock widgets, dialogs) receives `currentUser: { uid?: string; email?: string } | undefined` (`PluginComponentProps` in `app/modules/plugins/types.ts`). `uid` is the iam User name and `email` the user's email address, the same values the portal's Activity feed uses, so a plugin can hand it to `@datum-cloud/datum-ui/activity` as is. Props an extension point defines (e.g. a dock widget's `onClose`) are added alongside it and win on a clash. The contract is additive: components that ignore their props keep working.
+
   The host advertises its SDK version; a manifest whose `sdk.range` doesn't match is not loaded (`Compatible=False`). Semver policy: additive changes are minor; extension-point removal is major with a deprecation window.
 
 - **`@datum-cloud/portal-plugin-toolkit`** — build tooling. Wraps the Vite Module Federation configuration (correct shared modules and output layout) and generates + schema-validates `plugin-manifest.json` from a typed `plugin.config.ts`.
