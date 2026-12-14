@@ -27,6 +27,14 @@ export interface IAccessTokenSession {
    * a refresh rather than re-read the session — see /verify-email.
    */
   emailVerified: boolean;
+  /**
+   * Set when a token refresh has not yet been followed by a successful check
+   * that the portal's own Zitadel session still exists. Cleared by a check that
+   * finds the session; kept when the check was inconclusive so it runs again.
+   */
+  sidCheckPending?: boolean;
+  /** Epoch ms before which an inconclusive check is not retried. Cleared with the mark. */
+  sidCheckRetryAt?: number;
 }
 
 /**
@@ -36,6 +44,11 @@ export interface IAccessTokenSession {
 export interface IRefreshTokenSession {
   refreshToken: string;
   issuedAt: Date;
+  /**
+   * OIDC `sid` of the Zitadel session this refresh token belongs to. It stays
+   * the same across rotations; cookies written before this field existed lack it.
+   */
+  sid?: string;
 }
 
 /**
@@ -48,4 +61,9 @@ export interface SessionValidationResult {
   headers: Headers;
   /** Whether a refresh was performed */
   refreshed: boolean;
+  /**
+   * True when this call ended the session because its Zitadel session was
+   * revoked. `headers` then clear the session, refresh token and id token cookies.
+   */
+  signedOut?: boolean;
 }

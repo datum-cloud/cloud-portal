@@ -7,6 +7,7 @@ import {
   useRevokeUserActiveSessionGql,
   useUserActiveSessionsGql,
 } from '@/resources/users';
+import { AuthService } from '@/utils/auth';
 import { paths } from '@/utils/config/paths.config';
 import { QUERY_STALE_TIME } from '@/utils/config/query.config';
 import { getIdTokenSession } from '@/utils/cookies';
@@ -14,7 +15,6 @@ import { mergeMeta, metaObject } from '@/utils/helpers/meta.helper';
 import { Badge } from '@datum-cloud/datum-ui/badge';
 import { Icon } from '@datum-cloud/datum-ui/icons';
 import { Text } from '@datum-cloud/datum-ui/typography';
-import { jwtDecode } from 'jwt-decode';
 import { Trash2Icon } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { LoaderFunctionArgs, MetaFunction, data, useLoaderData, useNavigate } from 'react-router';
@@ -25,15 +25,11 @@ export const meta: MetaFunction = mergeMeta(() => {
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   try {
-    const { idToken } = await getIdTokenSession(request);
+    const currentSession = await AuthService.readCurrentSid(request.headers.get('Cookie'));
+    const { idToken, headers } = await getIdTokenSession(request);
 
-    let currentSession: string | null = null;
-    if (idToken) {
-      const decoded = jwtDecode<{ sid: string }>(idToken);
-      currentSession = decoded.sid;
-    }
-
-    return data({ currentSession });
+    // Send the cookie back so its lifetime restarts on each visit.
+    return idToken ? data({ currentSession }, { headers }) : data({ currentSession });
   } catch {
     return data({ currentSession: null });
   }
@@ -163,12 +159,10 @@ export default function AccountActiveSessionsPage() {
 
   return (
     <Table.Client
-      title="Active Sessions"
-      description="Sign-ins from the last 12 hours. The device you're using now is always listed."
       columns={columns}
       data={sessionsData}
       loading={isLoading}
-      empty="No recent sign-ins found"
+      empty="no active sessions found"
     />
   );
 }

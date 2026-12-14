@@ -1,3 +1,4 @@
+import { AUTH_CONFIG } from '@/utils/auth/auth.config';
 import { env } from '@/utils/env/env.server';
 import { createCookie, createCookieSessionStorage } from 'react-router';
 
@@ -8,13 +9,17 @@ export const ID_TOKEN_KEY = '_id_token';
 
 /**
  * Id token cookie configuration
+ *
+ * The cookie lasts as long as the refresh token keeps the user signed in. It
+ * is written once, at sign-in, and its `sid` claim is the only record of which
+ * Zitadel session this browser is on. Logout also sends it as `id_token_hint`.
  */
 export const idTokenCookie = createCookie(ID_TOKEN_KEY, {
   path: '/',
   domain: new URL(env.public.appUrl).hostname,
   sameSite: 'lax',
   httpOnly: true,
-  maxAge: 60 * 60 * 24 * 1, // 1 day
+  maxAge: AUTH_CONFIG.REFRESH_COOKIE_MAX_AGE,
   secrets: [env.server.sessionSecret],
   secure: env.isProd,
 });

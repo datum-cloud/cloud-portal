@@ -7,6 +7,7 @@ import { resolveReturnTo, type ReturnToAccess } from './post-login-access';
 import { getRequestContext } from '@/modules/axios/request-context';
 import { logger } from '@/modules/logger';
 import type { IAccessTokenSession, IAuthSession } from '@/utils/auth/auth.types';
+import { readSidFromIdToken } from '@/utils/auth/sid';
 import { paths } from '@/utils/config/paths.config';
 import { AuthenticationError } from '@/utils/errors';
 import { combineHeaders } from '@/utils/helpers/path.helper';
@@ -17,9 +18,15 @@ export interface AuthCallbackDeps {
   getSession: (request: Request) => Promise<{ session?: unknown; headers: Headers }>;
   authenticate: (request: Request) => Promise<IAuthSession | undefined>;
   setSession: (cookieHeader: string | null, session: IAccessTokenSession) => Promise<Headers>;
-  setRefreshToken: (cookieHeader: string | null, refreshToken: string) => Promise<Headers>;
+  setRefreshToken: (
+    cookieHeader: string | null,
+    refreshToken: string,
+    sid?: string | null
+  ) => Promise<Headers>;
   readEmailVerified: (idToken: string | null | undefined) => boolean;
   setIdTokenSession: (request: Request, idToken: string) => Promise<{ headers: Headers }>;
+  /** Clears the id token cookie, so a previous login's token cannot outlive this one. */
+  clearIdTokenSession: (request: Request) => Promise<{ headers: Headers }>;
   getRedirectIntent: (
     request: Request
   ) => Promise<{ path?: string | null; sub?: string | null } | null | undefined>;
@@ -79,7 +86,11 @@ export async function handleAuthCallback(
     let refreshTokenHeaders: Headers | undefined;
     if (refreshToken) {
       logger.debug('[auth] callback storing refresh token in cookie', { requestId: requestId() });
-      refreshTokenHeaders = await deps.setRefreshToken(cookieHeader, refreshToken);
+      refreshTokenHeaders = await deps.setRefreshToken(
+        cookieHeader,
+        refreshToken,
+        readSidFromIdToken(idToken)
+      );
     } else {
       logger.warn('[auth] callback received no refresh token from Zitadel', {
         requestId: requestId(),
@@ -91,6 +102,9 @@ export async function handleAuthCallback(
     if (idToken) {
       const idTokenResponse = await deps.setIdTokenSession(request, idToken);
       idTokenHeaders = idTokenResponse.headers;
+    } else {
+      // The cookie names this device's Zitadel session; a stale one would name the old login's.
+      idTokenHeaders = (await deps.clearIdTokenSession(request)).headers;
     }
 
     // Combine all headers
