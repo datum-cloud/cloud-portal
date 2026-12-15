@@ -40,7 +40,18 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
   const sub = await requireSessionSub(request, context);
 
   try {
-    const access = await loadOnboardingUser(sub, request);
+    // None of these depends on another, so they start together. The org list
+    // reads the same per-request membership list as the owner check below, so
+    // that check makes no extra call.
+    const accessPromise = loadOnboardingUser(sub, request);
+    const stripeConfigsPromise = createStripeProviderConfigService()
+      .list()
+      .catch(() => []);
+    const organizationsPromise = listOrganizationsForRequest();
+    // Awaited after the user check; keep an early failure from going unhandled.
+    organizationsPromise.catch(() => {});
+
+    const access = await accessPromise;
     if ('error' in access) return redirect(onboardingAccessRedirect(access));
     const { user } = access;
     const contactDefaults: Partial<OrgContactInfoValues> = {
@@ -49,15 +60,13 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
       country: user.country ?? '',
     };
 
-    const stripeConfigs = await createStripeProviderConfigService()
-      .list()
-      .catch(() => []);
+    const stripeConfigs = await stripeConfigsPromise;
     const stripePublishableKey = stripeConfigs[0]?.spec?.publishableKey ?? undefined;
 
     const url = new URL(request.url);
     const requestedOrgId = url.searchParams.get('orgId')?.trim() || undefined;
 
-    const organizations = await listOrganizationsForRequest();
+    const organizations = await organizationsPromise;
     const org = requestedOrgId
       ? (organizations.items.find((item) => item.name === requestedOrgId) ??
         (await createOrganizationService()
@@ -74,14 +83,32 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
         return redirect(getPathWithParams(paths.org.detail.setupRequired, { orgId }));
       }
 
-      const fullOrg = org.contactInfo ? org : await createOrganizationService().get(orgId);
-      const orgContactInfo = contactInfoFromOrganization(fullOrg);
-
-      const accounts = await createBillingAccountService().list(orgId);
-      const account: BillingAccount | undefined = selectDefaultOrgBillingAccount(accounts);
-      const paymentMethods = await createPaymentMethodService()
+      // The owner check passed, so read the org and its billing state together.
+      // Payment terms applications are only shown in some cases below, but
+      // reading them now saves a round trip; the result is dropped otherwise.
+      const fullOrgPromise = org.contactInfo
+        ? Promise.resolve(org)
+        : createOrganizationService().get(orgId);
+      const accountsPromise = createBillingAccountService().list(orgId);
+      const paymentMethodsPromise = createPaymentMethodService()
         .list(orgId)
         .catch(() => []);
+      const applicationsPromise = createBillingArrangementApplicationService()
+        .list(orgId)
+        .then(
+          (items) => ({ ok: true as const, items }),
+          (error: unknown) => ({ ok: false as const, error })
+        );
+      // Awaited in order below, so a failure surfaces as it did when these ran
+      // one after another; keep the later one from going unhandled meanwhile.
+      accountsPromise.catch(() => {});
+
+      const fullOrg = await fullOrgPromise;
+      const orgContactInfo = contactInfoFromOrganization(fullOrg);
+
+      const accounts = await accountsPromise;
+      const account: BillingAccount | undefined = selectDefaultOrgBillingAccount(accounts);
+      const paymentMethods = await paymentMethodsPromise;
       const activePaymentMethod = account?.metadata?.name
         ? paymentMethods.find(
             (method) =>
@@ -96,16 +123,15 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
       // instead of the card form: while it awaits review, and after a decline
       // unless they chose "Add a card" (`method=card`).
       if (account?.metadata?.name && !hasActivePayment && !onInvoiceTerms) {
-        const applications = await createBillingArrangementApplicationService()
-          .list(orgId)
-          .catch((error) => {
-            logger.warn('[onboarding/billing] Could not list payment terms applications', {
-              orgId,
-              fallback: 'showing the card form',
-              error: error instanceof Error ? error.message : String(error),
-            });
-            return [];
+        const listed = await applicationsPromise;
+        if (!listed.ok) {
+          logger.warn('[onboarding/billing] Could not list payment terms applications', {
+            orgId,
+            fallback: 'showing the card form',
+            error: listed.error instanceof Error ? listed.error.message : String(listed.error),
           });
+        }
+        const applications = listed.ok ? listed.items : [];
         const application = latestApplication(applications, account.metadata.name);
         const phase = application ? applicationPhase(application) : undefined;
         if (

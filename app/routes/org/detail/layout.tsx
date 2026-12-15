@@ -1,5 +1,4 @@
 import { DashboardLayout, type PinnableNavItem } from '@/layouts/dashboard.layout';
-import { fetchOrgUsageDashboard, usageKeys } from '@/modules/billing/usage.queries';
 import { QuotaWatchBridge } from '@/modules/quota';
 import { defineResourceRoute } from '@/modules/rbac/define-resource-route';
 import { runDetailLoader } from '@/modules/rbac/run-resource-loader';
@@ -154,17 +153,6 @@ export default route.Page(({ data: initialOrg, companions }) => {
           void queryClient.prefetchQuery({
             queryKey: projectKeys.list(orgId),
             queryFn: () => createProjectService().list(orgId),
-            staleTime: QUERY_STALE_TIME,
-          });
-          void queryClient.prefetchQuery({
-            queryKey: usageKeys.dashboard(orgId, 'all', 'current', 'organization'),
-            queryFn: () =>
-              fetchOrgUsageDashboard({
-                orgId,
-                project: 'all',
-                cycle: 'current',
-                scope: 'organization',
-              }),
             staleTime: QUERY_STALE_TIME,
           });
         },

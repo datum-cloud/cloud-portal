@@ -7,7 +7,7 @@
   "scripts": {
     "build": "react-router build && vite build --config vite.observability.config.ts && node scripts/precompress-assets.ts",
     "dev": "node --env-file-if-exists=.env --import tsx ./observability/dev-start.js",
-    "start": "node --env-file-if-exists=.env ./observability/start.js",
+    "start": "node --env-file-if-exists=.env --import ./observability/instrument.js ./observability/start.js",
     "lint": "eslint \"{app,lib}/**/*.{ts,tsx}\" --fix",
     "lint:check": "eslint \"{app,lib}/**/*.{ts,tsx}\"",
     "depcruise": "depcruise app --ignore-known",
@@ -87,6 +87,7 @@
     "hono": "^4.13.3",
     "hono-rate-limiter": "^0.5.3",
     "i18n-iso-countries": "^7.14.0",
+    "import-in-the-middle": "^3.5.1",
     "ioredis": "^6.0.0",
     "isbot": "^5.2.1",
     "js-yaml": "^5.4.1",

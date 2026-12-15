@@ -30,7 +30,11 @@ async function startDevServer() {
     dirname(createRequire(import.meta.url).resolve('vite/package.json')),
     'bin/vite.js'
   );
-  const devProcess = spawn(process.execPath, [viteBin], {
+  // The preload starts OpenTelemetry in the vite process before it loads the
+  // app, so http, axios and fetch are instrumented. Initializing it in this
+  // process instead would trace nothing: requests are served by the child.
+  const preload = join(import.meta.dirname, 'instrument.dev.js');
+  const devProcess = spawn(process.execPath, ['--import', preload, viteBin], {
     stdio: ['inherit', 'inherit', 'inherit'],
     env: { ...process.env },
   });

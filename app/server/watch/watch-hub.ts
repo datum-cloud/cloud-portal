@@ -15,6 +15,7 @@ import type {
   WatchSSEEvent,
   WatchStats,
 } from './watch-hub.types';
+import { upstreamFetch } from '@/modules/axios/upstream-agent.server';
 import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { parseWatchEvent, extractResourceVersion } from '@/modules/watch/watch.parser';
 import { countWatchResync, countWatchUpstreamState } from '@/server/observability/watch-metrics';
@@ -390,7 +391,7 @@ export class WatchHub {
     this.restartInterruptedReplay(upstream);
 
     try {
-      const response = await fetch(buildWatchUrl(upstream), {
+      const response = await upstreamFetch(buildWatchUrl(upstream), {
         signal: upstream.controller.signal,
         headers: {
           Authorization: `Bearer ${token}`,

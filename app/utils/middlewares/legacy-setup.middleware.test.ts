@@ -22,7 +22,7 @@ vi.mock('@/features/onboarding/onboarding-dev-bypass', () => ({
   isOnboardingDevBypassEnabled: bypassEnabled,
 }));
 vi.mock('@/features/onboarding/legacy-setup/org-setup-status.server', () => ({
-  isOrgSetupComplete,
+  isOrgSetupCompleteCached: isOrgSetupComplete,
 }));
 vi.mock('@/resources/members/member-owner', () => ({
   isUserOrgOwner,

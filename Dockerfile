@@ -69,4 +69,6 @@ EXPOSE ${PORT}
 
 USER datum
 
-CMD [ "node", "--env-file-if-exists=.env", "./observability/start.js" ]
+# The --import preload starts OpenTelemetry before the server bundle loads, so
+# http, axios and fetch calls are instrumented. See observability/preload.js.
+CMD [ "node", "--env-file-if-exists=.env", "--import", "./observability/instrument.js", "./observability/start.js" ]

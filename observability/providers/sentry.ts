@@ -5,6 +5,9 @@ import { BaseProvider } from './base';
 import { trace } from '@opentelemetry/api';
 import * as Sentry from '@sentry/react-router';
 
+/** Same key as ESM_LOADER_HOOKS_KEY in observability/preload.js. */
+const ESM_LOADER_HOOKS_KEY = Symbol.for('datum.cloud-portal.esm-loader-hooks');
+
 // ============================================================================
 // EVENT SCRUBBING
 // ============================================================================
@@ -185,6 +188,9 @@ export class SentryProvider extends BaseProvider {
       sendDefaultPii: true,
       enableLogs: true,
       skipOpenTelemetrySetup: true,
+      // The --import preload already registered import-in-the-middle's hook
+      // (observability/preload.js). A second copy would only duplicate it.
+      registerEsmLoaderHooks: !(globalThis as Record<symbol, unknown>)[ESM_LOADER_HOOKS_KEY],
       tracesSampleRate: this.getTracesSampleRate(),
       profilesSampleRate: 0, // Profiling needs @sentry/profiling-node, not installed
       release: env.public.version || 'dev',
