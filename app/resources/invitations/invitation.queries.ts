@@ -1,5 +1,9 @@
 import { invitationCacheEffects } from './invitation.cache-effects';
-import type { Invitation, CreateInvitationInput } from './invitation.schema';
+import type {
+  Invitation,
+  CreateInvitationInput,
+  VersionedInvitationList,
+} from './invitation.schema';
 import {
   INVITATION_SYNC_KIND,
   createInvitationService,
@@ -48,13 +52,26 @@ export function useInvitation(
   });
 }
 
+const selectItems = (list: VersionedInvitationList): Invitation[] => list.items;
+
+/** Caches the list with its version, so the watch starts from it; callers get the rows. */
+export function userInvitationsQueryOptions(userId: string) {
+  return {
+    queryKey: invitationKeys.userList(userId),
+    queryFn: () => createInvitationService().userInvitationsWithVersion(userId),
+    select: selectItems,
+  };
+}
+
 export function useUserInvitations(
   userId: string,
-  options?: Omit<UseQueryOptions<Invitation[]>, 'queryKey' | 'queryFn'>
+  options?: Omit<
+    UseQueryOptions<VersionedInvitationList, Error, Invitation[]>,
+    'queryKey' | 'queryFn' | 'select'
+  >
 ) {
   return useQuery({
-    queryKey: invitationKeys.userList(userId),
-    queryFn: () => createInvitationService().userInvitations(userId),
+    ...userInvitationsQueryOptions(userId),
     enabled: !!userId,
     ...options,
   });
