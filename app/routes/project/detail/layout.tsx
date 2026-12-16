@@ -16,6 +16,7 @@ import { pluginHostBindings } from '@/modules/plugins/client/plugin-sdk-bindings
 import { useProjectPlugins } from '@/modules/plugins/client/use-project-plugins';
 import { buildProjectNavTree, mergePluginNavIntoTree } from '@/modules/project-nav';
 import { QuotaWatchBridge } from '@/modules/quota';
+import { RbacProvider } from '@/modules/rbac';
 import { defineResourceRoute } from '@/modules/rbac/define-resource-route';
 import { runDetailLoader } from '@/modules/rbac/run-resource-loader';
 import type { DslLoaderData } from '@/modules/rbac/types';
@@ -329,55 +330,65 @@ function ProjectDetailLayoutContent({
   const currentOrg = org ?? appOrg;
   const currentProject = project ?? undefined;
 
+  // The app-wide RbacProvider learns the org and project from the effects
+  // above, a render after the page mounts. Project pages read them here from
+  // the loaded project instead, so their permission checks start at once.
+  const rbacOrgId = orgId || undefined;
+  const rbacProjectId = project?.name;
+
   if (bare) {
     return (
-      <ProjectProvider value={projectContextValue}>
-        <PortalPluginHostProvider bindings={pluginHostBindings}>
-          <BareLayout>
-            <Outlet />
-          </BareLayout>
-        </PortalPluginHostProvider>
-      </ProjectProvider>
+      <RbacProvider organizationId={rbacOrgId} projectId={rbacProjectId}>
+        <ProjectProvider value={projectContextValue}>
+          <PortalPluginHostProvider bindings={pluginHostBindings}>
+            <BareLayout>
+              <Outlet />
+            </BareLayout>
+          </PortalPluginHostProvider>
+        </ProjectProvider>
+      </RbacProvider>
     );
   }
 
   return (
-    <ProjectProvider value={projectContextValue}>
-      <PortalPluginHostProvider bindings={pluginHostBindings}>
-        <ProjectDockProvider projectId={project?.name}>
-          <DashboardLayout
-            navItems={navItems}
-            sidebarCollapsible="icon"
-            currentProject={currentProject}
-            currentOrg={currentOrg}
-            sidebarLoading={projectLoading}
-            switcherLoading={projectLoading || orgLoading}
-            headerActions={<ProjectDockTriggers />}
-            sidePanel={<ProjectDockPanel />}
-            banner={<SuspensionBar />}
-            headerContent={
-              <div className="flex h-full items-center justify-end">
-                {breakpoint === 'desktop' && project?.name && (
-                  <div className="border-sidebar-border flex h-full items-center px-4">
-                    <ProjectHeaderPluginContent projectId={project.name} />
-                  </div>
-                )}
-                {!isHomeRoute && (
-                  <div
-                    className={cn('flex h-full items-center justify-end border-l px-4', {
-                      'px-0': breakpoint === 'desktop',
-                    })}>
-                    {breakpoint === 'desktop' ? <ProjectSearchBar /> : <SearchEntry />}
-                  </div>
-                )}
-              </div>
-            }>
-            <QuotaWatchBridge scope="project" />
-            {projectId && <ProjectWatchBridge projectId={projectId} />}
-            <Outlet />
-          </DashboardLayout>
-        </ProjectDockProvider>
-      </PortalPluginHostProvider>
-    </ProjectProvider>
+    <RbacProvider organizationId={rbacOrgId} projectId={rbacProjectId}>
+      <ProjectProvider value={projectContextValue}>
+        <PortalPluginHostProvider bindings={pluginHostBindings}>
+          <ProjectDockProvider projectId={project?.name}>
+            <DashboardLayout
+              navItems={navItems}
+              sidebarCollapsible="icon"
+              currentProject={currentProject}
+              currentOrg={currentOrg}
+              sidebarLoading={projectLoading}
+              switcherLoading={projectLoading || orgLoading}
+              headerActions={<ProjectDockTriggers />}
+              sidePanel={<ProjectDockPanel />}
+              banner={<SuspensionBar />}
+              headerContent={
+                <div className="flex h-full items-center justify-end">
+                  {breakpoint === 'desktop' && project?.name && (
+                    <div className="border-sidebar-border flex h-full items-center px-4">
+                      <ProjectHeaderPluginContent projectId={project.name} />
+                    </div>
+                  )}
+                  {!isHomeRoute && (
+                    <div
+                      className={cn('flex h-full items-center justify-end border-l px-4', {
+                        'px-0': breakpoint === 'desktop',
+                      })}>
+                      {breakpoint === 'desktop' ? <ProjectSearchBar /> : <SearchEntry />}
+                    </div>
+                  )}
+                </div>
+              }>
+              <QuotaWatchBridge scope="project" />
+              {projectId && <ProjectWatchBridge projectId={projectId} />}
+              <Outlet />
+            </DashboardLayout>
+          </ProjectDockProvider>
+        </PortalPluginHostProvider>
+      </ProjectProvider>
+    </RbacProvider>
   );
 }

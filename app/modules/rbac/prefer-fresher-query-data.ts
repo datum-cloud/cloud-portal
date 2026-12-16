@@ -1,3 +1,5 @@
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
+
 /**
  * Decide how a loader seed meets React Query cache that a watch may already
  * have updated.
@@ -44,6 +46,26 @@ export function decideSeed<T>(current: T | undefined, incoming: T): SeedDecision
   if (loaderRead >= cacheSeen) return take(incoming);
   if (cacheRead != null && loaderRead <= cacheRead) return take(current);
   return take(mergeWatchWrites(incoming, current, loaderRead), true);
+}
+
+/**
+ * Write loader results into the cache by {@link decideSeed}. When a seed had to
+ * merge a newer loader list with newer watch rows, a watch delete in between
+ * leaves no row behind, so that query is read again to be sure.
+ */
+export function seedQueryCache(
+  qc: QueryClient,
+  entries: ReadonlyArray<readonly [QueryKey, unknown]>
+): void {
+  for (const [queryKey, value] of entries) {
+    let refetch = false;
+    qc.setQueryData(queryKey, (current: unknown) => {
+      const decision = decideSeed(current, value);
+      refetch = decision.refetch;
+      return decision.value;
+    });
+    if (refetch) void qc.invalidateQueries({ queryKey, exact: true });
+  }
 }
 
 /** The value a seed writes; use {@link decideSeed} to also learn whether to read again. */

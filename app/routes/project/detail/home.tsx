@@ -5,16 +5,38 @@ import { AgentSetupPill } from '@/features/project/home/agent-setup-pill';
 import { HomeBodySkeleton, HomeHeaderSkeleton } from '@/features/project/home/home-skeleton';
 import { ProjectHomeBody } from '@/features/project/home/project-home-body';
 import { ProjectHomePluginCards } from '@/modules/plugins/client/plugin-cards';
+import { pluginKeys } from '@/modules/plugins/client/use-project-plugins';
+import { listPublicPlugins } from '@/modules/plugins/server/routes';
+import type { PublicPlugin } from '@/modules/plugins/types';
+import { seedQueryCache } from '@/modules/rbac/prefer-fresher-query-data';
 import { AnalyticsAction, useAnalytics } from '@/modules/rybbit';
 import { useApp } from '@/providers/app.provider';
 import { useProjectContext } from '@/providers/project.provider';
+import { listProjectComputeWorkloads } from '@/resources/compute-workloads/compute-workload.queries';
+import { computeWorkloadKeys } from '@/resources/compute-workloads/compute-workload.service';
+import { createDomainService, domainKeys, type Domain } from '@/resources/domains';
+import { createHttpProxyService, httpProxyKeys, type HttpProxy } from '@/resources/http-proxies';
+import { listProjectNetworkServices } from '@/resources/network-services/network-service.queries';
+import { networkServiceKeys } from '@/resources/network-services/network-service.service';
+import { listProjectNetworks } from '@/resources/networks/network.queries';
+import { networkKeys } from '@/resources/networks/network.service';
+import { listActiveServiceEntitlementIds } from '@/resources/service-entitlements/service-entitlement.queries';
+import { serviceEntitlementKeys } from '@/resources/service-entitlements/service-entitlement.service';
 import NotFound from '@/routes/not-found';
+import { getValidCachedQueryData } from '@/utils/helpers/project-list-client-loader';
 import { Icon } from '@datum-cloud/datum-ui/icons';
 import { Skeleton } from '@datum-cloud/datum-ui/skeleton';
 import { Text, Title } from '@datum-cloud/datum-ui/typography';
+import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { CalendarFold } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import {
+  useLoaderData,
+  useParams,
+  type ClientLoaderFunctionArgs,
+  type LoaderFunctionArgs,
+} from 'react-router';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -61,11 +83,100 @@ export const handle = {
   hideBreadcrumb: true,
 };
 
+/**
+ * The lists the home page's first requests read, keyed as its queries cache
+ * them. A list that failed to load is left out, so its query reads it as usual.
+ */
+type HomeSeeds = {
+  networks?: Awaited<ReturnType<typeof listProjectNetworks>>;
+  workloads?: Awaited<ReturnType<typeof listProjectComputeWorkloads>>;
+  networkServices?: Awaited<ReturnType<typeof listProjectNetworkServices>>;
+  httpProxies?: HttpProxy[];
+  domains?: Domain[];
+  activeServiceIds?: string[];
+  plugins?: PublicPlugin[];
+};
+
+type HomeLoaderData = { seeds: HomeSeeds };
+
+const settledValue = <T,>(outcome: PromiseSettledResult<T>): T | undefined =>
+  outcome.status === 'fulfilled' ? outcome.value : undefined;
+
+/**
+ * Reads the home page's lists on the server, alongside the project layout's
+ * own loader, so they reach the browser with the page instead of after
+ * hydration. Each read uses the caller's token, the same as in the browser.
+ */
+export async function loader({ params }: LoaderFunctionArgs): Promise<HomeLoaderData> {
+  const projectId = params.projectId;
+  if (!projectId) return { seeds: {} };
+
+  const [networks, workloads, networkServices, httpProxies, domains, activeServiceIds, plugins] =
+    await Promise.allSettled([
+      listProjectNetworks(projectId),
+      listProjectComputeWorkloads(projectId),
+      listProjectNetworkServices(projectId),
+      createHttpProxyService().list(projectId),
+      createDomainService().list(projectId),
+      listActiveServiceEntitlementIds(projectId),
+      listPublicPlugins(projectId),
+    ]);
+
+  return {
+    seeds: {
+      networks: settledValue(networks),
+      workloads: settledValue(workloads),
+      networkServices: settledValue(networkServices),
+      httpProxies: settledValue(httpProxies),
+      domains: settledValue(domains),
+      activeServiceIds: settledValue(activeServiceIds),
+      plugins: settledValue(plugins),
+    },
+  };
+}
+
+/**
+ * Coming back to a project's home in the same session, the lists are already
+ * cached and the page reads them itself, so the server round trip is skipped.
+ */
+export async function clientLoader({
+  params,
+  serverLoader,
+}: ClientLoaderFunctionArgs): Promise<HomeLoaderData> {
+  const projectId = params.projectId;
+  if (projectId && getValidCachedQueryData(networkKeys.list(projectId)) !== undefined) {
+    return { seeds: {} };
+  }
+  return serverLoader<typeof loader>();
+}
+
+function homeSeedEntries(projectId: string, seeds: HomeSeeds): Array<[QueryKey, unknown]> {
+  const entries: Array<[QueryKey, unknown]> = [
+    [networkKeys.list(projectId), seeds.networks],
+    [computeWorkloadKeys.list(projectId), seeds.workloads],
+    [networkServiceKeys.list(projectId), seeds.networkServices],
+    [httpProxyKeys.list(projectId), seeds.httpProxies],
+    [domainKeys.list(projectId), seeds.domains],
+    [serviceEntitlementKeys.active(projectId), seeds.activeServiceIds],
+    [pluginKeys.list(projectId), seeds.plugins],
+  ];
+  return entries.filter(([, value]) => value !== undefined);
+}
+
 // ---------------------------------------------------------------------------
 // Page component
 // ---------------------------------------------------------------------------
 
 export default function ProjectHomePage() {
+  const { seeds } = useLoaderData<typeof clientLoader>();
+  const { projectId = '' } = useParams();
+  const queryClient = useQueryClient();
+  // A layout effect, so the lists are cached before the queries mount and
+  // decide whether to fetch.
+  useLayoutEffect(() => {
+    if (projectId) seedQueryCache(queryClient, homeSeedEntries(projectId, seeds));
+  }, [queryClient, projectId, seeds]);
+
   const { project, isLoading } = useProjectContext();
   const { trackAction } = useAnalytics();
   const { user } = useApp();

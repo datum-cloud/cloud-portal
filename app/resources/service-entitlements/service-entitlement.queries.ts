@@ -7,6 +7,11 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 export const ACTIVE_SERVICE_ENTITLEMENTS_STALE_TIME = 60_000;
 
+/** Service ids the project holds an Active ServiceEntitlement for. Runs in loaders and in the browser. */
+export async function listActiveServiceEntitlementIds(projectId: string): Promise<string[]> {
+  return activeEntitlementServiceIds(await createServiceEntitlementService().list(projectId));
+}
+
 /**
  * Service ids a project holds an Active ServiceEntitlement for.
  *
@@ -22,8 +27,7 @@ export function useActiveServiceEntitlements(
 ): UseQueryResult<string[]> {
   return useQuery({
     queryKey: serviceEntitlementKeys.active(projectId ?? ''),
-    queryFn: async () =>
-      activeEntitlementServiceIds(await createServiceEntitlementService().list(projectId ?? '')),
+    queryFn: () => listActiveServiceEntitlementIds(projectId ?? ''),
     enabled: !!projectId && options?.enabled !== false,
     staleTime: ACTIVE_SERVICE_ENTITLEMENTS_STALE_TIME,
     retry: false,

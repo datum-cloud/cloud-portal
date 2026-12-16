@@ -1,4 +1,4 @@
-import { decideSeed } from '../prefer-fresher-query-data';
+import { seedQueryCache } from '../prefer-fresher-query-data';
 import type { DslLoaderData } from '../types';
 import { RestrictedState } from '@/components/restricted-state/restricted-state';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
@@ -42,18 +42,7 @@ export function GuardedPage<TData, TCompanions>(props: GuardedPageProps<TData, T
   useLayoutEffect(() => {
     if (loaderData.restricted) return;
     if (!seedCache) return;
-    const entries = seedCache({ data: loaderData.data, companions: loaderData.companions });
-    for (const [queryKey, value] of entries) {
-      let refetch = false;
-      qc.setQueryData(queryKey, (current) => {
-        const decision = decideSeed(current, value);
-        refetch = decision.refetch;
-        return decision.value;
-      });
-      // The seed merged a newer loader list with newer watch rows; a watch
-      // delete in between leaves no row, so read the list again to be sure.
-      if (refetch) void qc.invalidateQueries({ queryKey, exact: true });
-    }
+    seedQueryCache(qc, seedCache({ data: loaderData.data, companions: loaderData.companions }));
   }, [loaderData, seedCache, qc]);
 
   if (loaderData.restricted) {
