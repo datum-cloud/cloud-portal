@@ -52,6 +52,9 @@ overrides:
   # trustPolicy: semver 6.3.1 shipped without provenance after 7.5.1 had it,
   # so it reads as a downgrade. 6.3.2 is published with provenance.
   semver@6: ^6.3.2
+  # GHSA-rfgr-cjwv-66j6: @hey-api/shared pins 7.8.4 exactly and its latest
+  # release has not moved, so floor the version here.
+  '@hey-api/shared>semver': ^7.8.6
   # GHSA-rj75-hqrm-r3gf: @tailwindcss/typography pins 6.0.10 exactly and its
   # latest release has not moved, so floor the version here.
   postcss-selector-parser@<6.1.5: ^6.1.5
