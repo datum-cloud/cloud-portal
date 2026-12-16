@@ -15,6 +15,7 @@ import type {
   ComMiloapisBillingV1Alpha1BillingAccountBinding,
   ComMiloapisBillingV1Alpha1BillingAccountList,
   ComMiloapisBillingV1Alpha1BillingArrangementApplication,
+  ComMiloapisBillingV1Alpha1CreditGrant,
   ComMiloapisBillingV1Alpha1Invoice,
   ComMiloapisBillingV1Alpha1InvoiceList,
   ComMiloapisBillingV1Alpha1PaymentMethod,
@@ -30,6 +31,7 @@ export type BillingAccount = ComMiloapisBillingV1Alpha1BillingAccount;
 export type BillingAccountList = ComMiloapisBillingV1Alpha1BillingAccountList;
 export type BillingAccountBinding = ComMiloapisBillingV1Alpha1BillingAccountBinding;
 export type BillingArrangementApplication = ComMiloapisBillingV1Alpha1BillingArrangementApplication;
+export type CreditGrant = ComMiloapisBillingV1Alpha1CreditGrant;
 export type Invoice = ComMiloapisBillingV1Alpha1Invoice;
 export type InvoiceList = ComMiloapisBillingV1Alpha1InvoiceList;
 export type PaymentMethod = ComMiloapisBillingV1Alpha1PaymentMethod;
@@ -49,6 +51,8 @@ export type PastInvoiceRow = {
   id: string;
   date: string;
   amount: string;
+  /** How much of the amount credit paid for, formatted. Unset for none. */
+  credit?: string;
   /** The number on the invoice, such as DATUM-0042, that customers quote. */
   invoiceNumber: string;
   status: PastInvoiceStatus;
@@ -63,7 +67,8 @@ const phaseToStatus: Record<InvoicePhase, PastInvoiceStatus> = {
   Void: 'void',
 };
 
-const formatInvoiceAmount = (
+/** An invoice's money, to the cent. */
+export const formatInvoiceAmount = (
   total: string | undefined,
   currencyCode: string | undefined
 ): string => {
@@ -79,11 +84,17 @@ const formatInvoiceAmount = (
   }
 };
 
+/** A day in UTC, as billing's other dates are, so server and browser agree. */
 const formatInvoiceDate = (iso: string | undefined): string => {
   if (!iso) return '—';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
 };
 
 /**
@@ -93,13 +104,19 @@ const formatInvoiceDate = (iso: string | undefined): string => {
 export const toPastInvoiceRow = (invoice: Invoice): PastInvoiceRow => {
   const name = invoice.metadata?.name ?? '';
   const phase = invoice.status?.phase;
+  const credit = invoice.status?.creditsApplied;
   return {
     id: name,
     // The provider fills the number in once the invoice is issued. The
     // object's name is internal, and shown only until then.
     invoiceNumber: invoice.status?.number || name,
-    date: formatInvoiceDate(invoice.spec?.period?.end),
+    // An invoice is created when it's issued. Its period can end later: one
+    // sent on its own covers the whole month it's sent in.
+    date: formatInvoiceDate(invoice.metadata?.creationTimestamp),
     amount: formatInvoiceAmount(invoice.status?.total, invoice.status?.currencyCode),
+    ...(Number(credit) > 0
+      ? { credit: formatInvoiceAmount(credit, invoice.status?.currencyCode) }
+      : {}),
     status: phase ? phaseToStatus[phase] : 'open',
     url: invoice.status?.documentUri,
   };

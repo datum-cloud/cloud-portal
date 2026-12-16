@@ -261,13 +261,13 @@ export const com_miloapis_billing_v1alpha1_BillingAccountSchema = {
           properties: {
             billingDay: {
               description:
-                "BillingDay is how the contract chose its billing day, from its\ncontract.billingDay: StartDate bills on the day it starts, so every\nperiod is whole; InvoiceDay bills on the account's invoice day, so the\nfirst period runs from the start to the next billing date and is\nprorated, and quarterly and annual fees bill in January, April, July\nand October, and in January.",
+                "BillingDay is how the contract chose its billing day, from its\ncontract.billingDay: StartDate bills on the day it starts, so every\nperiod is whole; InvoiceDay bills on the account's invoice day, and\nDayOfMonth on the contract's own billingDayOfMonth, so the first\nperiod runs from the start to the next billing date and is prorated,\nand quarterly and annual fees bill in January, April, July and\nOctober, and in January.",
               type: 'string',
-              enum: ['InvoiceDay', 'StartDate'],
+              enum: ['StartDate', 'InvoiceDay', 'DayOfMonth'],
             },
             billingDayOfMonth: {
               description:
-                "BillingDayOfMonth is the day of the month the contract bills on: the\nday it starts, or the account's invoice day for a contract whose\nbillingDay is InvoiceDay. Months shorter than it bill on their last\nday.",
+                "BillingDayOfMonth is the day of the month the contract bills on: the\nday it starts, the account's invoice day for a contract whose\nbillingDay is InvoiceDay, or its own billingDayOfMonth for one whose\nbillingDay is DayOfMonth. Months shorter than it bill on their last\nday.",
               type: 'integer',
               format: 'int32',
               maximum: 31,
@@ -309,6 +309,10 @@ export const com_miloapis_billing_v1alpha1_BillingAccountSchema = {
                   },
                   currency: {
                     description: 'Currency is the ISO 4217 currency code of amount.',
+                    type: 'string',
+                  },
+                  description: {
+                    description: "Description is the pricing's description of what the fee is for.",
                     type: 'string',
                   },
                   displayName: {
@@ -354,6 +358,32 @@ export const com_miloapis_billing_v1alpha1_BillingAccountSchema = {
                     format: 'int32',
                     minimum: 1,
                   },
+                  servicePeriod: {
+                    description:
+                      "ServicePeriod is a OneTime fee's supply date, from the contract.\nEmpty when the fee's period is the day it's charged.",
+                    type: 'object',
+                    required: ['end', 'start'],
+                    properties: {
+                      end: {
+                        description: 'End is the last day, as YYYY-MM-DD.',
+                        type: 'string',
+                        maxLength: 10,
+                        pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$',
+                      },
+                      start: {
+                        description: 'Start is the first day, as YYYY-MM-DD.',
+                        type: 'string',
+                        maxLength: 10,
+                        pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$',
+                      },
+                    },
+                    'x-kubernetes-validations': [
+                      {
+                        rule: 'self.end >= self.start',
+                        message: "the service period can't end before it starts",
+                      },
+                    ],
+                  },
                   serviceRef: {
                     description:
                       "ServiceRef is the service the fee is for. Empty for a fee that isn't\nfor any one service.",
@@ -376,6 +406,64 @@ export const com_miloapis_billing_v1alpha1_BillingAccountSchema = {
                 'StartsAt is when the contract starts, at midnight UTC: its one-time\nfees are charged then, and its monthly fees bill from then.',
               type: 'string',
               format: 'date-time',
+            },
+            term: {
+              description:
+                'Term is how long the contract runs, what happens when it ends, and\nwhere it is now. Empty for a contract without a term.',
+              type: 'object',
+              required: ['atEnd', 'currentTermStartsAt', 'endsAt', 'months', 'phase'],
+              properties: {
+                atEnd: {
+                  description:
+                    'AtEnd is what happens when the term ends: MonthToMonth, Renew or\nStop.',
+                  type: 'string',
+                  enum: ['MonthToMonth', 'Renew', 'Stop'],
+                },
+                currentTermStartsAt: {
+                  description:
+                    "CurrentTermStartsAt is when the current term started: the contract's\nstart, or the start of its latest renewal. Month to month or\nstopped, it's when the last term started.",
+                  type: 'string',
+                  format: 'date-time',
+                },
+                endsAt: {
+                  description:
+                    "EndsAt is when the current term ends. Month to month, it's when the\nlast term ended. Stopped, it's when the contract stopped.",
+                  type: 'string',
+                  format: 'date-time',
+                },
+                months: {
+                  description: "Months is the first term's length.",
+                  type: 'integer',
+                  format: 'int32',
+                },
+                phase: {
+                  description: 'Phase is InTerm, MonthToMonth or Stopped.',
+                  type: 'string',
+                  enum: ['InTerm', 'MonthToMonth', 'Stopped'],
+                },
+                renewMonths: {
+                  description: 'RenewMonths is the length of each renewal, when atEnd is Renew.',
+                  type: 'integer',
+                  format: 'int32',
+                },
+                renewalDueAt: {
+                  description:
+                    'RenewalDueAt is when the ContractRenewalDue condition turns on for\nthe current term: ContractRenewalNotice before endsAt. Empty once the\ncontract has stopped.',
+                  type: 'string',
+                  format: 'date-time',
+                },
+                renewals: {
+                  description: 'Renewals counts the renewals so far, when atEnd is Renew.',
+                  type: 'integer',
+                  format: 'int32',
+                },
+                stopsAt: {
+                  description:
+                    "StopsAt is when a contract set to stop stops: the term's end, or the\ncontract's stopsAt once it's month to month.",
+                  type: 'string',
+                  format: 'date-time',
+                },
+              },
             },
             usageBilled: {
               description:
@@ -457,9 +545,15 @@ export const com_miloapis_billing_v1alpha1_BillingAccountSchema = {
           required: ['name', 'type'],
           properties: {
             endsAt: {
-              description: 'EndsAt is when the arrangement ends, if it has a fixed end.',
+              description:
+                "EndsAt is when the arrangement ends, if it has a fixed end. For\nterms that end with the contract, it's the contract's stop date once\nthe contract is set to stop, and empty while it will carry on.",
               type: 'string',
               format: 'date-time',
+            },
+            endsWithContract: {
+              description:
+                "EndsWithContract is true when the terms last as long as the\naccount's contract and end when it stops.",
+              type: 'boolean',
             },
             invoice: {
               description: 'Invoice carries the invoice terms when type is Invoice.',
@@ -1009,6 +1103,11 @@ export const com_miloapis_billing_v1alpha1_BillingArrangementSchema = {
             'EndsAt is when the arrangement stops applying. Leave unset for terms\nwith no fixed end. Staff end terms early by setting this to the\ncurrent time, which keeps the record for history.',
           type: 'string',
           format: 'date-time',
+        },
+        endsWithContract: {
+          description:
+            "EndsWithContract ties the terms to the contract on the account's\nBillingEntitlement: they stay in effect while the contract runs, in\nits term, renewed or month to month, and end when it stops. With\nendsAt too, they end at whichever comes first. Only allowed when the\naccount has a contract. It can be set or cleared at any time.",
+          type: 'boolean',
         },
         invoice: {
           description: 'Invoice carries the invoice terms. Required when type is Invoice.',
@@ -1686,13 +1785,21 @@ export const com_miloapis_billing_v1alpha1_BillingEntitlementSchema = {
           properties: {
             billingDay: {
               description:
-                "BillingDay is the day of the month the contract bills on.\n\nStartDate, the default, bills on the day it starts, so every period\nis a full one: a contract starting on the 15th bills the 15th to the\n15th.\n\nInvoiceDay bills on the account's invoice day (its payment terms'\ninvoiceDayOfMonth, the 1st under the standard terms), like an account\nwithout a contract. The first period runs from the start to the next\ninvoice day, and its recurring fees are prorated: a monthly fee on a\ncontract starting on the 15th is charged for the 15th to the 1st,\nthen for whole months. Quarterly and annual fees bill on the invoice\nday of January, April, July and October, and of January, so their\nfirst period runs to the next of those. A fee with periods runs for\nthat many whole periods after the prorated one.\n\nImmutable.",
+                "BillingDay is the day of the month the contract bills on.\n\nStartDate, the default, bills on the day it starts, so every period\nis a full one: a contract starting on the 15th bills the 15th to the\n15th.\n\nDayOfMonth bills on billingDayOfMonth, and works as InvoiceDay does,\nbelow, on that day instead of the account's invoice day.\n\nInvoiceDay bills on the account's invoice day (its payment terms'\ninvoiceDayOfMonth, the 1st under the standard terms), like an account\nwithout a contract. The first period runs from the start to the next\ninvoice day, and its recurring fees are prorated: a monthly fee on a\ncontract starting on the 15th is charged for the 15th to the 1st,\nthen for whole months. Quarterly and annual fees bill on the invoice\nday of January, April, July and October, and of January, so their\nfirst period runs to the next of those. A fee with periods runs for\nthat many whole periods after the prorated one.\n\nImmutable.",
               type: 'string',
-              enum: ['StartDate', 'InvoiceDay'],
+              enum: ['StartDate', 'InvoiceDay', 'DayOfMonth'],
+            },
+            billingDayOfMonth: {
+              description:
+                'BillingDayOfMonth is the day of the month, 1 to 28, a contract whose\nbillingDay is DayOfMonth bills on. Required then, and not allowed\notherwise. Immutable.',
+              type: 'integer',
+              format: 'int32',
+              maximum: 28,
+              minimum: 1,
             },
             startsAt: {
               description:
-                "StartsAt is when the contract starts, at midnight UTC. The Offer's\ncharges start on this day, so a one-time setup fee is charged then,\nand, unless billingDay is InvoiceDay, monthly charges bill on this day\nof each month: a contract starting on the 18th bills on the 18th, and\none starting on the 29th, 30th or 31st bills on the last day of\nshorter months. When the\ncontract is set, it may be today or up to a year ahead, but not in\nthe past: billing providers can't start charging retroactively.\nImmutable.",
+                "StartsAt is when the contract starts, at midnight UTC. The Offer's\ncharges start on this day, so a one-time setup fee is charged then,\nand, when billingDay is StartDate, monthly charges bill on this day\nof each month: a contract starting on the 18th bills on the 18th, and\none starting on the 29th, 30th or 31st bills on the last day of\nshorter months.\n\nWhen the contract is set, it may be up to a year ahead, or up to 31\ndays in the past. A contract set after its start moves the account\nonto its Offer straight away, and its recurring fees are still\ncharged from startsAt: billing providers that can't start charging\nin the past, such as OpenMeter, charge the days in between on the\nfirst invoice, as part of each fee's first period. The account's\nusage before it's moved stays on its previous Offer. A contract\ncan't start in the past when that Offer charges recurring fees,\nwhich would charge the same days twice.\n\nImmutable.",
               type: 'string',
               format: 'date-time',
               'x-kubernetes-validations': [
@@ -1702,13 +1809,96 @@ export const com_miloapis_billing_v1alpha1_BillingEntitlementSchema = {
                 },
               ],
             },
+            term: {
+              description:
+                "Term is how long the contract runs and what happens when it ends.\nWithout one, the contract runs until it's changed.",
+              type: 'object',
+              required: ['months'],
+              properties: {
+                atEnd: {
+                  description:
+                    "AtEnd is what happens when the term ends. MonthToMonth, the default,\ncarries the contract on at the same prices until someone decides\notherwise. Renew starts another term of renewMonths. Stop stops the\ncontract's charges and moves the account onto offerAfterRef.",
+                  type: 'string',
+                  default: 'MonthToMonth',
+                  enum: ['MonthToMonth', 'Renew', 'Stop'],
+                },
+                months: {
+                  description:
+                    "Months is the term's length. It's counted the way a fee's periods\nare, so the term ends on a billing date: from startsAt, or, for a\ncontract billed on the invoice day, from its first billing date, so\nthe prorated first period isn't counted. It must be a whole number\nof every recurring fee's interval in the Offer.",
+                  type: 'integer',
+                  format: 'int32',
+                  maximum: 120,
+                  minimum: 1,
+                },
+                offerAfterRef: {
+                  description:
+                    'OfferAfterRef is the Offer the account moves onto when the contract\nstops. Required when atEnd is Stop, and not allowed otherwise. It\nmust be a published Offer with no one-time fees. At the stop, billing\nsets offerRef to it.',
+                  type: 'object',
+                  required: ['name'],
+                  properties: {
+                    name: {
+                      description: 'Name of the Offer.',
+                      type: 'string',
+                      maxLength: 253,
+                      minLength: 1,
+                    },
+                  },
+                },
+                renewMonths: {
+                  description:
+                    "RenewMonths is the length of each renewal, when atEnd is Renew.\nDefaults to months. Renewals are counted from the contract's start,\nso they end on its billing day.",
+                  type: 'integer',
+                  format: 'int32',
+                  maximum: 120,
+                  minimum: 1,
+                },
+                stopsAt: {
+                  description:
+                    "StopsAt is when a contract that's already running month to month\nstops, at midnight UTC. Only allowed once the term has ended, and\nthen required when atEnd is Stop: a contract in its term stops at\nthe term's end. It must be a billing date on or after the contract's\nnext one, and end the period of every quarterly and annual fee billed\nin advance.",
+                  type: 'string',
+                  format: 'date-time',
+                },
+              },
+              'x-kubernetes-validations': [
+                {
+                  rule: "!has(self.renewMonths) || (has(self.atEnd) && self.atEnd == 'Renew')",
+                  message: 'term.renewMonths is only allowed when atEnd is Renew',
+                },
+                {
+                  rule: "has(self.offerAfterRef) == (has(self.atEnd) && self.atEnd == 'Stop')",
+                  message:
+                    'term.offerAfterRef is required when atEnd is Stop, and not allowed otherwise',
+                },
+                {
+                  rule: "!has(self.stopsAt) || (has(self.atEnd) && self.atEnd == 'Stop')",
+                  message: 'term.stopsAt is only allowed when atEnd is Stop',
+                },
+              ],
+            },
           },
           'x-kubernetes-validations': [
             {
               rule: "(has(oldSelf.billingDay) ? oldSelf.billingDay : 'StartDate') == (has(self.billingDay) ? self.billingDay : 'StartDate')",
               message: 'contract.billingDay is immutable',
             },
+            {
+              rule: '(has(oldSelf.billingDayOfMonth) ? oldSelf.billingDayOfMonth : 0) == (has(self.billingDayOfMonth) ? self.billingDayOfMonth : 0)',
+              message: 'contract.billingDayOfMonth is immutable',
+            },
+            {
+              rule: "has(self.billingDayOfMonth) == (has(self.billingDay) && self.billingDay == 'DayOfMonth')",
+              message:
+                'contract.billingDayOfMonth is required when billingDay is DayOfMonth, and not allowed otherwise',
+            },
           ],
+        },
+        invoiceDay: {
+          description:
+            "InvoiceDay is the day of the month, 1 to 28, the account is invoiced\non once billing builds its invoices. Billing sets it from the first\nday the account uses anything, committed or usage, moving the 29th\nto the 31st to the 1st. It stays fixed after that: staff can move it\nas an exception, and the next invoice covers the gap. Once set, it\ncan't be removed. It replaces contract.billingDay and\nbillingDayOfMonth, which billing providers read until then.",
+          type: 'integer',
+          format: 'int32',
+          maximum: 28,
+          minimum: 1,
         },
         offerRef: {
           description: 'OfferRef references a cluster-scoped published (GA) Offer.',
@@ -1728,6 +1918,10 @@ export const com_miloapis_billing_v1alpha1_BillingEntitlementSchema = {
         {
           rule: '!has(oldSelf.contract) || has(self.contract)',
           message: "a contract can't be removed",
+        },
+        {
+          rule: '!has(oldSelf.invoiceDay) || has(self.invoiceDay)',
+          message: "invoiceDay can't be removed once set",
         },
       ],
     },
@@ -1795,6 +1989,90 @@ export const com_miloapis_billing_v1alpha1_BillingEntitlementSchema = {
           type: 'integer',
           format: 'int64',
         },
+        offers: {
+          description:
+            "Offers is every Offer the account has been on, oldest first, and when\neach started applying. Billing adds one whenever offerRef changes.\nThe invoice run reads it for each service's terms over time: a line\nwhose key is on a later Offer is the same service, and a line dropped\nfrom a later Offer has ended.",
+          type: 'array',
+          maxItems: 500,
+          items: {
+            description:
+              'OfferPeriod is an Offer an account was on, from when it started\napplying.',
+            type: 'object',
+            required: ['from', 'name'],
+            properties: {
+              from: {
+                description:
+                  'From is when the Offer started applying to the account. It can be\nbefore MadeAt, for a contract that starts in the past.',
+                type: 'string',
+                format: 'date-time',
+              },
+              madeAt: {
+                description:
+                  'MadeAt is when offerRef changed to the Offer. A change to a service\ntakes effect from its first renewal on or after both From and\nMadeAt, so a backdated change never reaches a period that had\nalready started.',
+                type: 'string',
+                format: 'date-time',
+              },
+              name: {
+                description: 'Name of the Offer.',
+                type: 'string',
+                maxLength: 253,
+                minLength: 1,
+              },
+            },
+          },
+          'x-kubernetes-list-type': 'atomic',
+        },
+        services: {
+          description:
+            "Services is where billing has got to with each of the account's\nservices: the last period it billed and the next renewal. Written by\nbilling's invoice run.",
+          type: 'array',
+          items: {
+            description:
+              'ServiceBillingStatus is where billing has got to with one service.\nPeriods start at midnight UTC and end before their end, at whole\nseconds.',
+            type: 'object',
+            required: ['key'],
+            properties: {
+              key: {
+                description: "Key is the service's Offer line key.",
+                type: 'string',
+                maxLength: 63,
+                minLength: 1,
+              },
+              lastBilledPeriod: {
+                description:
+                  "LastBilledPeriod is the last period billed for the service on an\ninvoice that isn't voided. Unset until its first invoice.",
+                type: 'object',
+                required: ['end', 'start'],
+                properties: {
+                  end: {
+                    description: 'End is when the next period starts.',
+                    type: 'string',
+                    format: 'date-time',
+                  },
+                  start: {
+                    description: 'Start is when the period starts.',
+                    type: 'string',
+                    format: 'date-time',
+                  },
+                },
+                'x-kubernetes-validations': [
+                  {
+                    rule: 'self.end > self.start',
+                    message: 'a period must end after it starts',
+                  },
+                ],
+              },
+              nextRenewalAt: {
+                description:
+                  "NextRenewalAt is when the service's next period starts. Unset once\nit has ended.",
+                type: 'string',
+                format: 'date-time',
+              },
+            },
+          },
+          'x-kubernetes-list-map-keys': ['key'],
+          'x-kubernetes-list-type': 'map',
+        },
       },
     },
   },
@@ -1851,7 +2129,7 @@ export const com_miloapis_billing_v1alpha1_BillingEntitlementListSchema = {
 
 export const com_miloapis_billing_v1alpha1_CreditGrantSchema = {
   description:
-    'CreditGrant is the Schema for the creditgrants API.\n\nA CreditGrant represents a dollar amount of credit given to a billing\naccount. Usage draws down credits before anything is charged to a payment\nmethod. The billing provider maintains the balance in its ledger; Milo\nholds no balance on the CreditGrant resource.',
+    'CreditGrant is the Schema for the creditgrants API.\n\nA CreditGrant represents a dollar amount of credit given to a billing\naccount. The invoices billing builds use it, after tax, before anything is\ncharged to a payment method. Each invoice records what it used of which\ngrant, and status adds that up.',
   type: 'object',
   required: ['spec'],
   properties: {
@@ -1940,7 +2218,7 @@ export const com_miloapis_billing_v1alpha1_CreditGrantSchema = {
         },
         expiresAfter: {
           description:
-            'ExpiresAfter is an optional duration after the effective time when\nthe grant expires. Omitted means the grant never expires.\nImmutable once set.',
+            "ExpiresAfter is an optional duration after the effective time when\nthe grant expires. Omitted means the grant never expires. It still\npays for the account's invoice for the period it expires in.\nImmutable once set.",
           type: 'string',
           'x-kubernetes-validations': [
             {
@@ -1967,16 +2245,29 @@ export const com_miloapis_billing_v1alpha1_CreditGrantSchema = {
             },
           ],
         },
+        services: {
+          description:
+            'Services limits the credit to these services: the service keys of the\ninvoice lines it pays for. Unset, it pays for anything on an invoice.\nImmutable once set.',
+          type: 'array',
+          maxItems: 50,
+          minItems: 1,
+          items: {
+            type: 'string',
+            maxLength: 63,
+            minLength: 1,
+          },
+          'x-kubernetes-list-type': 'set',
+        },
         voided: {
           description:
-            "Voided marks the grant as voided. One-way: changing from false to\ntrue voids what is left of the credit in the billing provider's ledger.\nCredit already used stays used. A voided grant cannot be unvoided.",
+            'Voided marks the grant as voided. One-way: changing from false to\ntrue voids what is left of the credit.\nCredit already used stays used. A voided grant cannot be unvoided.',
           type: 'boolean',
           default: false,
         },
       },
       'x-kubernetes-validations': [
         {
-          rule: 'self.billingAccountRef == oldSelf.billingAccountRef && self.amount == oldSelf.amount && self.currency == oldSelf.currency && self.reason == oldSelf.reason && self.description == oldSelf.description && has(self.expiresAfter) == has(oldSelf.expiresAfter) && (!has(self.expiresAfter) || self.expiresAfter == oldSelf.expiresAfter)',
+          rule: 'self.billingAccountRef == oldSelf.billingAccountRef && self.amount == oldSelf.amount && self.currency == oldSelf.currency && self.reason == oldSelf.reason && self.description == oldSelf.description && has(self.expiresAfter) == has(oldSelf.expiresAfter) && (!has(self.expiresAfter) || self.expiresAfter == oldSelf.expiresAfter) && has(self.services) == has(oldSelf.services) && (!has(self.services) || self.services == oldSelf.services)',
           message: 'credit grant spec is immutable except voided',
         },
         {
@@ -1987,7 +2278,7 @@ export const com_miloapis_billing_v1alpha1_CreditGrantSchema = {
     },
     status: {
       description:
-        'CreditGrantStatus defines the observed state of a CreditGrant.\nPopulated exclusively by the billing provider.',
+        'CreditGrantStatus defines the observed state of a CreditGrant. Billing\nwrites it.',
       type: 'object',
       properties: {
         conditions: {
@@ -2045,8 +2336,7 @@ export const com_miloapis_billing_v1alpha1_CreditGrantSchema = {
           'x-kubernetes-list-type': 'map',
         },
         effectiveAt: {
-          description:
-            "EffectiveAt is when the grant became active in the billing provider's ledger.",
+          description: 'EffectiveAt is when the grant became active.',
           type: 'string',
           format: 'date-time',
         },
@@ -2057,8 +2347,7 @@ export const com_miloapis_billing_v1alpha1_CreditGrantSchema = {
           format: 'date-time',
         },
         observedGeneration: {
-          description:
-            'ObservedGeneration is the most recent generation observed by the\nreconciling provider controller.',
+          description: 'ObservedGeneration is the most recent generation billing observed.',
           type: 'integer',
           format: 'int64',
         },
@@ -2066,6 +2355,18 @@ export const com_miloapis_billing_v1alpha1_CreditGrantSchema = {
           description: 'Phase represents the current lifecycle phase of the grant.',
           type: 'string',
           enum: ['Pending', 'Active', 'Expired', 'Voided', 'Failed'],
+        },
+        remaining: {
+          description:
+            "Remaining is how much of the credit can still be used, as a decimal\nstring: zero once it's voided. A credit pays for the period it expires\nin, which is invoiced after it ends, so an expired credit keeps what's\nleft until that invoice is sent.",
+          type: 'string',
+          pattern: '^[0-9]+(\\.[0-9]+)?$',
+        },
+        used: {
+          description:
+            'Used is how much of the credit has paid for invoices so far, as a\ndecimal string. Credit comes back if its invoice is voided.',
+          type: 'string',
+          pattern: '^[0-9]+(\\.[0-9]+)?$',
         },
       },
     },
@@ -2123,7 +2424,7 @@ export const com_miloapis_billing_v1alpha1_CreditGrantListSchema = {
 
 export const com_miloapis_billing_v1alpha1_InvoiceSchema = {
   description:
-    "Invoice is the Schema for the invoices API.\n\nInvoice is the provider-written, vendor-agnostic record of a billing\naccount's invoice for a period. Names are deterministic\n(`<billing-account>-<year>-<month>`) so creation is idempotent.\nVendor identifiers live as provider-prefixed annotations, not typed\nfields.",
+    "Invoice is the Schema for the invoices API.\n\nInvoice is the vendor-agnostic record of a billing account's invoice\nfor a period. A provider writes the ones it made from its own system,\nnamed `<billing-account>-<year>-<month>`. Billing writes the ones it\nbuilt, with their lines, when it sends an InvoiceDraft, under the\ndraft's name. Either way the name is deterministic, so creation is\nidempotent. Vendor identifiers live as provider-prefixed annotations,\nnot typed fields, and the invoicing provider writes status.",
   type: 'object',
   properties: {
     apiVersion: {
@@ -2147,7 +2448,7 @@ export const com_miloapis_billing_v1alpha1_InvoiceSchema = {
     },
     spec: {
       description:
-        'InvoiceSpec defines the desired state of an Invoice.\n\nInvoice is created and updated exclusively by an invoicing provider —\nnever by a consumer or the portal. Spec fields are immutable once set.',
+        'InvoiceSpec defines the desired state of an Invoice.\n\nAn Invoice is created by an invoicing provider, from an invoice in its\nown system, or by billing, when it sends an InvoiceDraft. Never by a\nconsumer or the portal. Spec fields are immutable once set.',
       type: 'object',
       required: ['billingAccountRef', 'period'],
       properties: {
@@ -2167,6 +2468,189 @@ export const com_miloapis_billing_v1alpha1_InvoiceSchema = {
             {
               rule: 'self == oldSelf',
               message: 'billingAccountRef is immutable',
+            },
+          ],
+        },
+        credits: {
+          description:
+            "Credits, on an invoice billing built, are the account's credits it may\nuse, in the order to use them, each with what was left of it when the\ninvoice was sent. Only the invoicing provider knows the tax, so it\nworks out what the invoice uses, with billing's pkg/credits, takes it\noff what's due, and reports it in status.credits and\nstatus.creditsApplied. Immutable once set.",
+          type: 'array',
+          maxItems: 50,
+          items: {
+            description: 'InvoiceCredit is a credit an invoice may use.',
+            type: 'object',
+            required: ['amount', 'grant'],
+            properties: {
+              amount: {
+                description: 'Amount is the most the invoice may use of it, as a decimal string.',
+                type: 'string',
+                maxLength: 32,
+                pattern: '^[0-9]+(\\.[0-9]{1,2})?$',
+              },
+              grant: {
+                description: "Grant is the CreditGrant's name, in the invoice's namespace.",
+                type: 'string',
+                maxLength: 253,
+                minLength: 1,
+              },
+              services: {
+                description:
+                  'Services limits it to the lines with these service keys. Unset, it\npays for any line.',
+                type: 'array',
+                maxItems: 50,
+                items: {
+                  type: 'string',
+                },
+                'x-kubernetes-list-type': 'atomic',
+              },
+            },
+          },
+          'x-kubernetes-list-type': 'atomic',
+        },
+        daysUntilDue: {
+          description:
+            "DaysUntilDue, on an invoice billing built, is how many days the\ncustomer has to pay it, in place of the net days of the account's\npayment terms. Immutable once set.",
+          type: 'integer',
+          format: 'int32',
+          maximum: 365,
+          minimum: 1,
+        },
+        lines: {
+          description:
+            'Lines, on an invoice billing built, are what it bills: the lines of\nthe InvoiceDraft it was sent from, without their staff notes or who\nadded them. The\ninvoicing provider writes them to its system and reports back in\nstatus. An invoice a provider made from its own system has none.\nImmutable once set. At most 250, the most a Stripe invoice takes.',
+          type: 'array',
+          maxItems: 250,
+          items: {
+            description:
+              "InvoiceLine is one line of an invoice. Amounts are decimal strings in\nthe account's currency, rounded to the cent; negative for a credit.\n\nOn a Staff line, staff give a quantity, and either a servicePricing from\nthe price list or a description and unitAmount of their own. Billing\nfills in what they leave out from the price list when the line is added\nor changed, and always works out amount and discount, and sets sku and\naddedBy, itself.",
+            type: 'object',
+            required: ['amount', 'description', 'source'],
+            properties: {
+              addedBy: {
+                description:
+                  'AddedBy is who added a Staff line, or last changed it. Billing sets\nit from the request. Like the note, it stays on the draft.',
+                type: 'string',
+              },
+              amount: {
+                description:
+                  "Amount is the line's amount before its discount. On a Staff line it's\nquantity × unitAmount, which billing works out.",
+                type: 'string',
+                maxLength: 32,
+                pattern: '^-?[0-9]+(\\.[0-9]{1,2})?$',
+              },
+              description: {
+                description: 'Description is what the customer sees on the line.',
+                type: 'string',
+                maxLength: 500,
+                minLength: 1,
+              },
+              discount: {
+                description:
+                  "Discount is what comes off Amount. Unset is none. On a Staff line\nit's worked out from discountPercent.",
+                type: 'string',
+                maxLength: 32,
+                pattern: '^-?[0-9]+(\\.[0-9]{1,2})?$',
+              },
+              discountPercent: {
+                description:
+                  'DiscountPercent, on a Staff line, is a percentage off it, more than 0\nand up to 100, with up to two decimal places (e.g. "10"). Billing\nworks out discount from it, which must come to whole cents.',
+                type: 'string',
+                pattern: '^(100(\\.0{1,2})?|[1-9]?[0-9](\\.[0-9]{1,2})?)$',
+              },
+              note: {
+                description:
+                  "Note is for staff only, such as why a Staff line was added. It\nstays on the draft and isn't copied to the customer's Invoice.",
+                type: 'string',
+                maxLength: 1000,
+              },
+              period: {
+                description:
+                  "Period is what the line bills for: a service's period, or a usage\nperiod. Every billing line has one. On a Staff line it's the service\nperiod, in whole UTC days, and defaults to the account's current\nbilling period.",
+                type: 'object',
+                required: ['end', 'start'],
+                properties: {
+                  end: {
+                    description: 'End is when the next period starts.',
+                    type: 'string',
+                    format: 'date-time',
+                  },
+                  start: {
+                    description: 'Start is when the period starts.',
+                    type: 'string',
+                    format: 'date-time',
+                  },
+                },
+                'x-kubernetes-validations': [
+                  {
+                    rule: 'self.end > self.start',
+                    message: 'a period must end after it starts',
+                  },
+                ],
+              },
+              quantity: {
+                description: 'Quantity is how many, or how much was used, as a decimal string.',
+                type: 'string',
+                maxLength: 32,
+                pattern: '^[0-9]+(\\.[0-9]+)?$',
+              },
+              rate: {
+                description:
+                  'Rate is the rate of a usage line\'s price, when the price has one per\ndimension value, as "<dimension>=<value>", such as "region=us-east".\nUnset for the catch-all rate and a price with one rate.',
+                type: 'string',
+                maxLength: 200,
+              },
+              serviceKey: {
+                description:
+                  'ServiceKey is the key of the Offer line the line bills, or the\nservice its usage was under.',
+                type: 'string',
+                maxLength: 63,
+              },
+              servicePricing: {
+                description:
+                  'ServicePricing is the name of the ServicePricing the line is priced\nfrom, when it is. On a Staff line, a OneTime or Recurring one from the\nprice list; without it the line is a custom item.',
+                type: 'string',
+                maxLength: 253,
+              },
+              sku: {
+                description:
+                  "SKU is the product's SKU, for reporting. Never shown to the\ncustomer.",
+                type: 'string',
+                maxLength: 64,
+              },
+              source: {
+                description: 'Source is where the line comes from.',
+                type: 'string',
+                enum: ['Service', 'Usage', 'Credit', 'Staff'],
+              },
+              taxCode: {
+                description:
+                  "TaxCode is the line's tax code. On a Staff line it defaults to the\nservicePricing's, and NontaxableTaxCode, for a line that's never\ntaxed, needs a note saying why unless the servicePricing has it.",
+                type: 'string',
+                maxLength: 64,
+              },
+              unit: {
+                description: 'Unit is what the quantity counts, such as "vcpu-hour".',
+                type: 'string',
+                maxLength: 64,
+              },
+              unitAmount: {
+                description:
+                  "UnitAmount is the price of one unit, when the line has one. On a\nStaff line it defaults to the servicePricing's amount.",
+                type: 'string',
+                maxLength: 32,
+                pattern: '^-?[0-9]+(\\.[0-9]+)?$',
+              },
+            },
+          },
+          'x-kubernetes-list-type': 'atomic',
+          'x-kubernetes-validations': [
+            {
+              rule: 'self.all(l, !has(l.note))',
+              message: "an invoice's lines have no staff notes",
+            },
+            {
+              rule: 'self.all(l, !has(l.addedBy))',
+              message: "an invoice's lines don't say which staff added them",
             },
           ],
         },
@@ -2198,6 +2682,20 @@ export const com_miloapis_billing_v1alpha1_InvoiceSchema = {
           ],
         },
       },
+      'x-kubernetes-validations': [
+        {
+          rule: 'has(self.daysUntilDue) == has(oldSelf.daysUntilDue) && (!has(self.daysUntilDue) || self.daysUntilDue == oldSelf.daysUntilDue)',
+          message: 'daysUntilDue is immutable',
+        },
+        {
+          rule: 'has(self.credits) == has(oldSelf.credits) && (!has(self.credits) || self.credits == oldSelf.credits)',
+          message: 'credits are immutable',
+        },
+        {
+          rule: 'has(self.lines) == has(oldSelf.lines) && (!has(self.lines) || self.lines == oldSelf.lines)',
+          message: 'lines are immutable',
+        },
+      ],
     },
     status: {
       description:
@@ -2269,9 +2767,35 @@ export const com_miloapis_billing_v1alpha1_InvoiceSchema = {
           'x-kubernetes-list-map-keys': ['type'],
           'x-kubernetes-list-type': 'map',
         },
+        credits: {
+          description:
+            'Credits are what the invoice used of each credit in spec.credits. They\nadd up to creditsApplied.',
+          type: 'array',
+          maxItems: 50,
+          items: {
+            description: 'AppliedCredit is what an invoice used of a credit.',
+            type: 'object',
+            required: ['amount', 'grant'],
+            properties: {
+              amount: {
+                description: 'Amount is how much of it paid for the invoice, as a decimal string.',
+                type: 'string',
+                pattern: '^[0-9]+(\\.[0-9]{1,2})?$',
+              },
+              grant: {
+                description: "Grant is the CreditGrant's name.",
+                type: 'string',
+                maxLength: 253,
+                minLength: 1,
+              },
+            },
+          },
+          'x-kubernetes-list-map-keys': ['grant'],
+          'x-kubernetes-list-type': 'map',
+        },
         creditsApplied: {
           description:
-            'CreditsApplied is the total amount of credits applied to this invoice,\nexpressed as a decimal string (e.g. "50.00").',
+            'CreditsApplied is the total amount of credits applied to this invoice,\nexpressed as a decimal string (e.g. "50.00"). Credit comes off after\ntax: total is before it, and amountDue after.\n\nOn an invoice with spec.credits, the provider sets it once it has\nsettled what the invoice uses: "0.00" for one that uses none, that will\nnever be issued, or that was voided, which gives its credit back.\nUntil then billing sends the account no other invoice, since that one\nmay use the same credit.',
           type: 'string',
           pattern: '^[0-9]+(\\.[0-9]+)?$',
         },
@@ -2293,7 +2817,7 @@ export const com_miloapis_billing_v1alpha1_InvoiceSchema = {
         },
         number: {
           description:
-            "Number is the invoice's number as the customer sees it, on the\ninvoice document and for their accounting, such as \"DATUM-0042\".\nThe provider assigns it when the invoice is issued, so a draft has\nnone. It's not the object's name, which is internal.",
+            "Number is the invoice's number as the customer sees it, on the\ninvoice document and for their accounting, such as \"1042-0003\".\nThe provider assigns it when the invoice is issued, so a draft has\nnone, and its format is the provider's: treat it as an opaque display\nstring. It's not the object's name, which is internal.",
           type: 'string',
           maxLength: 64,
         },
@@ -2326,6 +2850,436 @@ export const com_miloapis_billing_v1alpha1_InvoiceSchema = {
     {
       group: 'billing.miloapis.com',
       kind: 'Invoice',
+      version: 'v1alpha1',
+    },
+  ],
+} as const;
+
+export const com_miloapis_billing_v1alpha1_InvoiceDraftSchema = {
+  description:
+    "InvoiceDraft is an invoice before it's sent, which only staff can see:\nthe account's upcoming invoice, which billing keeps up to date until its\ndate, or a separate invoice staff are preparing. When it's sent, billing\ncreates the customer's Invoice from it.\n\nThe account's upcoming invoice is named <billing-account>-<YYYY-MM-DD>,\nafter its date, so a run that's repeated finds the draft it made.",
+  type: 'object',
+  properties: {
+    apiVersion: {
+      description:
+        'APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources',
+      type: 'string',
+    },
+    kind: {
+      description:
+        'Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds',
+      type: 'string',
+    },
+    metadata: {
+      description:
+        "Standard object's metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata",
+      allOf: [
+        {
+          $ref: '#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta',
+        },
+      ],
+    },
+    spec: {
+      description: "InvoiceDraftSpec is an invoice before it's sent.",
+      type: 'object',
+      required: ['billingAccountRef', 'date'],
+      properties: {
+        billingAccountRef: {
+          description:
+            'BillingAccountRef is the billing account the invoice is for, in the\nsame namespace.',
+          type: 'object',
+          required: ['name'],
+          properties: {
+            name: {
+              description: 'Name is the name of the BillingAccount.',
+              type: 'string',
+              minLength: 1,
+            },
+          },
+        },
+        date: {
+          description:
+            "Date is the invoice's date, at midnight UTC: the account's invoice\ndate for its upcoming invoice, or the day a separate invoice is made,\nwhich is filled in when it's left out.",
+          type: 'string',
+          format: 'date-time',
+        },
+        daysUntilDue: {
+          description:
+            "DaysUntilDue is how many days the customer has to pay a separate\ninvoice, in place of the net days of the account's payment terms. Only\nfor an account on payment terms, whose invoices are sent rather than\ncharged to its payment method.",
+          type: 'integer',
+          format: 'int32',
+          maximum: 365,
+          minimum: 1,
+        },
+        lines: {
+          description:
+            "Lines are the invoice's lines. Billing rebuilds the lines it writes\n(Service, Usage and Credit) whenever it updates the draft, and never\nchanges or drops a Staff line. Staff add, change and remove Staff\nlines. Nothing changes once the draft is frozen.",
+          type: 'array',
+          maxItems: 1000,
+          items: {
+            description:
+              "InvoiceLine is one line of an invoice. Amounts are decimal strings in\nthe account's currency, rounded to the cent; negative for a credit.\n\nOn a Staff line, staff give a quantity, and either a servicePricing from\nthe price list or a description and unitAmount of their own. Billing\nfills in what they leave out from the price list when the line is added\nor changed, and always works out amount and discount, and sets sku and\naddedBy, itself.",
+            type: 'object',
+            required: ['amount', 'description', 'source'],
+            properties: {
+              addedBy: {
+                description:
+                  'AddedBy is who added a Staff line, or last changed it. Billing sets\nit from the request. Like the note, it stays on the draft.',
+                type: 'string',
+              },
+              amount: {
+                description:
+                  "Amount is the line's amount before its discount. On a Staff line it's\nquantity × unitAmount, which billing works out.",
+                type: 'string',
+                maxLength: 32,
+                pattern: '^-?[0-9]+(\\.[0-9]{1,2})?$',
+              },
+              description: {
+                description: 'Description is what the customer sees on the line.',
+                type: 'string',
+                maxLength: 500,
+                minLength: 1,
+              },
+              discount: {
+                description:
+                  "Discount is what comes off Amount. Unset is none. On a Staff line\nit's worked out from discountPercent.",
+                type: 'string',
+                maxLength: 32,
+                pattern: '^-?[0-9]+(\\.[0-9]{1,2})?$',
+              },
+              discountPercent: {
+                description:
+                  'DiscountPercent, on a Staff line, is a percentage off it, more than 0\nand up to 100, with up to two decimal places (e.g. "10"). Billing\nworks out discount from it, which must come to whole cents.',
+                type: 'string',
+                pattern: '^(100(\\.0{1,2})?|[1-9]?[0-9](\\.[0-9]{1,2})?)$',
+              },
+              note: {
+                description:
+                  "Note is for staff only, such as why a Staff line was added. It\nstays on the draft and isn't copied to the customer's Invoice.",
+                type: 'string',
+                maxLength: 1000,
+              },
+              period: {
+                description:
+                  "Period is what the line bills for: a service's period, or a usage\nperiod. Every billing line has one. On a Staff line it's the service\nperiod, in whole UTC days, and defaults to the account's current\nbilling period.",
+                type: 'object',
+                required: ['end', 'start'],
+                properties: {
+                  end: {
+                    description: 'End is when the next period starts.',
+                    type: 'string',
+                    format: 'date-time',
+                  },
+                  start: {
+                    description: 'Start is when the period starts.',
+                    type: 'string',
+                    format: 'date-time',
+                  },
+                },
+                'x-kubernetes-validations': [
+                  {
+                    rule: 'self.end > self.start',
+                    message: 'a period must end after it starts',
+                  },
+                ],
+              },
+              quantity: {
+                description: 'Quantity is how many, or how much was used, as a decimal string.',
+                type: 'string',
+                maxLength: 32,
+                pattern: '^[0-9]+(\\.[0-9]+)?$',
+              },
+              rate: {
+                description:
+                  'Rate is the rate of a usage line\'s price, when the price has one per\ndimension value, as "<dimension>=<value>", such as "region=us-east".\nUnset for the catch-all rate and a price with one rate.',
+                type: 'string',
+                maxLength: 200,
+              },
+              serviceKey: {
+                description:
+                  'ServiceKey is the key of the Offer line the line bills, or the\nservice its usage was under.',
+                type: 'string',
+                maxLength: 63,
+              },
+              servicePricing: {
+                description:
+                  'ServicePricing is the name of the ServicePricing the line is priced\nfrom, when it is. On a Staff line, a OneTime or Recurring one from the\nprice list; without it the line is a custom item.',
+                type: 'string',
+                maxLength: 253,
+              },
+              sku: {
+                description:
+                  "SKU is the product's SKU, for reporting. Never shown to the\ncustomer.",
+                type: 'string',
+                maxLength: 64,
+              },
+              source: {
+                description: 'Source is where the line comes from.',
+                type: 'string',
+                enum: ['Service', 'Usage', 'Credit', 'Staff'],
+              },
+              taxCode: {
+                description:
+                  "TaxCode is the line's tax code. On a Staff line it defaults to the\nservicePricing's, and NontaxableTaxCode, for a line that's never\ntaxed, needs a note saying why unless the servicePricing has it.",
+                type: 'string',
+                maxLength: 64,
+              },
+              unit: {
+                description: 'Unit is what the quantity counts, such as "vcpu-hour".',
+                type: 'string',
+                maxLength: 64,
+              },
+              unitAmount: {
+                description:
+                  "UnitAmount is the price of one unit, when the line has one. On a\nStaff line it defaults to the servicePricing's amount.",
+                type: 'string',
+                maxLength: 32,
+                pattern: '^-?[0-9]+(\\.[0-9]+)?$',
+              },
+            },
+          },
+          'x-kubernetes-list-type': 'atomic',
+        },
+        release: {
+          description:
+            'Release sends a held draft anyway, once staff have looked at why it\nwas held. Only staff set it.',
+          type: 'boolean',
+        },
+        send: {
+          description:
+            "Send is when the draft is sent: OnDate, the default, on spec.date,\nfor the upcoming invoice billing builds; Manual, not until staff\nchange it to Now, for a separate invoice they're preparing; or Now, as\nsoon as it passes its checks. Once it's Now it can't be changed back.",
+          type: 'string',
+          default: 'OnDate',
+          enum: ['OnDate', 'Manual', 'Now'],
+        },
+      },
+      'x-kubernetes-validations': [
+        {
+          rule: 'self.billingAccountRef == oldSelf.billingAccountRef',
+          message: 'billingAccountRef is immutable',
+        },
+        {
+          rule: 'self.date == oldSelf.date',
+          message: 'date is immutable',
+        },
+      ],
+    },
+    status: {
+      description: 'InvoiceDraftStatus is where a draft is.',
+      type: 'object',
+      properties: {
+        builtAt: {
+          description: 'BuiltAt is when billing last built its lines.',
+          type: 'string',
+          format: 'date-time',
+        },
+        conditions: {
+          description: "Conditions are the latest observations of the draft's state.",
+          type: 'array',
+          items: {
+            description:
+              'Condition contains details for one aspect of the current state of this API Resource.',
+            type: 'object',
+            required: ['lastTransitionTime', 'message', 'reason', 'status', 'type'],
+            properties: {
+              lastTransitionTime: {
+                description:
+                  'lastTransitionTime is the last time the condition transitioned from one status to another.\nThis should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.',
+                type: 'string',
+                format: 'date-time',
+              },
+              message: {
+                description:
+                  'message is a human readable message indicating details about the transition.\nThis may be an empty string.',
+                type: 'string',
+                maxLength: 32768,
+              },
+              observedGeneration: {
+                description:
+                  'observedGeneration represents the .metadata.generation that the condition was set based upon.\nFor instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date\nwith respect to the current state of the instance.',
+                type: 'integer',
+                format: 'int64',
+                minimum: 0,
+              },
+              reason: {
+                description:
+                  "reason contains a programmatic identifier indicating the reason for the condition's last transition.\nProducers of specific condition types may define expected values and meanings for this field,\nand whether the values are considered a guaranteed API.\nThe value should be a CamelCase string.\nThis field may not be empty.",
+                type: 'string',
+                maxLength: 1024,
+                minLength: 1,
+                pattern: '^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$',
+              },
+              status: {
+                description: 'status of the condition, one of True, False, Unknown.',
+                type: 'string',
+                enum: ['True', 'False', 'Unknown'],
+              },
+              type: {
+                description: 'type of condition in CamelCase or in foo.example.com/CamelCase.',
+                type: 'string',
+                maxLength: 316,
+                pattern:
+                  '^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$',
+              },
+            },
+          },
+          'x-kubernetes-list-map-keys': ['type'],
+          'x-kubernetes-list-type': 'map',
+        },
+        holds: {
+          description: 'Holds says why a held draft was held.',
+          type: 'array',
+          items: {
+            description: 'InvoiceDraftHold is why a draft was held for staff.',
+            type: 'object',
+            required: ['check', 'message'],
+            properties: {
+              check: {
+                description: 'Check is the check that failed, such as UsageChange.',
+                type: 'string',
+              },
+              message: {
+                description: 'Message says what it found.',
+                type: 'string',
+              },
+            },
+          },
+          'x-kubernetes-list-type': 'atomic',
+        },
+        invoiceRef: {
+          description: 'InvoiceRef is the Invoice billing created when the draft was sent.',
+          type: 'object',
+          required: ['name'],
+          properties: {
+            name: {
+              description: 'Name of the Invoice.',
+              type: 'string',
+            },
+          },
+        },
+        observedGeneration: {
+          description: 'ObservedGeneration is the generation billing last built.',
+          type: 'integer',
+          format: 'int64',
+        },
+        phase: {
+          description: 'Phase is Draft, Frozen, Held, Sent or Skipped.',
+          type: 'string',
+          enum: ['Draft', 'Frozen', 'Held', 'Sent', 'Skipped'],
+        },
+        preview: {
+          description:
+            'Preview is what a separate invoice would come to with tax, while staff\nprepare it (spec.send Manual). The invoicing provider writes it, and\nworks it out again when the draft changes.',
+          type: 'object',
+          required: ['observedGeneration'],
+          properties: {
+            amountDue: {
+              description:
+                'AmountDue is what the customer would be asked to pay: TotalWithTax\nwith StartingBalance applied.',
+              type: 'string',
+              pattern: '^-?[0-9]+(\\.[0-9]+)?$',
+            },
+            lineTaxes: {
+              description: "LineTaxes is the tax on each of the draft's lines, in their order.",
+              type: 'array',
+              maxItems: 250,
+              items: {
+                type: 'string',
+                pattern: '^-?[0-9]+(\\.[0-9]+)?$',
+              },
+              'x-kubernetes-list-type': 'atomic',
+            },
+            message: {
+              description:
+                "Message says why the amounts couldn't be worked out. The rest is\nunset with it.",
+              type: 'string',
+              maxLength: 1024,
+            },
+            observedGeneration: {
+              description:
+                "ObservedGeneration is the generation of the draft that was previewed.\nWhen it's older than the draft's, the draft has changed and a new\npreview is on its way.",
+              type: 'integer',
+              format: 'int64',
+            },
+            startingBalance: {
+              description:
+                "StartingBalance is the account's balance the provider carries onto\nthe invoice: positive for what the customer already owes, negative\nfor credit.",
+              type: 'string',
+              pattern: '^-?[0-9]+(\\.[0-9]+)?$',
+            },
+            tax: {
+              description:
+                "Tax is the invoice's tax, from the customer's address, tax IDs and\nexemptions and each line's tax code.",
+              type: 'string',
+              pattern: '^-?[0-9]+(\\.[0-9]+)?$',
+            },
+            totalWithTax: {
+              description:
+                "TotalWithTax is the invoice's total: its lines after their\ndiscounts, plus tax.",
+              type: 'string',
+              pattern: '^-?[0-9]+(\\.[0-9]+)?$',
+            },
+          },
+        },
+        total: {
+          description: 'Total is the sum of the lines after their discounts, before tax.',
+          type: 'string',
+        },
+        usageCompleteThrough: {
+          description:
+            'UsageCompleteThrough is how far the usage on the lines was complete\nwhen they were built.',
+          type: 'string',
+          format: 'date-time',
+        },
+      },
+    },
+  },
+  'x-kubernetes-group-version-kind': [
+    {
+      group: 'billing.miloapis.com',
+      kind: 'InvoiceDraft',
+      version: 'v1alpha1',
+    },
+  ],
+} as const;
+
+export const com_miloapis_billing_v1alpha1_InvoiceDraftListSchema = {
+  description: 'InvoiceDraftList is a list of InvoiceDraft',
+  type: 'object',
+  required: ['items'],
+  properties: {
+    apiVersion: {
+      description:
+        'APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources',
+      type: 'string',
+    },
+    items: {
+      description:
+        'List of invoicedrafts. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md',
+      type: 'array',
+      items: {
+        $ref: '#/components/schemas/com.miloapis.billing.v1alpha1.InvoiceDraft',
+      },
+    },
+    kind: {
+      description:
+        'Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds',
+      type: 'string',
+    },
+    metadata: {
+      description:
+        'Standard list metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds',
+      allOf: [
+        {
+          $ref: '#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ListMeta',
+        },
+      ],
+    },
+  },
+  'x-kubernetes-group-version-kind': [
+    {
+      group: 'billing.miloapis.com',
+      kind: 'InvoiceDraftList',
       version: 'v1alpha1',
     },
   ],
@@ -2425,7 +3379,15 @@ export const com_miloapis_billing_v1alpha1_InvoiceRequestSchema = {
               description:
                 'BillingDay is the day of the month it would bill on, as\nBillingContract.BillingDay. Defaults to StartDate.',
               type: 'string',
-              enum: ['StartDate', 'InvoiceDay'],
+              enum: ['StartDate', 'InvoiceDay', 'DayOfMonth'],
+            },
+            billingDayOfMonth: {
+              description:
+                'BillingDayOfMonth is the day it would bill on when billingDay is\nDayOfMonth, as BillingContract.BillingDayOfMonth.',
+              type: 'integer',
+              format: 'int32',
+              maximum: 28,
+              minimum: 1,
             },
             offerRef: {
               description: "OfferRef names the contract's Offer.",
@@ -2447,6 +3409,13 @@ export const com_miloapis_billing_v1alpha1_InvoiceRequestSchema = {
               format: 'date-time',
             },
           },
+          'x-kubernetes-validations': [
+            {
+              rule: "has(self.billingDayOfMonth) == (has(self.billingDay) && self.billingDay == 'DayOfMonth')",
+              message:
+                'billingDayOfMonth is required when billingDay is DayOfMonth, and not allowed otherwise',
+            },
+          ],
         },
         draft: {
           description:
@@ -3381,6 +4350,17 @@ export const com_miloapis_billing_v1alpha1_OfferSchema = {
             type: 'object',
             required: ['name'],
             properties: {
+              alignToInvoiceDate: {
+                description:
+                  "AlignToInvoiceDate lines a Recurring service up with the account:\nit's charged a stub from billingStartsAt to the account's next\ninvoice date, and renews on the invoice date after that.",
+                type: 'boolean',
+              },
+              billingStartsAt: {
+                description:
+                  "BillingStartsAt is when a Recurring service starts billing, at\nmidnight UTC, on or after startsAt. Its periods are counted from it.\nUnset, it's startsAt, or the 1st of the next month when startsAt is\non the 29th to the 31st. The days from startsAt to it are charged as\na stub at the daily rate. It must be the 1st to the 28th unless the\nservice is aligned to the invoice date.",
+                type: 'string',
+                format: 'date-time',
+              },
               billingTiming: {
                 description:
                   "BillingTiming is when a Recurring fee is invoiced: InArrears at the\nend of each period with that period's usage, or InAdvance at its\nstart. Unset, the fee is billed in advance, as every fee was before\nthis field existed; the staff portal sets InArrears on new contract\nfees unless staff choose in advance. Only allowed on a Recurring\npricing: a OneTime fee is always invoiced when it's charged and usage\nat the end of the period, and the Offer controller won't publish an\nOffer that sets it on either.",
@@ -3402,6 +4382,19 @@ export const com_miloapis_billing_v1alpha1_OfferSchema = {
                   },
                 },
               },
+              endsAt: {
+                description:
+                  "EndsAt is when a Recurring service stops, at midnight UTC, after it\nstarts billing. Notice given mid-period ends it at the end of that\nperiod, with no partial refund. Unset, it runs until it's changed.\nNot allowed with periods, which is another way to set it.",
+                type: 'string',
+                format: 'date-time',
+              },
+              key: {
+                description:
+                  "Key is the line's identity across versions of the account's Offer.\nA line with the same key on the next version is the same service,\nand keeps its billing history. Defaults to the pricing's name.\nStaff set it on contract fees, whose pricings get a new name on\nevery amendment, so the fee keeps its key.",
+                type: 'string',
+                maxLength: 63,
+                pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$',
+              },
               name: {
                 description: 'Name is the metadata.name of the ServicePricing.',
                 type: 'string',
@@ -3413,6 +4406,13 @@ export const com_miloapis_billing_v1alpha1_OfferSchema = {
                   'Namespace is the namespace of the ServicePricing. Defaults to\nmilo-system when empty.',
                 type: 'string',
                 maxLength: 63,
+              },
+              parentKey: {
+                description:
+                  "ParentKey makes a Usage line a child of a Recurring line on the same\nOffer, such as power used above a power reservation. The child is\nmeasured over its parent's periods, against its commitment, and ends\nwhen the parent does.",
+                type: 'string',
+                maxLength: 63,
+                pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$',
               },
               periods: {
                 description:
@@ -3430,6 +4430,38 @@ export const com_miloapis_billing_v1alpha1_OfferSchema = {
                 maximum: 10000,
                 minimum: 1,
               },
+              servicePeriod: {
+                description:
+                  "ServicePeriod is the supply date of a OneTime fee: the days the\nservice it charges for was supplied, such as a cage's installation\ndate. It's the period on the fee's invoice line, which Revenue\nRecognition spreads it over. Unset, the period is the day the fee is\ncharged. It doesn't change when the fee is charged or how much. Only\nallowed on a OneTime pricing: a Recurring fee's period is the period\nit pays for, and a Usage pricing's is when it was used.",
+                type: 'object',
+                required: ['end', 'start'],
+                properties: {
+                  end: {
+                    description: 'End is the last day, as YYYY-MM-DD.',
+                    type: 'string',
+                    maxLength: 10,
+                    pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$',
+                  },
+                  start: {
+                    description: 'Start is the first day, as YYYY-MM-DD.',
+                    type: 'string',
+                    maxLength: 10,
+                    pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$',
+                  },
+                },
+                'x-kubernetes-validations': [
+                  {
+                    rule: 'self.end >= self.start',
+                    message: "the service period can't end before it starts",
+                  },
+                ],
+              },
+              startsAt: {
+                description:
+                  "StartsAt is when the customer gets a Recurring service, at midnight\nUTC. It can be in the past. Unset, it's when the account moves onto\nthe Offer.",
+                type: 'string',
+                format: 'date-time',
+              },
             },
           },
           'x-kubernetes-list-map-keys': ['name'],
@@ -3445,6 +4477,17 @@ export const com_miloapis_billing_v1alpha1_OfferSchema = {
             type: 'object',
             required: ['name', 'spec'],
             properties: {
+              alignToInvoiceDate: {
+                description:
+                  "AlignToInvoiceDate is whether the service renews on the account's\ninvoice date, captured from the reference.",
+                type: 'boolean',
+              },
+              billingStartsAt: {
+                description:
+                  "BillingStartsAt is when the service starts billing, captured from\nthe reference. Unset, it's startsAt, or the 1st of the next month\nwhen startsAt is on the 29th to the 31st.",
+                type: 'string',
+                format: 'date-time',
+              },
               billingTiming: {
                 description:
                   'BillingTiming is when a Recurring fee is invoiced, captured from the\nreference when the Offer becomes GA, and only when the reference sets\nit. Providers bill a Recurring snapshot without it in advance. Unset\nfor OneTime and Usage pricings.',
@@ -3466,11 +4509,28 @@ export const com_miloapis_billing_v1alpha1_OfferSchema = {
                   },
                 },
               },
+              endsAt: {
+                description: 'EndsAt is when the service stops, captured from the reference.',
+                type: 'string',
+                format: 'date-time',
+              },
+              key: {
+                description:
+                  "Key is the line's identity across Offer versions, captured from the\nreference when the Offer becomes GA: the pricing's name unless the\nreference set one. A snapshot taken before keys existed has none,\nand its key is the pricing's name.",
+                type: 'string',
+                maxLength: 63,
+              },
               name: {
                 description: 'Name is the metadata.name of the source ServicePricing.',
                 type: 'string',
                 maxLength: 253,
                 minLength: 1,
+              },
+              parentKey: {
+                description:
+                  'ParentKey is the key of the Recurring line a Usage line is a child\nof, captured from the reference.',
+                type: 'string',
+                maxLength: 63,
               },
               periods: {
                 description:
@@ -3488,9 +4548,35 @@ export const com_miloapis_billing_v1alpha1_OfferSchema = {
                 maximum: 10000,
                 minimum: 1,
               },
+              servicePeriod: {
+                description:
+                  "ServicePeriod is a OneTime fee's supply date, captured from the\nreference when the Offer becomes GA. Unset, the fee's period is the\nday it's charged.",
+                type: 'object',
+                required: ['end', 'start'],
+                properties: {
+                  end: {
+                    description: 'End is the last day, as YYYY-MM-DD.',
+                    type: 'string',
+                    maxLength: 10,
+                    pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$',
+                  },
+                  start: {
+                    description: 'Start is the first day, as YYYY-MM-DD.',
+                    type: 'string',
+                    maxLength: 10,
+                    pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$',
+                  },
+                },
+                'x-kubernetes-validations': [
+                  {
+                    rule: 'self.end >= self.start',
+                    message: "the service period can't end before it starts",
+                  },
+                ],
+              },
               spec: {
                 description:
-                  'Spec is a deep copy of the source ServicePricingSpec at publish time.',
+                  'Spec is a deep copy of the source ServicePricingSpec at publish time,\nwithout its notes, which are for staff only.',
                 type: 'object',
                 required: ['chargeType', 'currency'],
                 properties: {
@@ -3518,6 +4604,12 @@ export const com_miloapis_billing_v1alpha1_OfferSchema = {
                     default: 'USD',
                     pattern: '^USD$',
                   },
+                  description: {
+                    description:
+                      "Description says what the price is for, in a sentence or two, for\ncustomers and staff: the portals show it with the item, and it's the\ndescription of the price's Product in Stripe. It isn't printed on\ninvoice lines.",
+                    type: 'string',
+                    maxLength: 1000,
+                  },
                   displayName: {
                     description: 'DisplayName is a human-readable label for invoices and portals.',
                     type: 'string',
@@ -3534,6 +4626,12 @@ export const com_miloapis_billing_v1alpha1_OfferSchema = {
                       'Metric is the meterName of the MeterDefinition a Usage pricing\nselects (e.g. "compute.datumapis.com/instance/cpu-allocated").\nRequired when chargeType is Usage. The meter must exist and not be\nRetired, and serviceRef must name the service that owns it.',
                     type: 'string',
                     maxLength: 253,
+                  },
+                  notes: {
+                    description:
+                      "Notes are for staff and finance only: how the price was agreed, what\nit covers, who to ask. They're never shown to customers, and they\naren't copied into an Offer's snapshot, which customers can read.",
+                    type: 'string',
+                    maxLength: 2000,
                   },
                   pricingUnit: {
                     description:
@@ -3705,6 +4803,12 @@ export const com_miloapis_billing_v1alpha1_OfferSchema = {
                     message: 'Usage ServicePricing requires serviceRef',
                   },
                 ],
+              },
+              startsAt: {
+                description:
+                  "StartsAt is when the customer gets the service, captured from the\nreference. Unset, it's when the account moves onto the Offer.",
+                type: 'string',
+                format: 'date-time',
               },
             },
           },
@@ -3912,6 +5016,19 @@ export const com_miloapis_billing_v1alpha1_PaymentMethodSchema = {
               minLength: 1,
             },
           },
+        },
+        collection: {
+          description:
+            "Collection is how the person enters the instrument: Embedded (the\ndefault) in the client's own UI, or Hosted on a page the provider\nhosts, whose link is on the PaymentMethodSetupLink of the same name.\nImmutable; to switch, create another payment method.",
+          type: 'string',
+          default: 'Embedded',
+          enum: ['Embedded', 'Hosted'],
+          'x-kubernetes-validations': [
+            {
+              rule: 'self == oldSelf',
+              message: "collection can't be changed; create another payment method instead",
+            },
+          ],
         },
         displayName: {
           description:
@@ -4372,6 +5489,993 @@ export const com_miloapis_billing_v1alpha1_PaymentMethodListSchema = {
   ],
 } as const;
 
+export const com_miloapis_billing_v1alpha1_PaymentMethodSetupLinkSchema = {
+  description:
+    "PaymentMethodSetupLink holds the link to a provider-hosted page where\nthe person enters a Hosted payment method's instrument (for Stripe, a\nCheckout session in setup mode).\n\nIt's a resource of its own, rather than a field on PaymentMethod,\nbecause anyone holding the link can attach an instrument. Reading it is\ngranted with the permission to create payment methods, not with the\npermission to view billing, so a read-only billing user can't use it.\n\nBilling creates one, named after the payment method and owned by it,\nwhen a Hosted payment method is created, and deletes it once the payment\nmethod is Active or Failed, so a used link doesn't linger. The provider\nwrites the link and its expiry to status.",
+  type: 'object',
+  properties: {
+    apiVersion: {
+      description:
+        'APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources',
+      type: 'string',
+    },
+    kind: {
+      description:
+        'Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds',
+      type: 'string',
+    },
+    metadata: {
+      description:
+        "Standard object's metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata",
+      allOf: [
+        {
+          $ref: '#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta',
+        },
+      ],
+    },
+    spec: {
+      description: 'PaymentMethodSetupLinkSpec defines which payment method a setup link is\nfor.',
+      type: 'object',
+      required: ['paymentMethodRef'],
+      properties: {
+        paymentMethodRef: {
+          description:
+            'PaymentMethodRef names the Hosted PaymentMethod, in the same\nnamespace, whose instrument the link collects.',
+          type: 'object',
+          required: ['name'],
+          properties: {
+            name: {
+              description: 'Name is the name of the PaymentMethod.',
+              type: 'string',
+              minLength: 1,
+            },
+          },
+          'x-kubernetes-validations': [
+            {
+              rule: 'self == oldSelf',
+              message: "paymentMethodRef can't be changed",
+            },
+          ],
+        },
+      },
+    },
+    status: {
+      description:
+        'PaymentMethodSetupLinkStatus is the provider-hosted page, once the\nprovider has one.',
+      type: 'object',
+      properties: {
+        expiresAt: {
+          description:
+            'ExpiresAt is when the link stops working. While the payment method\nis still waiting for an instrument, the provider replaces an expired\nlink with a new one.',
+          type: 'string',
+          format: 'date-time',
+        },
+        url: {
+          description:
+            "URL is the page's link. Anyone holding it can add an instrument to\nthe payment method until it expires, so clients show it only to the\nperson adding the instrument. It can't charge anything or show\nanything about the account beyond what the provider's page shows.",
+          type: 'string',
+          maxLength: 4096,
+          'x-kubernetes-validations': [
+            {
+              rule: "self.startsWith('https://')",
+              message: 'url must be an https link',
+            },
+          ],
+        },
+      },
+    },
+  },
+  'x-kubernetes-group-version-kind': [
+    {
+      group: 'billing.miloapis.com',
+      kind: 'PaymentMethodSetupLink',
+      version: 'v1alpha1',
+    },
+  ],
+} as const;
+
+export const com_miloapis_billing_v1alpha1_PaymentMethodSetupLinkListSchema = {
+  description: 'PaymentMethodSetupLinkList is a list of PaymentMethodSetupLink',
+  type: 'object',
+  required: ['items'],
+  properties: {
+    apiVersion: {
+      description:
+        'APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources',
+      type: 'string',
+    },
+    items: {
+      description:
+        'List of paymentmethodsetuplinks. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md',
+      type: 'array',
+      items: {
+        $ref: '#/components/schemas/com.miloapis.billing.v1alpha1.PaymentMethodSetupLink',
+      },
+    },
+    kind: {
+      description:
+        'Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds',
+      type: 'string',
+    },
+    metadata: {
+      description:
+        'Standard list metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds',
+      allOf: [
+        {
+          $ref: '#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ListMeta',
+        },
+      ],
+    },
+  },
+  'x-kubernetes-group-version-kind': [
+    {
+      group: 'billing.miloapis.com',
+      kind: 'PaymentMethodSetupLinkList',
+      version: 'v1alpha1',
+    },
+  ],
+} as const;
+
+export const com_miloapis_billing_v1alpha1_PriceListSchema = {
+  description:
+    'PriceList is the Schema for the pricelists API: what we sell and what it\ncosts, laid out the way the pricing page shows it, with prices taken from\nan Offer.\n\nThe PriceList named "public" is the public price list that the pricing\npage, the portal, datumctl and the assistant read. Every PriceList shows\nthe default Offer: what a new customer is billed.',
+  type: 'object',
+  properties: {
+    apiVersion: {
+      description:
+        'APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources',
+      type: 'string',
+    },
+    kind: {
+      description:
+        'Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds',
+      type: 'string',
+    },
+    metadata: {
+      description:
+        "Standard object's metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata",
+      allOf: [
+        {
+          $ref: '#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ObjectMeta',
+        },
+      ],
+    },
+    spec: {
+      description:
+        "PriceListSpec is the layout and wording of a price list: its sections,\ntheir items, and which of the Offer's prices are left off the page.\n\nNothing in the spec is a rate. A priced item names a ServicePricing in\nthe default Offer, and the controller copies that price into status.\nEditing a PriceList changes what is shown, never what is billed or\nestimated.\n\nA PriceList always shows the default Offer, which is what any new\ncustomer is billed, so anyone signed in may read every PriceList. It\nnever holds an account's own prices.",
+      type: 'object',
+      properties: {
+        hiddenPrices: {
+          description:
+            "HiddenPrices names the Offer's prices that are left off the pricing\npage, the same way an item names its price. Hiding is about the page's\nlayout, not secrecy: a hidden price is still in status.hiddenPrices,\nwith its full price, which everyone who can read the PriceList sees,\nand datumctl, the assistant and estimates use it. A price that mustn't\nbe public doesn't belong in the default Offer.\n\nAn entry that doesn't name one of the default Offer's prices, or names\na usage price by its ServicePricing instead of its meter, hides\nnothing.",
+          type: 'array',
+          maxItems: 256,
+          items: {
+            description:
+              "PriceListPriceSelector names one of the default Offer's prices: a usage\nprice by the meter it bills, a fee by its ServicePricing name.\n\nA usage price is named by its meter because the meter stays the same when\nthe price changes: a new price is a new ServicePricing (compute-vcpu-v2)\nin a new Offer, and an Offer prices each meter only once. So an item\nnamed by meter shows the new rate as soon as the new Offer is the\ndefault, with no edit.\n\nA fee bills no meter, so it can only be named by ServicePricing, and a new\nfee price is a new name. Until staff point the item or hidden entry at the\nnew name, the item is left off the page and the new fee is unlisted, so\nthe Complete condition says so.",
+            type: 'object',
+            properties: {
+              metric: {
+                description:
+                  'Metric is the meter a usage price bills, e.g.\n"compute.datumapis.com/instance/cpu-allocated".',
+                type: 'string',
+                maxLength: 253,
+                minLength: 1,
+              },
+              servicePricing: {
+                description:
+                  "ServicePricing is a fee's ServicePricing name, as the Offer's snapshot\nhas it. Use it only for a OneTime or Recurring fee, which bills no\nmeter, or for a usage price that names no meter.",
+                type: 'string',
+                maxLength: 253,
+                minLength: 1,
+              },
+            },
+            'x-kubernetes-validations': [
+              {
+                rule: 'has(self.metric) != has(self.servicePricing)',
+                message: 'exactly one of metric or servicePricing must be set',
+              },
+            ],
+          },
+          'x-kubernetes-list-type': 'atomic',
+        },
+        sections: {
+          description: "Sections are the page's sections, in the order they're shown.",
+          type: 'array',
+          maxItems: 32,
+          items: {
+            description: 'PriceListSection is one section of the page, such as "Networking".',
+            type: 'object',
+            required: ['name', 'title'],
+            properties: {
+              description: {
+                description: 'Description is shown under the heading. It may hold Markdown links.',
+                type: 'string',
+                maxLength: 1024,
+              },
+              items: {
+                description: "Items are the section's items, in the order they're shown.",
+                type: 'array',
+                maxItems: 64,
+                items: {
+                  description: 'PriceListItem is one row of the page, such as "Egress data".',
+                  type: 'object',
+                  required: ['kind', 'name', 'title'],
+                  properties: {
+                    announcedPrice: {
+                      description:
+                        'AnnouncedPrice is the written price of an Announced item, such as\n"$0.10 per GB". It isn\'t billed, and estimates don\'t price it.',
+                      type: 'string',
+                      maxLength: 128,
+                      minLength: 1,
+                    },
+                    badge: {
+                      description: 'Badge is a short label beside the title, such as "Soon".',
+                      type: 'string',
+                      maxLength: 32,
+                    },
+                    contactUsAbove: {
+                      description:
+                        "ContactUsAbove is the usage, in the price's pricing unit, above which\nthe page says \"Contact us\" in place of the rate. It's wording only:\nusage above it is still billed and estimated at the Offer's rate.",
+                      type: 'string',
+                      maxLength: 32,
+                      pattern: '^(0|[1-9]\\d*)(\\.\\d+)?$',
+                    },
+                    description: {
+                      description:
+                        'Description is shown under the title. It may hold Markdown links.',
+                      type: 'string',
+                      maxLength: 1024,
+                    },
+                    freeLabel: {
+                      description:
+                        'FreeLabel is how a Free item\'s price is written. Defaults to "Free".',
+                      type: 'string',
+                      maxLength: 64,
+                      minLength: 1,
+                    },
+                    kind: {
+                      description:
+                        "Kind says where the item's price comes from: Priced from the Offer,\nAnnounced from announcedPrice, or Free.",
+                      type: 'string',
+                      enum: ['Priced', 'Announced', 'Free'],
+                    },
+                    name: {
+                      description:
+                        "Name identifies the item. It's unique across the whole list and isn't\nshown.",
+                      type: 'string',
+                      maxLength: 63,
+                      minLength: 1,
+                      pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$',
+                    },
+                    price: {
+                      description: "Price names the Offer's price a Priced item shows.",
+                      type: 'object',
+                      properties: {
+                        match: {
+                          description:
+                            'Match narrows the price to the rate for one dimension value, for a\npricing with a rate per value. Unset, every rate is shown.',
+                          type: 'object',
+                          required: ['dimension', 'value'],
+                          properties: {
+                            dimension: {
+                              description:
+                                'Dimension is the label key declared on the monitored resource type\n(e.g. "tier", "region", "model").',
+                              type: 'string',
+                              maxLength: 63,
+                              minLength: 1,
+                            },
+                            value: {
+                              description: 'Value is the dimension value this rate applies to.',
+                              type: 'string',
+                              maxLength: 253,
+                              minLength: 1,
+                            },
+                          },
+                        },
+                        metric: {
+                          description:
+                            'Metric is the meter a usage price bills, e.g.\n"compute.datumapis.com/instance/cpu-allocated".',
+                          type: 'string',
+                          maxLength: 253,
+                          minLength: 1,
+                        },
+                        servicePricing: {
+                          description:
+                            "ServicePricing is a fee's ServicePricing name, as the Offer's snapshot\nhas it. Use it only for a OneTime or Recurring fee, which bills no\nmeter, or for a usage price that names no meter.",
+                          type: 'string',
+                          maxLength: 253,
+                          minLength: 1,
+                        },
+                      },
+                      'x-kubernetes-validations': [
+                        {
+                          rule: 'has(self.metric) != has(self.servicePricing)',
+                          message: 'exactly one of metric or servicePricing must be set',
+                        },
+                      ],
+                    },
+                    priceDisplay: {
+                      description:
+                        'PriceDisplay replaces how a Priced item\'s price is written on the\npage, such as "From $0.03 per GB". The exact price is still given\nbeside it.',
+                      type: 'string',
+                      maxLength: 128,
+                    },
+                    title: {
+                      description: "Title is the item's name on the page.",
+                      type: 'string',
+                      maxLength: 128,
+                      minLength: 1,
+                    },
+                    tooltip: {
+                      description: "Tooltip is the item's help text.",
+                      type: 'string',
+                      maxLength: 1024,
+                    },
+                  },
+                  'x-kubernetes-validations': [
+                    {
+                      rule: "self.kind == 'Priced' ? has(self.price) : !has(self.price)",
+                      message: 'price is required for a Priced item and not allowed otherwise',
+                    },
+                    {
+                      rule: "self.kind == 'Announced' ? has(self.announcedPrice) : !has(self.announcedPrice)",
+                      message:
+                        'announcedPrice is required for an Announced item and not allowed otherwise',
+                    },
+                    {
+                      rule: "!has(self.freeLabel) || self.kind == 'Free'",
+                      message: 'freeLabel is only allowed on a Free item',
+                    },
+                    {
+                      rule: "!has(self.contactUsAbove) || self.kind == 'Priced'",
+                      message: 'contactUsAbove is only allowed on a Priced item',
+                    },
+                    {
+                      rule: "!has(self.priceDisplay) || self.kind == 'Priced'",
+                      message: 'priceDisplay is only allowed on a Priced item',
+                    },
+                  ],
+                },
+                'x-kubernetes-list-map-keys': ['name'],
+                'x-kubernetes-list-type': 'map',
+              },
+              name: {
+                description: "Name identifies the section. It isn't shown.",
+                type: 'string',
+                maxLength: 63,
+                minLength: 1,
+                pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$',
+              },
+              title: {
+                description: "Title is the section's heading.",
+                type: 'string',
+                maxLength: 128,
+                minLength: 1,
+              },
+            },
+          },
+          'x-kubernetes-list-map-keys': ['name'],
+          'x-kubernetes-list-type': 'map',
+        },
+      },
+    },
+    status: {
+      description:
+        "PriceListStatus is the price list as readers get it: the page's sections\nand items with the Offer's prices filled in.",
+      type: 'object',
+      properties: {
+        conditions: {
+          description:
+            "Conditions are Ready, which is False while the Offer can't be read\n(the last prices are kept), and Complete, which is False while a\nprice is unlisted or an item has no price.",
+          type: 'array',
+          items: {
+            description:
+              'Condition contains details for one aspect of the current state of this API Resource.',
+            type: 'object',
+            required: ['lastTransitionTime', 'message', 'reason', 'status', 'type'],
+            properties: {
+              lastTransitionTime: {
+                description:
+                  'lastTransitionTime is the last time the condition transitioned from one status to another.\nThis should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.',
+                type: 'string',
+                format: 'date-time',
+              },
+              message: {
+                description:
+                  'message is a human readable message indicating details about the transition.\nThis may be an empty string.',
+                type: 'string',
+                maxLength: 32768,
+              },
+              observedGeneration: {
+                description:
+                  'observedGeneration represents the .metadata.generation that the condition was set based upon.\nFor instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date\nwith respect to the current state of the instance.',
+                type: 'integer',
+                format: 'int64',
+                minimum: 0,
+              },
+              reason: {
+                description:
+                  "reason contains a programmatic identifier indicating the reason for the condition's last transition.\nProducers of specific condition types may define expected values and meanings for this field,\nand whether the values are considered a guaranteed API.\nThe value should be a CamelCase string.\nThis field may not be empty.",
+                type: 'string',
+                maxLength: 1024,
+                minLength: 1,
+                pattern: '^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$',
+              },
+              status: {
+                description: 'status of the condition, one of True, False, Unknown.',
+                type: 'string',
+                enum: ['True', 'False', 'Unknown'],
+              },
+              type: {
+                description: 'type of condition in CamelCase or in foo.example.com/CamelCase.',
+                type: 'string',
+                maxLength: 316,
+                pattern:
+                  '^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$',
+              },
+            },
+          },
+          'x-kubernetes-list-map-keys': ['type'],
+          'x-kubernetes-list-type': 'map',
+        },
+        hiddenPrices: {
+          description:
+            "HiddenPrices are the Offer's prices left off the page, resolved in\nfull like a shown item's price. They're still billed, estimates price\nthem, and everyone who can read the PriceList sees them.",
+          type: 'array',
+          items: {
+            description:
+              "PriceListPrice is one of the Offer's prices, exactly and as written.\nAmounts and rates are decimal strings in currency, never rounded.",
+            type: 'object',
+            required: ['chargeType', 'currency', 'servicePricing'],
+            properties: {
+              amount: {
+                description: "Amount is a fee's amount for one, as a decimal string.",
+                type: 'string',
+              },
+              chargeType: {
+                description: 'ChargeType distinguishes how a ServicePricing is billed.',
+                type: 'string',
+                enum: ['Usage', 'OneTime', 'Recurring'],
+              },
+              currency: {
+                description: 'Currency is the ISO 4217 code every amount is in.',
+                type: 'string',
+              },
+              discountPercentage: {
+                description:
+                  "DiscountPercentage is the Offer's whole-number discount on the price.\nThe price is before it.",
+                type: 'integer',
+                format: 'int32',
+              },
+              display: {
+                description:
+                  'Display is the price written for people, e.g. "$1.00 per million\nrequests" or "$1,200 / month". Unset when the price has tiers or a\nrate per dimension value: each rate and tier has its own.',
+                type: 'string',
+              },
+              displayName: {
+                description: "DisplayName is the price's name as invoices show it.",
+                type: 'string',
+              },
+              interval: {
+                description: "Interval is a recurring fee's cadence.",
+                type: 'string',
+                enum: ['monthly', 'quarterly', 'annual'],
+              },
+              metric: {
+                description: 'Metric is the meter a usage price bills.',
+                type: 'string',
+              },
+              perHour: {
+                description: 'PerHour is a per-second rate again per hour, written for people.',
+                type: 'string',
+              },
+              pricingUnit: {
+                description: 'PricingUnit is what a usage rate is per, e.g. "GB" or "vcpu-hour".',
+                type: 'string',
+              },
+              quantity: {
+                description: 'Quantity is how many of a fee are charged.',
+                type: 'integer',
+                format: 'int32',
+              },
+              rates: {
+                description: "Rates are a usage price's rates, in the order billing tries them.",
+                type: 'array',
+                items: {
+                  description: 'PriceListRate is one usage rate.',
+                  type: 'object',
+                  properties: {
+                    display: {
+                      description: 'Display is a flat rate written for people.',
+                      type: 'string',
+                    },
+                    flat: {
+                      description: 'Flat is a flat rate per pricing unit, as a decimal string.',
+                      type: 'string',
+                    },
+                    for: {
+                      description:
+                        'For says which usage the rate is for, e.g. "region: us-east", or\n"Everything else" after matched rates.',
+                      type: 'string',
+                    },
+                    match: {
+                      description:
+                        'Match is the dimension value the rate is for. Unset on the rate for\neverything else.',
+                      type: 'object',
+                      required: ['dimension', 'value'],
+                      properties: {
+                        dimension: {
+                          description:
+                            'Dimension is the label key declared on the monitored resource type\n(e.g. "tier", "region", "model").',
+                          type: 'string',
+                          maxLength: 63,
+                          minLength: 1,
+                        },
+                        value: {
+                          description: 'Value is the dimension value this rate applies to.',
+                          type: 'string',
+                          maxLength: 253,
+                          minLength: 1,
+                        },
+                      },
+                    },
+                    perHour: {
+                      description: 'PerHour is a per-second flat rate again per hour.',
+                      type: 'string',
+                    },
+                    tiers: {
+                      description:
+                        'Tiers are graduated bands, counted across the billing account each\nmonth.',
+                      type: 'array',
+                      items: {
+                        description: 'PriceListTier is one graduated band.',
+                        type: 'object',
+                        required: ['display', 'from', 'range', 'rate'],
+                        properties: {
+                          display: {
+                            description:
+                              'Display is the rate written for people, e.g. "$0.05 per GB" or\n"Free".',
+                            type: 'string',
+                          },
+                          from: {
+                            description:
+                              "From is the band's inclusive lower bound in pricing units.",
+                            type: 'string',
+                          },
+                          perHour: {
+                            description: 'PerHour is a per-second rate again per hour.',
+                            type: 'string',
+                          },
+                          range: {
+                            description:
+                              'Range is the band written for people, e.g. "200 GB – 10 TB".',
+                            type: 'string',
+                          },
+                          rate: {
+                            description:
+                              'Rate is the band\'s rate per pricing unit, as a decimal string. "0"\nis a free allowance.',
+                            type: 'string',
+                          },
+                          upTo: {
+                            description:
+                              "UpTo is the band's exclusive upper bound. Unset on the last band.",
+                            type: 'string',
+                          },
+                        },
+                      },
+                      'x-kubernetes-list-type': 'atomic',
+                    },
+                  },
+                },
+                'x-kubernetes-list-type': 'atomic',
+              },
+              servicePricing: {
+                description: "ServicePricing is the price's ServicePricing name.",
+                type: 'string',
+              },
+              serviceRef: {
+                description: 'ServiceRef is the service the price is for.',
+                type: 'string',
+              },
+            },
+          },
+          'x-kubernetes-list-type': 'atomic',
+        },
+        itemsWithoutPrice: {
+          description:
+            "ItemsWithoutPrice are the Priced items whose price can't be shown,\nwith why. They're left off the page until staff fix them.",
+          type: 'array',
+          items: {
+            description: 'PriceListItemWithoutPrice is a Priced item left off the page.',
+            type: 'object',
+            required: ['item', 'reason'],
+            properties: {
+              item: {
+                description: "Item is the item's name.",
+                type: 'string',
+              },
+              reason: {
+                description:
+                  'Reason says why, e.g. "the default Offer has no price for metric\ncompute.datumapis.com/instance/cpu-allocated".',
+                type: 'string',
+              },
+            },
+          },
+          'x-kubernetes-list-map-keys': ['item'],
+          'x-kubernetes-list-type': 'map',
+        },
+        observedGeneration: {
+          description:
+            "ObservedGeneration is the generation the sections, prices and Complete\ncondition were resolved from. While the default Offer can't be read\n(Ready is False) an edit to the spec isn't resolved, so this stays at\nthe last generation that was, and the page keeps showing that layout.",
+          type: 'integer',
+          format: 'int64',
+        },
+        offerRef: {
+          description: 'OfferRef is the default Offer the prices came from.',
+          type: 'object',
+          required: ['name'],
+          properties: {
+            name: {
+              description: 'Name of the Offer.',
+              type: 'string',
+              maxLength: 253,
+              minLength: 1,
+            },
+          },
+        },
+        resolvedAt: {
+          description: "ResolvedAt is when the list's prices or layout last changed.",
+          type: 'string',
+          format: 'date-time',
+        },
+        sections: {
+          description:
+            "Sections are the page's sections and items, ready to show. An item\nwhose price the Offer no longer has is left out and listed in\nitemsWithoutPrice.",
+          type: 'array',
+          items: {
+            description: 'PriceListSectionStatus is a section with its items resolved.',
+            type: 'object',
+            required: ['name', 'title'],
+            properties: {
+              description: {
+                type: 'string',
+              },
+              items: {
+                type: 'array',
+                items: {
+                  description: "PriceListItemStatus is an item as it's shown.",
+                  type: 'object',
+                  required: ['display', 'kind', 'name', 'title'],
+                  properties: {
+                    badge: {
+                      type: 'string',
+                    },
+                    contactUsAbove: {
+                      description:
+                        'ContactUsAbove is the usage above which the page says "Contact us",\nin the price\'s pricing unit. Usage above it is still billed at the\nOffer\'s rate.',
+                      type: 'string',
+                    },
+                    contactUsNote: {
+                      description:
+                        'ContactUsNote says it for people, e.g. "Above 100 TB a month: contact\nus for volume pricing."',
+                      type: 'string',
+                    },
+                    description: {
+                      type: 'string',
+                    },
+                    display: {
+                      description:
+                        "Display is the price as the page writes it: the Offer's price, the\nitem's priceDisplay, an announced price, or the free label.",
+                      type: 'string',
+                    },
+                    kind: {
+                      description: "PriceListItemKind says where an item's price comes from.",
+                      type: 'string',
+                      enum: ['Priced', 'Announced', 'Free'],
+                    },
+                    name: {
+                      type: 'string',
+                    },
+                    notBilled: {
+                      description:
+                        "NotBilled is true for an Announced item: its price isn't charged\nyet, and estimates don't price it.",
+                      type: 'boolean',
+                    },
+                    price: {
+                      description: "Price is the Offer's price, for a Priced item.",
+                      type: 'object',
+                      required: ['chargeType', 'currency', 'servicePricing'],
+                      properties: {
+                        amount: {
+                          description: "Amount is a fee's amount for one, as a decimal string.",
+                          type: 'string',
+                        },
+                        chargeType: {
+                          description: 'ChargeType distinguishes how a ServicePricing is billed.',
+                          type: 'string',
+                          enum: ['Usage', 'OneTime', 'Recurring'],
+                        },
+                        currency: {
+                          description: 'Currency is the ISO 4217 code every amount is in.',
+                          type: 'string',
+                        },
+                        discountPercentage: {
+                          description:
+                            "DiscountPercentage is the Offer's whole-number discount on the price.\nThe price is before it.",
+                          type: 'integer',
+                          format: 'int32',
+                        },
+                        display: {
+                          description:
+                            'Display is the price written for people, e.g. "$1.00 per million\nrequests" or "$1,200 / month". Unset when the price has tiers or a\nrate per dimension value: each rate and tier has its own.',
+                          type: 'string',
+                        },
+                        displayName: {
+                          description: "DisplayName is the price's name as invoices show it.",
+                          type: 'string',
+                        },
+                        interval: {
+                          description: "Interval is a recurring fee's cadence.",
+                          type: 'string',
+                          enum: ['monthly', 'quarterly', 'annual'],
+                        },
+                        metric: {
+                          description: 'Metric is the meter a usage price bills.',
+                          type: 'string',
+                        },
+                        perHour: {
+                          description:
+                            'PerHour is a per-second rate again per hour, written for people.',
+                          type: 'string',
+                        },
+                        pricingUnit: {
+                          description:
+                            'PricingUnit is what a usage rate is per, e.g. "GB" or "vcpu-hour".',
+                          type: 'string',
+                        },
+                        quantity: {
+                          description: 'Quantity is how many of a fee are charged.',
+                          type: 'integer',
+                          format: 'int32',
+                        },
+                        rates: {
+                          description:
+                            "Rates are a usage price's rates, in the order billing tries them.",
+                          type: 'array',
+                          items: {
+                            description: 'PriceListRate is one usage rate.',
+                            type: 'object',
+                            properties: {
+                              display: {
+                                description: 'Display is a flat rate written for people.',
+                                type: 'string',
+                              },
+                              flat: {
+                                description:
+                                  'Flat is a flat rate per pricing unit, as a decimal string.',
+                                type: 'string',
+                              },
+                              for: {
+                                description:
+                                  'For says which usage the rate is for, e.g. "region: us-east", or\n"Everything else" after matched rates.',
+                                type: 'string',
+                              },
+                              match: {
+                                description:
+                                  'Match is the dimension value the rate is for. Unset on the rate for\neverything else.',
+                                type: 'object',
+                                required: ['dimension', 'value'],
+                                properties: {
+                                  dimension: {
+                                    description:
+                                      'Dimension is the label key declared on the monitored resource type\n(e.g. "tier", "region", "model").',
+                                    type: 'string',
+                                    maxLength: 63,
+                                    minLength: 1,
+                                  },
+                                  value: {
+                                    description:
+                                      'Value is the dimension value this rate applies to.',
+                                    type: 'string',
+                                    maxLength: 253,
+                                    minLength: 1,
+                                  },
+                                },
+                              },
+                              perHour: {
+                                description: 'PerHour is a per-second flat rate again per hour.',
+                                type: 'string',
+                              },
+                              tiers: {
+                                description:
+                                  'Tiers are graduated bands, counted across the billing account each\nmonth.',
+                                type: 'array',
+                                items: {
+                                  description: 'PriceListTier is one graduated band.',
+                                  type: 'object',
+                                  required: ['display', 'from', 'range', 'rate'],
+                                  properties: {
+                                    display: {
+                                      description:
+                                        'Display is the rate written for people, e.g. "$0.05 per GB" or\n"Free".',
+                                      type: 'string',
+                                    },
+                                    from: {
+                                      description:
+                                        "From is the band's inclusive lower bound in pricing units.",
+                                      type: 'string',
+                                    },
+                                    perHour: {
+                                      description: 'PerHour is a per-second rate again per hour.',
+                                      type: 'string',
+                                    },
+                                    range: {
+                                      description:
+                                        'Range is the band written for people, e.g. "200 GB – 10 TB".',
+                                      type: 'string',
+                                    },
+                                    rate: {
+                                      description:
+                                        'Rate is the band\'s rate per pricing unit, as a decimal string. "0"\nis a free allowance.',
+                                      type: 'string',
+                                    },
+                                    upTo: {
+                                      description:
+                                        "UpTo is the band's exclusive upper bound. Unset on the last band.",
+                                      type: 'string',
+                                    },
+                                  },
+                                },
+                                'x-kubernetes-list-type': 'atomic',
+                              },
+                            },
+                          },
+                          'x-kubernetes-list-type': 'atomic',
+                        },
+                        servicePricing: {
+                          description: "ServicePricing is the price's ServicePricing name.",
+                          type: 'string',
+                        },
+                        serviceRef: {
+                          description: 'ServiceRef is the service the price is for.',
+                          type: 'string',
+                        },
+                      },
+                    },
+                    title: {
+                      type: 'string',
+                    },
+                    tooltip: {
+                      type: 'string',
+                    },
+                  },
+                },
+              },
+              name: {
+                type: 'string',
+              },
+              title: {
+                type: 'string',
+              },
+            },
+          },
+          'x-kubernetes-list-type': 'atomic',
+        },
+        unlistedPrices: {
+          description:
+            "UnlistedPrices are the Offer's prices that no item shows and that\naren't hidden. They're billed but off the page until staff add an\nitem for them or hide them.",
+          type: 'array',
+          items: {
+            description:
+              'PriceListUnlistedPrice is a price in the Offer that the page neither shows\nnor hides, or shows only some of the rates of.',
+            type: 'object',
+            required: ['servicePricing'],
+            properties: {
+              displayName: {
+                description: "DisplayName is the price's name as invoices show it.",
+                type: 'string',
+              },
+              metric: {
+                description:
+                  "Metric is the meter a usage price bills. Name it in an item's price\nor in hiddenPrices.",
+                type: 'string',
+              },
+              servicePricing: {
+                description: "ServicePricing is the price's ServicePricing name in the Offer.",
+                type: 'string',
+              },
+              unshownRates: {
+                description:
+                  'UnshownRates are the rates no item shows, when items show the price\nonly for some dimension values through price.match. Empty when no item\nshows the price at all. Add an item for each, or show the whole price\nwith an item that sets no match.',
+                type: 'array',
+                items: {
+                  description: 'PriceListUnshownRate is one rate of a price that no item shows.',
+                  type: 'object',
+                  properties: {
+                    match: {
+                      description:
+                        'Match is the dimension value the rate applies to. Unset for the rate\nthat applies to every value no other rate matches.',
+                      type: 'object',
+                      required: ['dimension', 'value'],
+                      properties: {
+                        dimension: {
+                          description:
+                            'Dimension is the label key declared on the monitored resource type\n(e.g. "tier", "region", "model").',
+                          type: 'string',
+                          maxLength: 63,
+                          minLength: 1,
+                        },
+                        value: {
+                          description: 'Value is the dimension value this rate applies to.',
+                          type: 'string',
+                          maxLength: 253,
+                          minLength: 1,
+                        },
+                      },
+                    },
+                  },
+                },
+                'x-kubernetes-list-type': 'atomic',
+              },
+            },
+          },
+          'x-kubernetes-list-type': 'atomic',
+        },
+      },
+    },
+  },
+  'x-kubernetes-group-version-kind': [
+    {
+      group: 'billing.miloapis.com',
+      kind: 'PriceList',
+      version: 'v1alpha1',
+    },
+  ],
+} as const;
+
+export const com_miloapis_billing_v1alpha1_PriceListListSchema = {
+  description: 'PriceListList is a list of PriceList',
+  type: 'object',
+  required: ['items'],
+  properties: {
+    apiVersion: {
+      description:
+        'APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources',
+      type: 'string',
+    },
+    items: {
+      description:
+        'List of pricelists. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md',
+      type: 'array',
+      items: {
+        $ref: '#/components/schemas/com.miloapis.billing.v1alpha1.PriceList',
+      },
+    },
+    kind: {
+      description:
+        'Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds',
+      type: 'string',
+    },
+    metadata: {
+      description:
+        'Standard list metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds',
+      allOf: [
+        {
+          $ref: '#/components/schemas/io.k8s.apimachinery.pkg.apis.meta.v1.ListMeta',
+        },
+      ],
+    },
+  },
+  'x-kubernetes-group-version-kind': [
+    {
+      group: 'billing.miloapis.com',
+      kind: 'PriceListList',
+      version: 'v1alpha1',
+    },
+  ],
+} as const;
+
 export const com_miloapis_billing_v1alpha1_ServicePricingSchema = {
   description:
     'ServicePricing is the Schema for the servicepricings API. One resource\nper price: a rate for one meter, or a fixed charge. Kept in GitOps and\napplied to milo-system.',
@@ -4425,6 +6529,12 @@ export const com_miloapis_billing_v1alpha1_ServicePricingSchema = {
           default: 'USD',
           pattern: '^USD$',
         },
+        description: {
+          description:
+            "Description says what the price is for, in a sentence or two, for\ncustomers and staff: the portals show it with the item, and it's the\ndescription of the price's Product in Stripe. It isn't printed on\ninvoice lines.",
+          type: 'string',
+          maxLength: 1000,
+        },
         displayName: {
           description: 'DisplayName is a human-readable label for invoices and portals.',
           type: 'string',
@@ -4441,6 +6551,12 @@ export const com_miloapis_billing_v1alpha1_ServicePricingSchema = {
             'Metric is the meterName of the MeterDefinition a Usage pricing\nselects (e.g. "compute.datumapis.com/instance/cpu-allocated").\nRequired when chargeType is Usage. The meter must exist and not be\nRetired, and serviceRef must name the service that owns it.',
           type: 'string',
           maxLength: 253,
+        },
+        notes: {
+          description:
+            "Notes are for staff and finance only: how the price was agreed, what\nit covers, who to ask. They're never shown to customers, and they\naren't copied into an Offer's snapshot, which customers can read.",
+          type: 'string',
+          maxLength: 2000,
         },
         pricingUnit: {
           description:

@@ -36,6 +36,9 @@ import type {
   CreateBillingMiloapisComV1Alpha1NamespacedCreditGrantErrors,
   CreateBillingMiloapisComV1Alpha1NamespacedCreditGrantResponses,
   CreateBillingMiloapisComV1Alpha1NamespacedInvoiceData,
+  CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData,
+  CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
   CreateBillingMiloapisComV1Alpha1NamespacedInvoiceErrors,
   CreateBillingMiloapisComV1Alpha1NamespacedInvoiceRequestData,
   CreateBillingMiloapisComV1Alpha1NamespacedInvoiceRequestErrors,
@@ -44,6 +47,9 @@ import type {
   CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodData,
   CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodErrors,
   CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodResponses,
+  CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData,
+  CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
   CreateBillingMiloapisComV1Alpha1NamespacedServicePricingData,
   CreateBillingMiloapisComV1Alpha1NamespacedServicePricingErrors,
   CreateBillingMiloapisComV1Alpha1NamespacedServicePricingResponses,
@@ -53,6 +59,9 @@ import type {
   CreateBillingMiloapisComV1Alpha1PaymentMethodClassData,
   CreateBillingMiloapisComV1Alpha1PaymentMethodClassErrors,
   CreateBillingMiloapisComV1Alpha1PaymentMethodClassResponses,
+  CreateBillingMiloapisComV1Alpha1PriceListData,
+  CreateBillingMiloapisComV1Alpha1PriceListErrors,
+  CreateBillingMiloapisComV1Alpha1PriceListResponses,
   DeleteBillingMiloapisComV1Alpha1CollectionMeterDefinitionData,
   DeleteBillingMiloapisComV1Alpha1CollectionMeterDefinitionErrors,
   DeleteBillingMiloapisComV1Alpha1CollectionMeterDefinitionResponses,
@@ -81,6 +90,9 @@ import type {
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedCreditGrantErrors,
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedCreditGrantResponses,
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceData,
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftData,
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftErrors,
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftResponses,
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceErrors,
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceRequestData,
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceRequestErrors,
@@ -89,6 +101,9 @@ import type {
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodData,
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodErrors,
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodResponses,
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkData,
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkErrors,
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkResponses,
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedServicePricingData,
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedServicePricingErrors,
   DeleteBillingMiloapisComV1Alpha1CollectionNamespacedServicePricingResponses,
@@ -98,6 +113,9 @@ import type {
   DeleteBillingMiloapisComV1Alpha1CollectionPaymentMethodClassData,
   DeleteBillingMiloapisComV1Alpha1CollectionPaymentMethodClassErrors,
   DeleteBillingMiloapisComV1Alpha1CollectionPaymentMethodClassResponses,
+  DeleteBillingMiloapisComV1Alpha1CollectionPriceListData,
+  DeleteBillingMiloapisComV1Alpha1CollectionPriceListErrors,
+  DeleteBillingMiloapisComV1Alpha1CollectionPriceListResponses,
   DeleteBillingMiloapisComV1Alpha1MeterDefinitionData,
   DeleteBillingMiloapisComV1Alpha1MeterDefinitionErrors,
   DeleteBillingMiloapisComV1Alpha1MeterDefinitionResponses,
@@ -126,6 +144,9 @@ import type {
   DeleteBillingMiloapisComV1Alpha1NamespacedCreditGrantErrors,
   DeleteBillingMiloapisComV1Alpha1NamespacedCreditGrantResponses,
   DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceData,
+  DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData,
+  DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
   DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceErrors,
   DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceRequestData,
   DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceRequestErrors,
@@ -134,6 +155,9 @@ import type {
   DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodData,
   DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodErrors,
   DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodResponses,
+  DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData,
+  DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
   DeleteBillingMiloapisComV1Alpha1NamespacedServicePricingData,
   DeleteBillingMiloapisComV1Alpha1NamespacedServicePricingErrors,
   DeleteBillingMiloapisComV1Alpha1NamespacedServicePricingResponses,
@@ -143,6 +167,9 @@ import type {
   DeleteBillingMiloapisComV1Alpha1PaymentMethodClassData,
   DeleteBillingMiloapisComV1Alpha1PaymentMethodClassErrors,
   DeleteBillingMiloapisComV1Alpha1PaymentMethodClassResponses,
+  DeleteBillingMiloapisComV1Alpha1PriceListData,
+  DeleteBillingMiloapisComV1Alpha1PriceListErrors,
+  DeleteBillingMiloapisComV1Alpha1PriceListResponses,
   ListBillingMiloapisComV1Alpha1BillingAccountBindingForAllNamespacesData,
   ListBillingMiloapisComV1Alpha1BillingAccountBindingForAllNamespacesErrors,
   ListBillingMiloapisComV1Alpha1BillingAccountBindingForAllNamespacesResponses,
@@ -164,6 +191,9 @@ import type {
   ListBillingMiloapisComV1Alpha1CreditGrantForAllNamespacesData,
   ListBillingMiloapisComV1Alpha1CreditGrantForAllNamespacesErrors,
   ListBillingMiloapisComV1Alpha1CreditGrantForAllNamespacesResponses,
+  ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesData,
+  ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesErrors,
+  ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesResponses,
   ListBillingMiloapisComV1Alpha1InvoiceForAllNamespacesData,
   ListBillingMiloapisComV1Alpha1InvoiceForAllNamespacesErrors,
   ListBillingMiloapisComV1Alpha1InvoiceForAllNamespacesResponses,
@@ -198,6 +228,9 @@ import type {
   ListBillingMiloapisComV1Alpha1NamespacedCreditGrantErrors,
   ListBillingMiloapisComV1Alpha1NamespacedCreditGrantResponses,
   ListBillingMiloapisComV1Alpha1NamespacedInvoiceData,
+  ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData,
+  ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
   ListBillingMiloapisComV1Alpha1NamespacedInvoiceErrors,
   ListBillingMiloapisComV1Alpha1NamespacedInvoiceRequestData,
   ListBillingMiloapisComV1Alpha1NamespacedInvoiceRequestErrors,
@@ -206,6 +239,9 @@ import type {
   ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodData,
   ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodErrors,
   ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodResponses,
+  ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData,
+  ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
   ListBillingMiloapisComV1Alpha1NamespacedServicePricingData,
   ListBillingMiloapisComV1Alpha1NamespacedServicePricingErrors,
   ListBillingMiloapisComV1Alpha1NamespacedServicePricingResponses,
@@ -218,6 +254,12 @@ import type {
   ListBillingMiloapisComV1Alpha1PaymentMethodForAllNamespacesData,
   ListBillingMiloapisComV1Alpha1PaymentMethodForAllNamespacesErrors,
   ListBillingMiloapisComV1Alpha1PaymentMethodForAllNamespacesResponses,
+  ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesData,
+  ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesErrors,
+  ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesResponses,
+  ListBillingMiloapisComV1Alpha1PriceListData,
+  ListBillingMiloapisComV1Alpha1PriceListErrors,
+  ListBillingMiloapisComV1Alpha1PriceListResponses,
   ListBillingMiloapisComV1Alpha1ServicePricingForAllNamespacesData,
   ListBillingMiloapisComV1Alpha1ServicePricingForAllNamespacesErrors,
   ListBillingMiloapisComV1Alpha1ServicePricingForAllNamespacesResponses,
@@ -273,6 +315,12 @@ import type {
   PatchBillingMiloapisComV1Alpha1NamespacedCreditGrantStatusErrors,
   PatchBillingMiloapisComV1Alpha1NamespacedCreditGrantStatusResponses,
   PatchBillingMiloapisComV1Alpha1NamespacedInvoiceData,
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData,
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusData,
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors,
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses,
   PatchBillingMiloapisComV1Alpha1NamespacedInvoiceErrors,
   PatchBillingMiloapisComV1Alpha1NamespacedInvoiceRequestData,
   PatchBillingMiloapisComV1Alpha1NamespacedInvoiceRequestErrors,
@@ -287,6 +335,12 @@ import type {
   PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodData,
   PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodErrors,
   PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodResponses,
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData,
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusData,
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors,
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses,
   PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusData,
   PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusErrors,
   PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusResponses,
@@ -308,6 +362,12 @@ import type {
   PatchBillingMiloapisComV1Alpha1PaymentMethodClassStatusData,
   PatchBillingMiloapisComV1Alpha1PaymentMethodClassStatusErrors,
   PatchBillingMiloapisComV1Alpha1PaymentMethodClassStatusResponses,
+  PatchBillingMiloapisComV1Alpha1PriceListData,
+  PatchBillingMiloapisComV1Alpha1PriceListErrors,
+  PatchBillingMiloapisComV1Alpha1PriceListResponses,
+  PatchBillingMiloapisComV1Alpha1PriceListStatusData,
+  PatchBillingMiloapisComV1Alpha1PriceListStatusErrors,
+  PatchBillingMiloapisComV1Alpha1PriceListStatusResponses,
   ReadBillingMiloapisComV1Alpha1MeterDefinitionData,
   ReadBillingMiloapisComV1Alpha1MeterDefinitionErrors,
   ReadBillingMiloapisComV1Alpha1MeterDefinitionResponses,
@@ -360,6 +420,12 @@ import type {
   ReadBillingMiloapisComV1Alpha1NamespacedCreditGrantStatusErrors,
   ReadBillingMiloapisComV1Alpha1NamespacedCreditGrantStatusResponses,
   ReadBillingMiloapisComV1Alpha1NamespacedInvoiceData,
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData,
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusData,
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors,
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses,
   ReadBillingMiloapisComV1Alpha1NamespacedInvoiceErrors,
   ReadBillingMiloapisComV1Alpha1NamespacedInvoiceRequestData,
   ReadBillingMiloapisComV1Alpha1NamespacedInvoiceRequestErrors,
@@ -374,6 +440,12 @@ import type {
   ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodData,
   ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodErrors,
   ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodResponses,
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData,
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusData,
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors,
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses,
   ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusData,
   ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusErrors,
   ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusResponses,
@@ -395,6 +467,12 @@ import type {
   ReadBillingMiloapisComV1Alpha1PaymentMethodClassStatusData,
   ReadBillingMiloapisComV1Alpha1PaymentMethodClassStatusErrors,
   ReadBillingMiloapisComV1Alpha1PaymentMethodClassStatusResponses,
+  ReadBillingMiloapisComV1Alpha1PriceListData,
+  ReadBillingMiloapisComV1Alpha1PriceListErrors,
+  ReadBillingMiloapisComV1Alpha1PriceListResponses,
+  ReadBillingMiloapisComV1Alpha1PriceListStatusData,
+  ReadBillingMiloapisComV1Alpha1PriceListStatusErrors,
+  ReadBillingMiloapisComV1Alpha1PriceListStatusResponses,
   ReplaceBillingMiloapisComV1Alpha1MeterDefinitionData,
   ReplaceBillingMiloapisComV1Alpha1MeterDefinitionErrors,
   ReplaceBillingMiloapisComV1Alpha1MeterDefinitionResponses,
@@ -447,6 +525,12 @@ import type {
   ReplaceBillingMiloapisComV1Alpha1NamespacedCreditGrantStatusErrors,
   ReplaceBillingMiloapisComV1Alpha1NamespacedCreditGrantStatusResponses,
   ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceData,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusData,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses,
   ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceErrors,
   ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceRequestData,
   ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceRequestErrors,
@@ -461,6 +545,12 @@ import type {
   ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodData,
   ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodErrors,
   ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodResponses,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusData,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses,
   ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusData,
   ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusErrors,
   ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusResponses,
@@ -482,6 +572,12 @@ import type {
   ReplaceBillingMiloapisComV1Alpha1PaymentMethodClassStatusData,
   ReplaceBillingMiloapisComV1Alpha1PaymentMethodClassStatusErrors,
   ReplaceBillingMiloapisComV1Alpha1PaymentMethodClassStatusResponses,
+  ReplaceBillingMiloapisComV1Alpha1PriceListData,
+  ReplaceBillingMiloapisComV1Alpha1PriceListErrors,
+  ReplaceBillingMiloapisComV1Alpha1PriceListResponses,
+  ReplaceBillingMiloapisComV1Alpha1PriceListStatusData,
+  ReplaceBillingMiloapisComV1Alpha1PriceListStatusErrors,
+  ReplaceBillingMiloapisComV1Alpha1PriceListStatusResponses,
 } from './types.gen';
 
 export type Options<
@@ -642,6 +738,24 @@ export const listBillingMiloapisComV1Alpha1CreditGrantForAllNamespaces = <
     ListBillingMiloapisComV1Alpha1CreditGrantForAllNamespacesErrors,
     ThrowOnError
   >({ url: '/apis/billing.miloapis.com/v1alpha1/creditgrants', ...options });
+
+/**
+ * list objects of kind InvoiceDraft
+ */
+export const listBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespaces = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesData, ThrowOnError>
+): RequestResult<
+  ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesResponses,
+  ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesResponses,
+    ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesErrors,
+    ThrowOnError
+  >({ url: '/apis/billing.miloapis.com/v1alpha1/invoicedrafts', ...options });
 
 /**
  * list objects of kind InvoiceRequest
@@ -2792,6 +2906,243 @@ export const replaceBillingMiloapisComV1Alpha1NamespacedCreditGrantStatus = <
   });
 
 /**
+ * delete collection of InvoiceDraft
+ */
+export const deleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraft = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftData,
+    ThrowOnError
+  >
+): RequestResult<
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftResponses,
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftResponses,
+    DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts',
+    ...options,
+  });
+
+/**
+ * list objects of kind InvoiceDraft
+ */
+export const listBillingMiloapisComV1Alpha1NamespacedInvoiceDraft = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData, ThrowOnError>
+): RequestResult<
+  ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+  ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+    ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts',
+    ...options,
+  });
+
+/**
+ * create an InvoiceDraft
+ */
+export const createBillingMiloapisComV1Alpha1NamespacedInvoiceDraft = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData, ThrowOnError>
+): RequestResult<
+  CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+  CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+    CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * delete an InvoiceDraft
+ */
+export const deleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraft = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData, ThrowOnError>
+): RequestResult<
+  DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+  DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+    DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * read the specified InvoiceDraft
+ */
+export const readBillingMiloapisComV1Alpha1NamespacedInvoiceDraft = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData, ThrowOnError>
+): RequestResult<
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+    ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}',
+    ...options,
+  });
+
+/**
+ * partially update the specified InvoiceDraft
+ */
+export const patchBillingMiloapisComV1Alpha1NamespacedInvoiceDraft = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData, ThrowOnError>
+): RequestResult<
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+    PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json-patch+json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * replace the specified InvoiceDraft
+ */
+export const replaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraft = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData, ThrowOnError>
+): RequestResult<
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses,
+    ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * read status of the specified InvoiceDraft
+ */
+export const readBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatus = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusData, ThrowOnError>
+): RequestResult<
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses,
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses,
+    ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}/status',
+    ...options,
+  });
+
+/**
+ * partially update status of the specified InvoiceDraft
+ */
+export const patchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatus = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusData, ThrowOnError>
+): RequestResult<
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses,
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses,
+    PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}/status',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json-patch+json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * replace status of the specified InvoiceDraft
+ */
+export const replaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatus = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusData, ThrowOnError>
+): RequestResult<
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses,
+    ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}/status',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
  * delete collection of InvoiceRequest
  */
 export const deleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceRequest = <
@@ -3497,6 +3848,264 @@ export const replaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatus = <
   });
 
 /**
+ * delete collection of PaymentMethodSetupLink
+ */
+export const deleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLink = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkData,
+    ThrowOnError
+  >
+): RequestResult<
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkResponses,
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkResponses,
+    DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks',
+    ...options,
+  });
+
+/**
+ * list objects of kind PaymentMethodSetupLink
+ */
+export const listBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLink = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData, ThrowOnError>
+): RequestResult<
+  ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+  ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+    ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks',
+    ...options,
+  });
+
+/**
+ * create a PaymentMethodSetupLink
+ */
+export const createBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLink = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData,
+    ThrowOnError
+  >
+): RequestResult<
+  CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+  CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+    CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * delete a PaymentMethodSetupLink
+ */
+export const deleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLink = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData,
+    ThrowOnError
+  >
+): RequestResult<
+  DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+  DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+    DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * read the specified PaymentMethodSetupLink
+ */
+export const readBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLink = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData, ThrowOnError>
+): RequestResult<
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+    ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}',
+    ...options,
+  });
+
+/**
+ * partially update the specified PaymentMethodSetupLink
+ */
+export const patchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLink = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData,
+    ThrowOnError
+  >
+): RequestResult<
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+    PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json-patch+json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * replace the specified PaymentMethodSetupLink
+ */
+export const replaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLink = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData,
+    ThrowOnError
+  >
+): RequestResult<
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses,
+    ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * read status of the specified PaymentMethodSetupLink
+ */
+export const readBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatus = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusData,
+    ThrowOnError
+  >
+): RequestResult<
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses,
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses,
+    ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}/status',
+    ...options,
+  });
+
+/**
+ * partially update status of the specified PaymentMethodSetupLink
+ */
+export const patchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatus = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusData,
+    ThrowOnError
+  >
+): RequestResult<
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses,
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses,
+    PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}/status',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json-patch+json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * replace status of the specified PaymentMethodSetupLink
+ */
+export const replaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatus = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<
+    ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusData,
+    ThrowOnError
+  >
+): RequestResult<
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses,
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses,
+    ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}/status',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
  * delete collection of ServicePricing
  */
 export const deleteBillingMiloapisComV1Alpha1CollectionNamespacedServicePricing = <
@@ -4179,6 +4788,235 @@ export const listBillingMiloapisComV1Alpha1PaymentMethodForAllNamespaces = <
     ListBillingMiloapisComV1Alpha1PaymentMethodForAllNamespacesErrors,
     ThrowOnError
   >({ url: '/apis/billing.miloapis.com/v1alpha1/paymentmethods', ...options });
+
+/**
+ * list objects of kind PaymentMethodSetupLink
+ */
+export const listBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespaces = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<
+    ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesData,
+    ThrowOnError
+  >
+): RequestResult<
+  ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesResponses,
+  ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesResponses,
+    ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesErrors,
+    ThrowOnError
+  >({ url: '/apis/billing.miloapis.com/v1alpha1/paymentmethodsetuplinks', ...options });
+
+/**
+ * delete collection of PriceList
+ */
+export const deleteBillingMiloapisComV1Alpha1CollectionPriceList = <
+  ThrowOnError extends boolean = false,
+>(
+  options?: Options<DeleteBillingMiloapisComV1Alpha1CollectionPriceListData, ThrowOnError>
+): RequestResult<
+  DeleteBillingMiloapisComV1Alpha1CollectionPriceListResponses,
+  DeleteBillingMiloapisComV1Alpha1CollectionPriceListErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).delete<
+    DeleteBillingMiloapisComV1Alpha1CollectionPriceListResponses,
+    DeleteBillingMiloapisComV1Alpha1CollectionPriceListErrors,
+    ThrowOnError
+  >({ url: '/apis/billing.miloapis.com/v1alpha1/pricelists', ...options });
+
+/**
+ * list objects of kind PriceList
+ */
+export const listBillingMiloapisComV1Alpha1PriceList = <ThrowOnError extends boolean = false>(
+  options?: Options<ListBillingMiloapisComV1Alpha1PriceListData, ThrowOnError>
+): RequestResult<
+  ListBillingMiloapisComV1Alpha1PriceListResponses,
+  ListBillingMiloapisComV1Alpha1PriceListErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListBillingMiloapisComV1Alpha1PriceListResponses,
+    ListBillingMiloapisComV1Alpha1PriceListErrors,
+    ThrowOnError
+  >({ url: '/apis/billing.miloapis.com/v1alpha1/pricelists', ...options });
+
+/**
+ * create a PriceList
+ */
+export const createBillingMiloapisComV1Alpha1PriceList = <ThrowOnError extends boolean = false>(
+  options: Options<CreateBillingMiloapisComV1Alpha1PriceListData, ThrowOnError>
+): RequestResult<
+  CreateBillingMiloapisComV1Alpha1PriceListResponses,
+  CreateBillingMiloapisComV1Alpha1PriceListErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CreateBillingMiloapisComV1Alpha1PriceListResponses,
+    CreateBillingMiloapisComV1Alpha1PriceListErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/pricelists',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * delete a PriceList
+ */
+export const deleteBillingMiloapisComV1Alpha1PriceList = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteBillingMiloapisComV1Alpha1PriceListData, ThrowOnError>
+): RequestResult<
+  DeleteBillingMiloapisComV1Alpha1PriceListResponses,
+  DeleteBillingMiloapisComV1Alpha1PriceListErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteBillingMiloapisComV1Alpha1PriceListResponses,
+    DeleteBillingMiloapisComV1Alpha1PriceListErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * read the specified PriceList
+ */
+export const readBillingMiloapisComV1Alpha1PriceList = <ThrowOnError extends boolean = false>(
+  options: Options<ReadBillingMiloapisComV1Alpha1PriceListData, ThrowOnError>
+): RequestResult<
+  ReadBillingMiloapisComV1Alpha1PriceListResponses,
+  ReadBillingMiloapisComV1Alpha1PriceListErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ReadBillingMiloapisComV1Alpha1PriceListResponses,
+    ReadBillingMiloapisComV1Alpha1PriceListErrors,
+    ThrowOnError
+  >({ url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}', ...options });
+
+/**
+ * partially update the specified PriceList
+ */
+export const patchBillingMiloapisComV1Alpha1PriceList = <ThrowOnError extends boolean = false>(
+  options: Options<PatchBillingMiloapisComV1Alpha1PriceListData, ThrowOnError>
+): RequestResult<
+  PatchBillingMiloapisComV1Alpha1PriceListResponses,
+  PatchBillingMiloapisComV1Alpha1PriceListErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    PatchBillingMiloapisComV1Alpha1PriceListResponses,
+    PatchBillingMiloapisComV1Alpha1PriceListErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json-patch+json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * replace the specified PriceList
+ */
+export const replaceBillingMiloapisComV1Alpha1PriceList = <ThrowOnError extends boolean = false>(
+  options: Options<ReplaceBillingMiloapisComV1Alpha1PriceListData, ThrowOnError>
+): RequestResult<
+  ReplaceBillingMiloapisComV1Alpha1PriceListResponses,
+  ReplaceBillingMiloapisComV1Alpha1PriceListErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    ReplaceBillingMiloapisComV1Alpha1PriceListResponses,
+    ReplaceBillingMiloapisComV1Alpha1PriceListErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * read status of the specified PriceList
+ */
+export const readBillingMiloapisComV1Alpha1PriceListStatus = <ThrowOnError extends boolean = false>(
+  options: Options<ReadBillingMiloapisComV1Alpha1PriceListStatusData, ThrowOnError>
+): RequestResult<
+  ReadBillingMiloapisComV1Alpha1PriceListStatusResponses,
+  ReadBillingMiloapisComV1Alpha1PriceListStatusErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).get<
+    ReadBillingMiloapisComV1Alpha1PriceListStatusResponses,
+    ReadBillingMiloapisComV1Alpha1PriceListStatusErrors,
+    ThrowOnError
+  >({ url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}/status', ...options });
+
+/**
+ * partially update status of the specified PriceList
+ */
+export const patchBillingMiloapisComV1Alpha1PriceListStatus = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<PatchBillingMiloapisComV1Alpha1PriceListStatusData, ThrowOnError>
+): RequestResult<
+  PatchBillingMiloapisComV1Alpha1PriceListStatusResponses,
+  PatchBillingMiloapisComV1Alpha1PriceListStatusErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).patch<
+    PatchBillingMiloapisComV1Alpha1PriceListStatusResponses,
+    PatchBillingMiloapisComV1Alpha1PriceListStatusErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}/status',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json-patch+json',
+      ...options.headers,
+    },
+  });
+
+/**
+ * replace status of the specified PriceList
+ */
+export const replaceBillingMiloapisComV1Alpha1PriceListStatus = <
+  ThrowOnError extends boolean = false,
+>(
+  options: Options<ReplaceBillingMiloapisComV1Alpha1PriceListStatusData, ThrowOnError>
+): RequestResult<
+  ReplaceBillingMiloapisComV1Alpha1PriceListStatusResponses,
+  ReplaceBillingMiloapisComV1Alpha1PriceListStatusErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    ReplaceBillingMiloapisComV1Alpha1PriceListStatusResponses,
+    ReplaceBillingMiloapisComV1Alpha1PriceListStatusErrors,
+    ThrowOnError
+  >({
+    url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}/status',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
 
 /**
  * list objects of kind ServicePricing

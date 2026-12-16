@@ -30,4 +30,27 @@ describe('toPastInvoiceRow', () => {
       'ba-datum-yprse3-2026-10-d25320e914'
     );
   });
+
+  it('says how much credit paid for, and nothing when it paid for none', () => {
+    expect(
+      toPastInvoiceRow(
+        invoice({
+          total: '100.00',
+          creditsApplied: '40.00',
+          amountDue: '60.00',
+          currencyCode: 'USD',
+        })
+      )
+    ).toMatchObject({ amount: '$100.00', credit: '$40.00' });
+    expect(toPastInvoiceRow(invoice({ total: '100.00', creditsApplied: '0.00' })).credit).toBe(
+      undefined
+    );
+    expect(toPastInvoiceRow(invoice({ total: '100.00' })).credit).toBe(undefined);
+  });
+
+  it("is dated the day it was issued, not the end of the period it's for", () => {
+    const sent = invoice({ phase: 'Open' });
+    sent.metadata = { ...sent.metadata, creationTimestamp: '2026-10-16T23:30:00Z' };
+    expect(toPastInvoiceRow(sent).date).toBe('Oct 16, 2026');
+  });
 });

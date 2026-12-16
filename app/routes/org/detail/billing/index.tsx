@@ -3,30 +3,63 @@ import { toastApiError } from '@/components/error/toast-api-error';
 import {
   BillingDetailsCard,
   BillingSection,
+  CreditsCard,
   CurrentPeriodCard,
   billingPeriodSummary,
   contractSummary,
+  creditsSummary,
   type BillingDetailsValues,
+  type CreditGrant,
 } from '@/features/billing';
 import { billingDetailsPatch } from '@/features/billing/billing-details-patch';
+import { requireBillingOwner } from '@/modules/billing/billing-access.server';
 import { useOrgUsageDashboard } from '@/modules/billing/usage.queries';
+import { logger } from '@/modules/logger';
 import { usePermission } from '@/modules/rbac';
 import { useUpdateBillingAccount } from '@/resources/billing-accounts';
+import { createCreditGrantService } from '@/resources/credit-grants';
 import { buildOrganizationNamespace } from '@/utils/common';
 import { paths } from '@/utils/config/paths.config';
 import { mergeMeta, metaObject } from '@/utils/helpers/meta.helper';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { toast } from '@datum-cloud/datum-ui/toast';
 import { useCallback, useMemo } from 'react';
-import { type MetaFunction, Link, useOutletContext } from 'react-router';
+import {
+  type LoaderFunctionArgs,
+  type MetaFunction,
+  Link,
+  useLoaderData,
+  useOutletContext,
+} from 'react-router';
 
 export const meta: MetaFunction = mergeMeta(() => metaObject('Billing'));
 
 /**
- * Billing overview: where the account stands this period, and who's billed.
+ * The org's credits. Most accounts have none, so when they can't be read the
+ * page leaves the section out rather than failing.
+ */
+export const loader = async ({ params }: LoaderFunctionArgs): Promise<CreditGrant[]> => {
+  const { orgId } = params;
+  await requireBillingOwner(orgId);
+  return createCreditGrantService()
+    .list(orgId!)
+    .catch((error: unknown) => {
+      logger.warn('[org/billing] Could not list credits', {
+        orgId,
+        fallback: 'credits section left out',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return [];
+    });
+};
+
+/**
+ * Billing overview: where the account stands this period, the credit it has,
+ * and who's billed.
  */
 export default function OrgBillingOverviewPage() {
   const { orgId, account, renderedAt } = useOutletContext<OrgBillingContext>();
+  const creditGrants = useLoaderData<typeof loader>();
   const accountName = account.metadata?.name ?? '';
   const namespace = buildOrganizationNamespace(orgId);
 
@@ -42,6 +75,11 @@ export default function OrgBillingOverviewPage() {
   const period = useMemo(
     () => billingPeriodSummary(account, contract, renderedAt),
     [account, contract, renderedAt]
+  );
+
+  const credits = useMemo(
+    () => creditsSummary(creditGrants, accountName),
+    [creditGrants, accountName]
   );
 
   // The usage page's query for the current period, so the two share a cache
@@ -91,6 +129,14 @@ export default function OrgBillingOverviewPage() {
           }
         />
       </BillingSection>
+
+      {credits ? (
+        <BillingSection
+          title="Credits"
+          description="Credit comes off your invoices automatically, after tax, until it's used up.">
+          <CreditsCard summary={credits} />
+        </BillingSection>
+      ) : null}
 
       <BillingSection
         title="Billing details"
