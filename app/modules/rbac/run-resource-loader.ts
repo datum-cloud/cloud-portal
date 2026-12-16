@@ -111,12 +111,53 @@ function resolveScopeContext(
   return { gateScopeId: '' };
 }
 
+/**
+ * Start a loader's fetch now and hand back its settled outcome later.
+ *
+ * The list and detail loaders run their fetch alongside the route gate rather
+ * than after it, which removes one upstream round trip from every load. This is
+ * safe because the fetch carries the caller's own token: the API enforces the
+ * same access the gate asks about, so an early fetch can only return what the
+ * caller could already read. If the gate denies, the result is dropped unseen
+ * and the loader answers `restricted` exactly as before.
+ *
+ * Settling (never rejecting) means a fetch whose result is discarded, for
+ * example the 403 a denied caller's fetch gets, cannot surface as an unhandled
+ * rejection. `Promise.resolve().then` turns a synchronous throw into the same
+ * settled outcome.
+ */
+function startEarly<T>(run: () => Promise<T>): Promise<PromiseSettledResult<T>> {
+  return Promise.resolve()
+    .then(run)
+    .then(
+      (value) => ({ status: 'fulfilled', value }) as const,
+      (reason: unknown) => ({ status: 'rejected', reason }) as const
+    );
+}
+
+/** Unwrap an outcome from {@link startEarly}, rethrowing the fetch's own error. */
+function unwrap<T>(outcome: PromiseSettledResult<T>): T {
+  if (outcome.status === 'rejected') {
+    throw outcome.reason;
+  }
+  return outcome.value;
+}
+
 export async function runListLoader<TData>(
   args: LoaderFunctionArgs,
   cfg: RunListLoaderInput<TData>
 ) {
   try {
     const ctx = resolveScopeContext(cfg.scope, args);
+
+    // Runs alongside the gate; see startEarly for why that is safe.
+    const fetched = startEarly(() =>
+      cfg.fetch({
+        projectId: ctx.projectId,
+        orgId: ctx.orgId,
+        args,
+      })
+    );
 
     // gateRouteAccess's first positional arg is interpreted per cfg.scope —
     // see resolveScopeContext + RbacService.resolveBaseURL (project no-op,
@@ -134,11 +175,7 @@ export async function runListLoader<TData>(
       return data({ restricted: true } satisfies DslLoaderData<TData, Record<string, never>>);
     }
 
-    const result = await cfg.fetch({
-      projectId: ctx.projectId,
-      orgId: ctx.orgId,
-      args,
-    });
+    const result = unwrap(await fetched);
     return data({
       restricted: false,
       data: result,
@@ -234,21 +271,28 @@ export async function runDetailLoader<TData, TCompanions extends Record<string, 
       name: decl.scope === 'user' ? id : undefined,
     }));
 
+    // Runs alongside the access reviews; see startEarly for why that is safe.
+    // Companion fetches still wait, since they read the primary record.
+    const primary = startEarly(() =>
+      cfg.fetch({
+        projectId: ctx.projectId,
+        orgId: ctx.orgId,
+        id,
+        args,
+      })
+    );
+
     const verdicts = await canInLoaderBulk(ctx.gateScopeId, [routeCheck, ...companionChecks]);
 
     // `?? false` keeps the fail-closed posture explicit rather than incidental,
     // in case the verdict array is ever shorter than the checks it was built from.
+    // A denial wins over any fetch error, as when the fetch never ran.
     if (!(verdicts[0] ?? false)) {
       recordGateDenial(routeCheck);
       return data({ restricted: true } satisfies DslLoaderData<TData, TCompanions>);
     }
 
-    const fetched = await cfg.fetch({
-      projectId: ctx.projectId,
-      orgId: ctx.orgId,
-      id,
-      args,
-    });
+    const fetched = unwrap(await primary);
     if (!fetched) {
       throw new NotFoundError(cfg.notFoundLabel, id);
     }
