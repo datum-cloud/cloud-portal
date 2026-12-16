@@ -84,11 +84,17 @@ export const formatInvoiceAmount = (
   }
 };
 
+/** A day in UTC, as billing's other dates are, so server and browser agree. */
 const formatInvoiceDate = (iso: string | undefined): string => {
   if (!iso) return '—';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return date.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
 };
 
 /**
@@ -104,7 +110,9 @@ export const toPastInvoiceRow = (invoice: Invoice): PastInvoiceRow => {
     // The provider fills the number in once the invoice is issued. The
     // object's name is internal, and shown only until then.
     invoiceNumber: invoice.status?.number || name,
-    date: formatInvoiceDate(invoice.spec?.period?.end),
+    // An invoice is created when it's issued. Its period can end later: one
+    // sent on its own covers the whole month it's sent in.
+    date: formatInvoiceDate(invoice.metadata?.creationTimestamp),
     amount: formatInvoiceAmount(invoice.status?.total, invoice.status?.currencyCode),
     ...(Number(credit) > 0
       ? { credit: formatInvoiceAmount(credit, invoice.status?.currencyCode) }

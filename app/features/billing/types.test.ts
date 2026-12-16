@@ -47,4 +47,10 @@ describe('toPastInvoiceRow', () => {
     );
     expect(toPastInvoiceRow(invoice({ total: '100.00' })).credit).toBe(undefined);
   });
+
+  it("is dated the day it was issued, not the end of the period it's for", () => {
+    const sent = invoice({ phase: 'Open' });
+    sent.metadata = { ...sent.metadata, creationTimestamp: '2026-10-16T23:30:00Z' };
+    expect(toPastInvoiceRow(sent).date).toBe('Oct 16, 2026');
+  });
 });
