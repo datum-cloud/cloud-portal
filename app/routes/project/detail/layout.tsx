@@ -24,7 +24,8 @@ import { useApp } from '@/providers/app.provider';
 import { ProjectProvider } from '@/providers/project.provider';
 import { ControlPlaneStatus } from '@/resources/base';
 import { isUserOrgOwner } from '@/resources/members/member-owner';
-import { useOrganization } from '@/resources/organizations';
+import { useOrganization, type Organization } from '@/resources/organizations';
+import { listOrganizationsForRequest } from '@/resources/organizations/organization-request-cache.server';
 import { useProject, type Project } from '@/resources/projects';
 import { getProjectForRequest } from '@/resources/projects/project-request-cache.server';
 import { useActiveServiceEntitlements } from '@/resources/service-entitlements';
@@ -75,13 +76,14 @@ function ProjectBreadcrumbLabel({
 }
 
 /**
- * Companion data attached to the project-detail loader envelope. Both companions
+ * Companion data attached to the project-detail loader envelope. All companions
  * are tolerant of permission/fetch failures — denial leaves them at safe
  * defaults so the rest of the layout can still render.
  */
 type ProjectLayoutCompanions = {
   isOrgOwner: boolean | null;
   organizationId: string | null | undefined;
+  organization: Organization | null;
 };
 
 const RESTRICTED_TITLE = 'Access restricted';
@@ -129,6 +131,20 @@ export const loader = withMiddleware(
           scope: 'user',
           onError: 'tolerate',
           fetch: ({ data: project }) => Promise.resolve(project?.organizationId),
+        },
+        // From the membership list this request already reads, so it costs no
+        // extra call. Without it the browser fetches the org after hydration,
+        // and every permission check waits for that.
+        organization: {
+          resource: 'projects',
+          group: 'resourcemanager.miloapis.com',
+          verb: 'get',
+          scope: 'user',
+          onError: 'tolerate',
+          fetch: async ({ data: project }) => {
+            const { items } = await listOrganizationsForRequest();
+            return items.find((org) => org.name === project?.organizationId) ?? null;
+          },
         },
       },
     }),
@@ -224,9 +240,15 @@ function ProjectDetailLayoutContent({
   });
 
   const orgId = project?.organizationId ?? seededOrgId ?? appOrg?.name ?? '';
+  // The membership's copy of the org stands in until the full record arrives.
+  // Permission checks need only its name, so they don't wait, but its uid and
+  // metadata are the membership's and it has no contact info, so it is a
+  // placeholder and never cached as the org.
+  const loadedOrg = companions.organization?.name === orgId ? companions.organization : undefined;
   const { data: org, isLoading: orgLoading } = useOrganization(orgId, {
     enabled: !!orgId,
     staleTime: QUERY_STALE_TIME,
+    placeholderData: loadedOrg,
   });
 
   useEffect(() => {

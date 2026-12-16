@@ -5,7 +5,11 @@ import {
   toUpdateInvitationStatePayload,
 } from './invitation.adapter';
 import { toInvitationCreateError } from './invitation.errors';
-import type { Invitation, CreateInvitationInput } from './invitation.schema';
+import type {
+  Invitation,
+  CreateInvitationInput,
+  VersionedInvitationList,
+} from './invitation.schema';
 import {
   listIamMiloapisComV1Alpha1NamespacedUserInvitation,
   listIamMiloapisComV1Alpha1UserInvitationForAllNamespaces,
@@ -82,7 +86,15 @@ export function createInvitationService() {
     /**
      * Get user's pending invitations across all organizations
      */
-    async userInvitations(userId: string, _options?: ServiceOptions): Promise<Invitation[]> {
+    async userInvitations(userId: string, options?: ServiceOptions): Promise<Invitation[]> {
+      return (await this.userInvitationsWithVersion(userId, options)).items;
+    },
+
+    /** The rows and the version the list was read at, for the client cache. */
+    async userInvitationsWithVersion(
+      userId: string,
+      _options?: ServiceOptions
+    ): Promise<VersionedInvitationList> {
       const startTime = Date.now();
 
       try {
@@ -100,7 +112,7 @@ export function createInvitationService() {
       }
     },
 
-    async fetchUserInvitations(_userId: string): Promise<Invitation[]> {
+    async fetchUserInvitations(_userId: string): Promise<VersionedInvitationList> {
       const response = await listIamMiloapisComV1Alpha1UserInvitationForAllNamespaces({
         baseURL: getUserScopedBase(),
       });
@@ -112,7 +124,11 @@ export function createInvitationService() {
         (invitation) => invitation.spec?.state === 'Pending'
       );
 
-      return toInvitationList(filteredItems).items;
+      const resourceVersion = data?.metadata?.resourceVersion;
+      return {
+        items: toInvitationList(filteredItems).items,
+        ...(resourceVersion ? { resourceVersion } : {}),
+      };
     },
 
     /**

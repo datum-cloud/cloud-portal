@@ -89,6 +89,16 @@ export const invitationListSchema = z.object({
 
 export type InvitationList = z.infer<typeof invitationListSchema>;
 
+/**
+ * The user's cached list. `resourceVersion` is the version it was read at, so a
+ * watch can start from it instead of replaying every invitation.
+ */
+export type VersionedInvitationList = {
+  items: Invitation[];
+  resourceVersion?: string;
+  watchVersion?: string;
+};
+
 // Input types for service operations
 export type CreateInvitationInput = {
   email: string;
