@@ -183,6 +183,8 @@ export function billingCycleLabel(account: BillingAccount | undefined, now = Dat
   const frequency = terms?.invoiceFrequency ?? 'Monthly';
   const day = terms?.invoiceDayOfMonth ?? 1;
   const label = `${frequency}, on the ${ordinal(day)}`;
+  // The account's own invoice day, which a contract starting doesn't change.
+  if (account?.status?.invoiceSchedule) return label;
 
   const contract = account?.status?.contract;
   const startsAt = contract ? Date.parse(contract.startsAt) : NaN;

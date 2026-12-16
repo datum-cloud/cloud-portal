@@ -5,6 +5,8 @@ export type InvoiceFrequency = 'Monthly' | 'Quarterly' | 'Annual';
 export interface PaymentTermsInput {
   invoiceDayOfMonth?: number;
   invoiceFrequency?: InvoiceFrequency;
+  /** The cycle billing says the account is in: from its last invoice to its next. */
+  period?: { start: string; end: string };
 }
 
 export interface BillingCycleWindow {
@@ -15,12 +17,15 @@ export interface BillingCycleWindow {
 }
 
 /**
- * What a billing account's cycles need from it: its payment terms and the
- * contract billing publishes on its status.
+ * What a billing account's cycles need from it: its payment terms, and the
+ * invoice schedule and contract billing publishes on its status.
  */
 export interface BillingCycleAccount {
   spec?: { paymentTerms?: PaymentTermsInput };
-  status?: { contract?: BillingCycleContract };
+  status?: {
+    contract?: BillingCycleContract;
+    invoiceSchedule?: { day: number; periodStart: string; nextInvoiceDate: string };
+  };
 }
 
 interface BillingCycleContract {
@@ -43,10 +48,10 @@ export function contractStopsAt(contract: BillingCycleContract): number | undefi
 }
 
 /**
- * The terms an account's billing cycles follow: its payment terms, except
- * that a contract bills monthly on its own day from its start until it
- * stops. Mirrors
- * billing's `usagereport.CycleTerms`, so the portal, Patch and `datumctl
+ * The terms an account's billing cycles follow. Once billing builds its
+ * invoices, that's its invoice schedule. Until then it's its payment terms,
+ * except that a contract bills monthly on its own day from its start until
+ * it stops. Mirrors billing's `usagereport.AccountCycles`, so the portal, Patch and `datumctl
  * billing` agree on cycles.
  */
 export function cycleTerms(
@@ -54,6 +59,14 @@ export function cycleTerms(
   now = new Date()
 ): PaymentTermsInput | undefined {
   const terms = account?.spec?.paymentTerms;
+  const schedule = account?.status?.invoiceSchedule;
+  if (schedule) {
+    return {
+      invoiceDayOfMonth: schedule.day,
+      invoiceFrequency: 'Monthly',
+      period: { start: schedule.periodStart, end: schedule.nextInvoiceDate },
+    };
+  }
   const contract = account?.status?.contract;
   if (!contract) return terms;
   const startsAt = Date.parse(contract.startsAt);
@@ -94,15 +107,43 @@ function cycleStartAtOrBefore(ref: Date, invoiceDay: number, periodMonths: numbe
   return start;
 }
 
+/** The first date after `date` on `day`. */
+function nextInvoiceDateAfter(date: Date, day: number): Date {
+  const next = anchorDate(date.getUTCFullYear(), date.getUTCMonth(), day);
+  return next > date ? next : addMonthsOnDay(date, 1, day);
+}
+
+/** The cycle containing `now`, and where the one before it started. */
+function currentCycle(
+  terms: PaymentTermsInput | undefined,
+  now: Date
+): { start: Date; end: Date; previousStart: Date } {
+  const invoiceDay = terms?.invoiceDayOfMonth ?? 1;
+  if (terms?.period) {
+    let start = new Date(terms.period.start);
+    let end = new Date(terms.period.end);
+    let previousStart = addMonthsOnDay(start, -1, start.getUTCDate());
+    // An invoice waits for its usage after its date, which is when the next
+    // cycle starts.
+    while (end <= now) {
+      previousStart = start;
+      start = end;
+      end = nextInvoiceDateAfter(start, invoiceDay);
+    }
+    return { start, end, previousStart };
+  }
+  const periodMonths = FREQUENCY_MONTHS[terms?.invoiceFrequency ?? 'Monthly'];
+  const start = cycleStartAtOrBefore(now, invoiceDay, periodMonths);
+  return {
+    start,
+    end: addMonthsOnDay(start, periodMonths, invoiceDay),
+    previousStart: addMonthsOnDay(start, -periodMonths, invoiceDay),
+  };
+}
+
 /** The next cycle start after `now` under these terms: the next invoice date. */
 export function nextCycleStart(terms: PaymentTermsInput | undefined, now = new Date()): Date {
-  const invoiceDay = terms?.invoiceDayOfMonth ?? 1;
-  const periodMonths = FREQUENCY_MONTHS[terms?.invoiceFrequency ?? 'Monthly'];
-  return addMonthsOnDay(
-    cycleStartAtOrBefore(now, invoiceDay, periodMonths),
-    periodMonths,
-    invoiceDay
-  );
+  return currentCycle(terms, now).end;
 }
 
 function formatCycleRange(start: Date, end: Date): string {
@@ -122,13 +163,7 @@ export function buildBillingCycleWindows(
   terms: PaymentTermsInput | undefined,
   now = new Date()
 ): BillingCycleWindow[] {
-  const invoiceDay = terms?.invoiceDayOfMonth ?? 1;
-  const periodMonths = FREQUENCY_MONTHS[terms?.invoiceFrequency ?? 'Monthly'];
-
-  const currentStart = cycleStartAtOrBefore(now, invoiceDay, periodMonths);
-  const currentEndBoundary = addMonthsOnDay(currentStart, periodMonths, invoiceDay);
-  const previousStart = addMonthsOnDay(currentStart, -periodMonths, invoiceDay);
-
+  const { start: currentStart, end: currentEndBoundary, previousStart } = currentCycle(terms, now);
   const currentQueryEnd = new Date(Math.min(currentEndBoundary.getTime(), now.getTime()));
 
   return [

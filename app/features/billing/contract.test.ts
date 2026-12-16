@@ -475,3 +475,21 @@ describe('chargeNames', () => {
     );
   });
 });
+
+describe('billingCycleLabel once billing has the invoice day', () => {
+  it("is the account's own day, before and after a contract starts", () => {
+    const scheduled: BillingAccount = {
+      ...account,
+      status: {
+        ...account.status,
+        invoiceSchedule: {
+          day: 15,
+          periodStart: '2026-03-15T00:00:00Z',
+          nextInvoiceDate: '2026-04-15T00:00:00Z',
+        },
+      },
+    };
+    expect(billingCycleLabel(scheduled, beforeStart)).toBe('Monthly, on the 15th');
+    expect(billingCycleLabel(scheduled, afterStart)).toBe('Monthly, on the 15th');
+  });
+});

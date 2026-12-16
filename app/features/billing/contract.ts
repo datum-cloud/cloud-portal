@@ -438,6 +438,10 @@ export function contractSummary(
     account?.status?.paymentArrangement?.invoice?.netDays ?? account?.spec?.paymentTerms?.netDays;
   const prorated = proratedUntil(contract);
   const stopsAt = contractStopsAt(contract);
+  // On an account invoiced on another day than the contract renews, the
+  // contract's own schedule doesn't say when it's invoiced, or for what.
+  const invoiceDay = account?.status?.invoiceSchedule?.day ?? contract.billingDayOfMonth;
+  const moved = invoiceDay !== contract.billingDayOfMonth;
 
   return {
     startsAt: contract.startsAt,
@@ -445,18 +449,22 @@ export function contractSummary(
     ...(stopsAt !== undefined && stopsAt <= now
       ? { endedAt: new Date(stopsAt).toISOString() }
       : {}),
-    billingDayOfMonth: contract.billingDayOfMonth,
+    billingDayOfMonth: invoiceDay,
     fees: (contract.fees ?? []).map(contractFee),
     usageBilled: contract.usageBilled ?? false,
-    upcomingInvoices: notableUpcoming(
-      contract,
-      untilStop(contract, contractInvoiceSchedule(contract, netDays), stopsAt),
-      now
-    ),
+    upcomingInvoices: moved
+      ? []
+      : notableUpcoming(
+          contract,
+          untilStop(contract, contractInvoiceSchedule(contract, netDays), stopsAt),
+          now
+        ),
     hasFeesInArrears: (contract.fees ?? []).some(
       (fee) => fee.chargeType === 'Recurring' && feeTiming(fee) === 'InArrears'
     ),
-    ...(prorated && prorated.getTime() > now ? { proratedUntil: prorated.toISOString() } : {}),
+    ...(prorated && !moved && prorated.getTime() > now
+      ? { proratedUntil: prorated.toISOString() }
+      : {}),
   };
 }
 

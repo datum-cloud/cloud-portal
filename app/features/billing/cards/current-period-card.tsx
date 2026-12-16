@@ -88,9 +88,11 @@ export const CurrentPeriodCard = ({
             <PeriodDate date={nextInvoice.date} />
           </Text>
           <Text as="span" size="sm" weight="medium" className="tabular-nums">
-            {nextInvoice.total
-              ? `${nextInvoice.total}${nextInvoice.billsUsage ? ' plus usage' : ''}`
-              : "This period's usage"}
+            {nextInvoice.contractFees
+              ? `Contract fees${nextInvoice.billsUsage ? ' plus usage' : ''}`
+              : nextInvoice.total
+                ? `${nextInvoice.total}${nextInvoice.billsUsage ? ' plus usage' : ''}`
+                : "This period's usage"}
           </Text>
           {nextInvoice.charges.length > 0 ? (
             // However many fees are on it, one line: the first two and how
