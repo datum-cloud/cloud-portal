@@ -30,4 +30,21 @@ describe('toPastInvoiceRow', () => {
       'ba-datum-yprse3-2026-10-d25320e914'
     );
   });
+
+  it('says how much credit paid for, and nothing when it paid for none', () => {
+    expect(
+      toPastInvoiceRow(
+        invoice({
+          total: '100.00',
+          creditsApplied: '40.00',
+          amountDue: '60.00',
+          currencyCode: 'USD',
+        })
+      )
+    ).toMatchObject({ amount: '$100.00', credit: '$40.00' });
+    expect(toPastInvoiceRow(invoice({ total: '100.00', creditsApplied: '0.00' })).credit).toBe(
+      undefined
+    );
+    expect(toPastInvoiceRow(invoice({ total: '100.00' })).credit).toBe(undefined);
+  });
 });

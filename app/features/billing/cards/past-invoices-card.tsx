@@ -13,6 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@datum-cloud/datum-ui/table';
+import { Text } from '@datum-cloud/datum-ui/typography';
 import { cn } from '@datum-cloud/datum-ui/utils';
 import {
   ChevronDownIcon,
@@ -230,7 +231,18 @@ export const PastInvoicesCard = ({
                     className={cn(canOpen && 'cursor-pointer')}
                     onClick={canOpen ? () => openInvoice(invoice) : undefined}>
                     <TableCell className="h-11 text-sm">{invoice.date}</TableCell>
-                    <TableCell className="h-11 text-sm">{invoice.amount}</TableCell>
+                    <TableCell className="h-11 text-sm">
+                      {invoice.amount}
+                      {invoice.credit ? (
+                        <Text
+                          as="span"
+                          size="xs"
+                          textColor="muted"
+                          className="ml-2 whitespace-nowrap">
+                          {invoice.credit} paid by credit
+                        </Text>
+                      ) : null}
+                    </TableCell>
                     <TableCell className="h-11 text-sm">{invoice.invoiceNumber}</TableCell>
                     <TableCell className="h-11">
                       <Badge type={badge.type} theme="light" className="text-5xs uppercase">
