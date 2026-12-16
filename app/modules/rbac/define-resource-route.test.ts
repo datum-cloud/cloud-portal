@@ -102,7 +102,11 @@ function asAny(response: unknown): AnyLoaderResponse {
 describe('runListLoader', () => {
   test('returns {restricted: true} when gate denies', async () => {
     gateRouteAccessSpy.mockImplementation(async () => false);
-    const fetchSpy = vi.fn(async () => [{ name: 'one' }]);
+    // The fetch runs alongside the gate, so a denied caller's fetch fails
+    // upstream. The denial must win and the rejection must not escape.
+    const fetchSpy = vi.fn(async () => {
+      throw new Error('forbidden upstream');
+    });
 
     const response = await runListLoader(makeArgs({ projectId: 'p1' }), {
       resource: 'dnszones',
@@ -112,7 +116,6 @@ describe('runListLoader', () => {
     });
 
     expect(response.data).toEqual({ restricted: true });
-    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   test('returns {restricted: false, data, companions: {}} when allowed', async () => {
@@ -284,6 +287,7 @@ describe('runDetailLoader', () => {
     canInLoaderBulkSpy.mockImplementation(async (_organizationId, checks) =>
       checks.map(() => false)
     );
+    // Fetched alongside the gate; a denial must drop the record unseen.
     const fetchSpy = vi.fn(async () => ({ name: 'zone-a' }));
 
     const response = await runDetailLoader(makeArgs({ projectId: 'p1', dnsZoneId: 'z1' }), {
@@ -295,7 +299,6 @@ describe('runDetailLoader', () => {
       fetch: fetchSpy,
     });
     expect(asAny(response).data).toEqual({ restricted: true });
-    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   test('returns {restricted: false, data, companions: {}} when allowed', async () => {
