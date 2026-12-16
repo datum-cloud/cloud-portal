@@ -67,6 +67,21 @@ describe('billingPeriodSummary', () => {
     expect(summary.nextInvoice.total).toBe('$100');
   });
 
+  it("goes back to the account's own day and usage once the contract has stopped", () => {
+    const account = withContract('2026-06-15T00:00:00Z', 15);
+    account.status!.contract!.term = {
+      phase: 'Stopped',
+      atEnd: 'Stop',
+      months: 5,
+      currentTermStartsAt: '2026-06-15T00:00:00Z',
+      endsAt: '2026-11-15T00:00:00Z',
+    };
+    const summary = summarize(account);
+    expect(day(summary.start)).toBe('2026-11-01');
+    expect(day(summary.nextInvoice.date)).toBe('2026-12-01');
+    expect(summary.nextInvoice).toMatchObject({ charges: [], billsUsage: true });
+  });
+
   it('keeps the period end when a contract starts after it', () => {
     const summary = summarize(withContract('2027-01-10T00:00:00Z', 10));
     expect(day(summary.nextInvoice.date)).toBe('2026-12-01');

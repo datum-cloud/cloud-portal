@@ -20,7 +20,13 @@ export interface BillingCycleWindow {
  */
 export interface BillingCycleAccount {
   spec?: { paymentTerms?: PaymentTermsInput };
-  status?: { contract?: { startsAt: string; billingDayOfMonth: number } };
+  status?: { contract?: BillingCycleContract };
+}
+
+interface BillingCycleContract {
+  startsAt: string;
+  billingDayOfMonth: number;
+  term?: { phase: string; endsAt: string; stopsAt?: string };
 }
 
 const FREQUENCY_MONTHS: Record<InvoiceFrequency, number> = {
@@ -29,9 +35,17 @@ const FREQUENCY_MONTHS: Record<InvoiceFrequency, number> = {
   Annual: 12,
 };
 
+/** When the contract stopped, or is set to; undefined for one that carries on. */
+export function contractStopsAt(contract: BillingCycleContract): number | undefined {
+  const { term } = contract;
+  const at = Date.parse((term?.phase === 'Stopped' ? term.endsAt : term?.stopsAt) ?? '');
+  return Number.isNaN(at) ? undefined : at;
+}
+
 /**
  * The terms an account's billing cycles follow: its payment terms, except
- * that a contract that has started bills monthly on its own day. Mirrors
+ * that a contract bills monthly on its own day from its start until it
+ * stops. Mirrors
  * billing's `usagereport.CycleTerms`, so the portal, Patch and `datumctl
  * billing` agree on cycles.
  */
@@ -44,6 +58,8 @@ export function cycleTerms(
   if (!contract) return terms;
   const startsAt = Date.parse(contract.startsAt);
   if (Number.isNaN(startsAt) || now.getTime() < startsAt) return terms;
+  const stopsAt = contractStopsAt(contract);
+  if (stopsAt !== undefined && now.getTime() >= stopsAt) return terms;
   return { ...terms, invoiceFrequency: 'Monthly', invoiceDayOfMonth: contract.billingDayOfMonth };
 }
 
