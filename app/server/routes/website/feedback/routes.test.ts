@@ -23,7 +23,7 @@ function fakeService(overrides: Partial<FeedbackService> = {}) {
 }
 
 function build({
-  service = fakeService() as FeedbackService | null,
+  service = fakeService(),
   signedIn = true,
 }: { service?: FeedbackService | null; signedIn?: boolean } = {}) {
   const logged: FeedbackInput[] = [];

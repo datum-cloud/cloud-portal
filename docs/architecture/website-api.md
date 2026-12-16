@@ -49,8 +49,8 @@ The group ends with `website.all('*')` returning a JSON 404. Hono's `.route()` c
 `websiteCorsMiddleware` applies to the whole group:
 
 1. A request whose `Origin` is missing or not an exact match for an entry in `WEBSITE_ORIGINS` gets a 403 `origin_not_allowed`. There are no wildcards.
-2. Allowed requests get `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Credentials: true`, `Vary: Origin` and `Cache-Control: no-store`.
-3. `OPTIONS` preflights allow `GET, POST, OPTIONS` and the headers `Content-Type, X-Datum-Website`, cached for 600 seconds.
+2. Allowed requests get `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Credentials: true`, `Vary: Origin` and `Cache-Control: no-store`. `X-Request-Id` and `Retry-After` are exposed, so a page can read them.
+3. `OPTIONS` preflights allow `GET, POST, DELETE, OPTIONS` and the headers `Content-Type, X-Datum-Website`, cached for 600 seconds. A route that answers another method has to add it here, or browsers drop the request before sending it.
 4. Writes (`POST`, `PUT`, `PATCH`, `DELETE`) must carry `X-Datum-Website: 1`, or they get a 403 `missing_website_header`.
 
 A plain HTML form can't set a custom header, and setting one from `fetch` forces a preflight. Every state change therefore has to pass the origin check before the browser sends it.

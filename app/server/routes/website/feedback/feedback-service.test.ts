@@ -39,7 +39,7 @@ const denied = (reason: string) => ({
 describe('createSubmission', () => {
   test('creates a submission in the visitor’s own context, as them', async () => {
     const fetchImpl = fakeFetch([{ status: 201, body: { metadata: { name: 'sub-k2x9d' } } }]);
-    const service = createLiveFeedbackService(API, fetchImpl as typeof fetch);
+    const service = createLiveFeedbackService(API, fetchImpl);
 
     const result = await service.createSubmission(call, {
       kind: 'bug',
@@ -72,10 +72,7 @@ describe('createSubmission', () => {
   });
 
   test('fails when the service answers without a name', async () => {
-    const service = createLiveFeedbackService(
-      API,
-      fakeFetch([{ status: 201, body: {} }]) as typeof fetch
-    );
+    const service = createLiveFeedbackService(API, fakeFetch([{ status: 201, body: {} }]));
     await expect(
       service.createSubmission(call, { kind: 'other', title: 't', body: 'b', pageUrl: 'p' })
     ).rejects.toMatchObject({ code: 'upstream_unavailable' });
@@ -86,7 +83,7 @@ describe('createSubmission', () => {
       API,
       fakeFetch([
         { status: 429, body: { message: 'slow down', details: { retryAfterSeconds: 120 } } },
-      ]) as typeof fetch
+      ])
     );
     await expect(
       service.createSubmission(call, { kind: 'other', title: 't', body: 'b', pageUrl: 'p' })
@@ -97,7 +94,7 @@ describe('createSubmission', () => {
 describe('vote and unvote', () => {
   test('a vote is named after its post and voter, and says it came from the website', async () => {
     const fetchImpl = fakeFetch([{ status: 201, body: {} }]);
-    const service = createLiveFeedbackService(API, fetchImpl as typeof fetch);
+    const service = createLiveFeedbackService(API, fetchImpl);
 
     await service.vote(call, 'datum-cloud.enhancements.912');
 
@@ -112,16 +109,13 @@ describe('vote and unvote', () => {
   });
 
   test('voting twice is not an error', async () => {
-    const service = createLiveFeedbackService(
-      API,
-      fakeFetch([{ status: 409, body: {} }]) as typeof fetch
-    );
+    const service = createLiveFeedbackService(API, fakeFetch([{ status: 409, body: {} }]));
     await expect(service.vote(call, 'a.b.1')).resolves.toBeUndefined();
   });
 
   test('deletes the visitor’s own vote', async () => {
     const fetchImpl = fakeFetch([{ status: 200, body: {} }]);
-    const service = createLiveFeedbackService(API, fetchImpl as typeof fetch);
+    const service = createLiveFeedbackService(API, fetchImpl);
 
     await service.unvote(call, 'a.b.1');
 
@@ -132,10 +126,7 @@ describe('vote and unvote', () => {
   });
 
   test('taking back a vote that isn’t there is not an error', async () => {
-    const service = createLiveFeedbackService(
-      API,
-      fakeFetch([{ status: 404, body: {} }]) as typeof fetch
-    );
+    const service = createLiveFeedbackService(API, fakeFetch([{ status: 404, body: {} }]));
     await expect(service.unvote(call, 'a.b.1')).resolves.toBeUndefined();
   });
 
@@ -144,15 +135,12 @@ describe('vote and unvote', () => {
     ['post "a.b.1" not found', 'post_not_found', {}],
     ['post "a.b.1" was merged into "a.b.7"; use that one', 'post_merged', { mergedInto: 'a.b.7' }],
   ])('says why the service refused: %s', async (reason, code, details) => {
-    const service = createLiveFeedbackService(API, fakeFetch([denied(reason)]) as typeof fetch);
+    const service = createLiveFeedbackService(API, fakeFetch([denied(reason)]));
     await expect(service.vote(call, 'a.b.1')).rejects.toMatchObject({ code, details });
   });
 
   test('a failed unvote is a failure, not a quiet success', async () => {
-    const service = createLiveFeedbackService(
-      API,
-      fakeFetch([{ status: 500, body: {} }]) as typeof fetch
-    );
+    const service = createLiveFeedbackService(API, fakeFetch([{ status: 500, body: {} }]));
     await expect(service.unvote(call, 'a.b.1')).rejects.toBeInstanceOf(FeedbackServiceError);
   });
 });
@@ -169,7 +157,7 @@ describe('listVotes and listSubmissions', () => {
       },
       { status: 200, body: { metadata: {}, items: [{ spec: { postRef: { name: 'a.b.2' } } }] } },
     ]);
-    const service = createLiveFeedbackService(API, fetchImpl as typeof fetch);
+    const service = createLiveFeedbackService(API, fetchImpl);
 
     await expect(service.listVotes(call)).resolves.toEqual(['a.b.1', 'a.b.2']);
     expect(fetchImpl.mock.calls[0][0]).toBe(`${USER_BASE}/votes?limit=500`);
@@ -181,7 +169,7 @@ describe('listVotes and listSubmissions', () => {
       status: 200,
       body: { metadata: { continue: 'more' }, items: [{ spec: { postRef: { name: 'a.b.1' } } }] },
     }));
-    const service = createLiveFeedbackService(API, fetchImpl as typeof fetch);
+    const service = createLiveFeedbackService(API, fetchImpl);
 
     await expect(service.listVotes(call)).resolves.toHaveLength(4);
     expect(fetchImpl).toHaveBeenCalledTimes(4);
@@ -209,7 +197,7 @@ describe('listVotes and listSubmissions', () => {
             ],
           },
         },
-      ]) as typeof fetch
+      ])
     );
 
     const submissions = await service.listSubmissions(call);
@@ -228,10 +216,7 @@ describe('listVotes and listSubmissions', () => {
   });
 
   test('a list the service refuses is an error, not an empty list', async () => {
-    const service = createLiveFeedbackService(
-      API,
-      fakeFetch([{ status: 403, body: {} }]) as typeof fetch
-    );
+    const service = createLiveFeedbackService(API, fakeFetch([{ status: 403, body: {} }]));
     await expect(service.listVotes(call)).rejects.toMatchObject({ code: 'upstream_unavailable' });
   });
 });
@@ -241,7 +226,7 @@ describe('failures with no answer', () => {
     const fetchImpl = vi.fn(async () => {
       throw new DOMException('timed out', 'TimeoutError');
     });
-    const service = createLiveFeedbackService(API, fetchImpl as unknown as typeof fetch);
+    const service = createLiveFeedbackService(API, fetchImpl);
     await expect(service.vote(call, 'a.b.1')).rejects.toMatchObject({
       code: 'upstream_unavailable',
       upstreamStatus: 0,
