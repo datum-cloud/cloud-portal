@@ -1,4 +1,4 @@
-import { buildBillingCycleWindows, cycleTerms } from './billing-cycle';
+import { buildBillingCycleWindows, cycleTerms, nextCycleStart } from './billing-cycle';
 import { describe, expect, it } from 'vitest';
 
 const iso = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 10);
@@ -50,6 +50,38 @@ describe('cycleTerms', () => {
   it('is undefined with neither', () => {
     expect(cycleTerms({}, new Date())).toBeUndefined();
     expect(cycleTerms(null)).toBeUndefined();
+  });
+});
+
+describe('an account billing invoices', () => {
+  // Moved from the 1st to the 15th after the 1 January invoice, with a
+  // contract that renews on the 10th.
+  const terms = cycleTerms({
+    spec: { paymentTerms: { invoiceFrequency: 'Quarterly', invoiceDayOfMonth: 1 } },
+    status: {
+      contract: { startsAt: '2026-04-10T00:00:00Z', billingDayOfMonth: 10 },
+      invoiceSchedule: {
+        day: 15,
+        periodStart: '2027-01-01T00:00:00Z',
+        nextInvoiceDate: '2027-01-15T00:00:00Z',
+      },
+    },
+  });
+  const starts = (now: string) =>
+    buildBillingCycleWindows(terms, new Date(now)).map((window) => iso(window.startSec));
+
+  it('is in the cycle between its last invoice and its next', () => {
+    expect(starts('2027-01-05T12:00:00Z')).toEqual(['2027-01-01', '2026-12-01']);
+    expect(nextCycleStart(terms, new Date('2027-01-05T12:00:00Z')).toISOString()).toBe(
+      '2027-01-15T00:00:00.000Z'
+    );
+  });
+
+  it('starts the next cycle on the invoice date, before the invoice is sent', () => {
+    expect(starts('2027-01-15T02:00:00Z')).toEqual(['2027-01-15', '2027-01-01']);
+    expect(nextCycleStart(terms, new Date('2027-01-15T02:00:00Z')).toISOString()).toBe(
+      '2027-02-15T00:00:00.000Z'
+    );
   });
 });
 

@@ -513,6 +513,33 @@ export const com_miloapis_billing_v1alpha1_BillingAccountSchema = {
           'x-kubernetes-list-map-keys': ['name'],
           'x-kubernetes-list-type': 'map',
         },
+        invoiceSchedule: {
+          description:
+            "InvoiceSchedule is when the account is invoiced, and next will be,\ncopied from its BillingEntitlement so customers can see it. It comes\nbefore spec.paymentTerms.invoiceDayOfMonth and a contract's billing\nday. Unset until billing builds the account's invoices, when those say.",
+          type: 'object',
+          required: ['day', 'nextInvoiceDate', 'periodStart'],
+          properties: {
+            day: {
+              description: 'Day of the month the account is invoiced on, 1 to 28.',
+              type: 'integer',
+              format: 'int32',
+              maximum: 28,
+              minimum: 1,
+            },
+            nextInvoiceDate: {
+              description:
+                "NextInvoiceDate is the date of the next invoice, when the current\nbilling period ends. It isn't always on day: one moved too late for\nthe next invoice applies from the one after.",
+              type: 'string',
+              format: 'date-time',
+            },
+            periodStart: {
+              description:
+                'PeriodStart is when the current billing period started: the date of\nthe last invoice.',
+              type: 'string',
+              format: 'date-time',
+            },
+          },
+        },
         latestInvoiceRef: {
           description:
             'LatestInvoiceRef references the most recently created Invoice for\nthis billing account. Cleared when no invoices exist.',
@@ -1894,7 +1921,7 @@ export const com_miloapis_billing_v1alpha1_BillingEntitlementSchema = {
         },
         invoiceDay: {
           description:
-            "InvoiceDay is the day of the month, 1 to 28, the account is invoiced\non once billing builds its invoices. Billing sets it from the first\nday the account uses anything, committed or usage, moving the 29th\nto the 31st to the 1st. It stays fixed after that: staff can move it\nas an exception, and the next invoice covers the gap. Once set, it\ncan't be removed. It replaces contract.billingDay and\nbillingDayOfMonth, which billing providers read until then.",
+            "InvoiceDay is the day of the month, 1 to 28, the account is invoiced\non once billing builds its invoices. Billing sets it from the first\nday the account uses anything, committed or usage, moving the 29th\nto the 31st to the 1st. It stays fixed after that: staff can move it\nas an exception. The next invoice is then the first time the new day\ncomes round, and covers the days since the last one. Once set, it\ncan't be removed. It replaces contract.billingDay and\nbillingDayOfMonth, which billing providers read until then.",
           type: 'integer',
           format: 'int32',
           maximum: 28,
@@ -1982,6 +2009,59 @@ export const com_miloapis_billing_v1alpha1_BillingEntitlementSchema = {
           },
           'x-kubernetes-list-map-keys': ['type'],
           'x-kubernetes-list-type': 'map',
+        },
+        invoiceDays: {
+          description:
+            "InvoiceDays is every invoice day the account has had since billing\nstarted building its invoices, oldest first. A service lined up with\nthe invoice date keeps the day it was made under, so moving the day\ndoesn't change periods already billed.",
+          type: 'array',
+          maxItems: 500,
+          items: {
+            description: 'InvoiceDayChange is an invoice day an account was moved to.',
+            type: 'object',
+            required: ['day', 'from'],
+            properties: {
+              day: {
+                description: 'Day of the month, 1 to 28.',
+                type: 'integer',
+                format: 'int32',
+                maximum: 28,
+                minimum: 1,
+              },
+              from: {
+                description: 'From is when the account was moved to it.',
+                type: 'string',
+                format: 'date-time',
+              },
+            },
+          },
+          'x-kubernetes-list-type': 'atomic',
+        },
+        invoiceSchedule: {
+          description:
+            "InvoiceSchedule is when billing invoices the account next. Unset until\nbilling builds the account's invoices.",
+          type: 'object',
+          required: ['day', 'nextInvoiceDate', 'periodStart'],
+          properties: {
+            day: {
+              description: 'Day of the month the account is invoiced on, 1 to 28.',
+              type: 'integer',
+              format: 'int32',
+              maximum: 28,
+              minimum: 1,
+            },
+            nextInvoiceDate: {
+              description:
+                "NextInvoiceDate is the date of the next invoice, when the current\nbilling period ends. It isn't always on day: one moved too late for\nthe next invoice applies from the one after.",
+              type: 'string',
+              format: 'date-time',
+            },
+            periodStart: {
+              description:
+                'PeriodStart is when the current billing period started: the date of\nthe last invoice.',
+              type: 'string',
+              format: 'date-time',
+            },
+          },
         },
         observedGeneration: {
           description:
@@ -2899,7 +2979,7 @@ export const com_miloapis_billing_v1alpha1_InvoiceDraftSchema = {
         },
         date: {
           description:
-            "Date is the invoice's date, at midnight UTC: the account's invoice\ndate for its upcoming invoice, or the day a separate invoice is made,\nwhich is filled in when it's left out.",
+            "Date is the invoice's date, at midnight UTC: the account's invoice\ndate for its upcoming invoice, or the day a separate invoice is made,\nwhich is filled in when it's left out. Only billing changes it, for\nan upcoming invoice it's still building, when the account's invoice\nday moves.",
           type: 'string',
           format: 'date-time',
         },
@@ -3058,10 +3138,6 @@ export const com_miloapis_billing_v1alpha1_InvoiceDraftSchema = {
           rule: 'self.billingAccountRef == oldSelf.billingAccountRef',
           message: 'billingAccountRef is immutable',
         },
-        {
-          rule: 'self.date == oldSelf.date',
-          message: 'date is immutable',
-        },
       ],
     },
     status: {
@@ -3161,6 +3237,12 @@ export const com_miloapis_billing_v1alpha1_InvoiceDraftSchema = {
           description: 'ObservedGeneration is the generation billing last built.',
           type: 'integer',
           format: 'int64',
+        },
+        periodStart: {
+          description:
+            "PeriodStart is when the period an upcoming invoice covers starts: the\ndate of the invoice before it, a month earlier unless the account's\ninvoice day moved. The period ends on spec.date.",
+          type: 'string',
+          format: 'date-time',
         },
         phase: {
           description: 'Phase is Draft, Frozen, Held, Sent or Skipped.',

@@ -87,4 +87,61 @@ describe('billingPeriodSummary', () => {
     expect(day(summary.nextInvoice.date)).toBe('2026-12-01');
     expect(summary.nextInvoice.total).toBeUndefined();
   });
+
+  describe('once billing says when the account is invoiced', () => {
+    const scheduled = (account: BillingAccount, day: number, next: string): BillingAccount => ({
+      ...account,
+      status: {
+        ...account.status,
+        invoiceSchedule: { day, periodStart: '2026-11-15T00:00:00Z', nextInvoiceDate: next },
+      },
+    });
+
+    it("shows the contract's charges when it renews on the invoice day", () => {
+      const account = scheduled(
+        withContract('2026-06-15T00:00:00Z', 15),
+        15,
+        '2026-12-15T00:00:00Z'
+      );
+      expect(summarize(account).nextInvoice).toMatchObject({ total: '$100', billsUsage: true });
+      expect(day(summarize(account).nextInvoice.date)).toBe('2026-12-15');
+    });
+
+    it('only says its fees are due when it renews on another day', () => {
+      const account = scheduled(
+        withContract('2026-06-15T00:00:00Z', 15),
+        1,
+        '2026-12-01T00:00:00Z'
+      );
+      const summary = summarize(account);
+      expect(day(summary.start)).toBe('2026-11-15');
+      expect(day(summary.nextInvoice.date)).toBe('2026-12-01');
+      expect(summary.nextInvoice).toMatchObject({
+        charges: [],
+        billsUsage: true,
+        contractFees: true,
+      });
+      expect(contractSummary(account, now)).toMatchObject({
+        billingDayOfMonth: 1,
+        upcomingInvoices: [],
+      });
+    });
+
+    it('bills a contract that starts mid-period on the invoice date', () => {
+      const account = scheduled(
+        withContract('2026-11-27T00:00:00Z', 27),
+        1,
+        '2026-12-01T00:00:00Z'
+      );
+      expect(summarize(account).nextInvoice).toMatchObject({
+        date: '2026-12-01T00:00:00.000Z',
+        contractFees: true,
+      });
+    });
+
+    it('has only usage for a pay-as-you-go account', () => {
+      const next = summarize(scheduled(payAsYouGo, 20, '2026-12-20T00:00:00Z')).nextInvoice;
+      expect(next).toEqual({ date: '2026-12-20T00:00:00.000Z', charges: [], billsUsage: true });
+    });
+  });
 });
