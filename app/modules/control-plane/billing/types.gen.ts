@@ -216,16 +216,18 @@ export type ComMiloapisBillingV1Alpha1BillingAccount = {
       /**
        * BillingDay is how the contract chose its billing day, from its
        * contract.billingDay: StartDate bills on the day it starts, so every
-       * period is whole; InvoiceDay bills on the account's invoice day, so the
-       * first period runs from the start to the next billing date and is
-       * prorated, and quarterly and annual fees bill in January, April, July
-       * and October, and in January.
+       * period is whole; InvoiceDay bills on the account's invoice day, and
+       * DayOfMonth on the contract's own billingDayOfMonth, so the first
+       * period runs from the start to the next billing date and is prorated,
+       * and quarterly and annual fees bill in January, April, July and
+       * October, and in January.
        */
-      billingDay?: 'InvoiceDay' | 'StartDate';
+      billingDay?: 'StartDate' | 'InvoiceDay' | 'DayOfMonth';
       /**
        * BillingDayOfMonth is the day of the month the contract bills on: the
-       * day it starts, or the account's invoice day for a contract whose
-       * billingDay is InvoiceDay. Months shorter than it bill on their last
+       * day it starts, the account's invoice day for a contract whose
+       * billingDay is InvoiceDay, or its own billingDayOfMonth for one whose
+       * billingDay is DayOfMonth. Months shorter than it bill on their last
        * day.
        */
       billingDayOfMonth: number;
@@ -256,6 +258,10 @@ export type ComMiloapisBillingV1Alpha1BillingAccount = {
          * Currency is the ISO 4217 currency code of amount.
          */
         currency: string;
+        /**
+         * Description is the pricing's description of what the fee is for.
+         */
+        description?: string;
         /**
          * DisplayName is the fee's label, as invoices show it (e.g. "Setup
          * fee").
@@ -292,6 +298,20 @@ export type ComMiloapisBillingV1Alpha1BillingAccount = {
          */
         quantity?: number;
         /**
+         * ServicePeriod is a OneTime fee's supply date, from the contract.
+         * Empty when the fee's period is the day it's charged.
+         */
+        servicePeriod?: {
+          /**
+           * End is the last day, as YYYY-MM-DD.
+           */
+          end: string;
+          /**
+           * Start is the first day, as YYYY-MM-DD.
+           */
+          start: string;
+        };
+        /**
          * ServiceRef is the service the fee is for. Empty for a fee that isn't
          * for any one service.
          */
@@ -306,6 +326,55 @@ export type ComMiloapisBillingV1Alpha1BillingAccount = {
        * fees are charged then, and its monthly fees bill from then.
        */
       startsAt: string;
+      /**
+       * Term is how long the contract runs, what happens when it ends, and
+       * where it is now. Empty for a contract without a term.
+       */
+      term?: {
+        /**
+         * AtEnd is what happens when the term ends: MonthToMonth, Renew or
+         * Stop.
+         */
+        atEnd: 'MonthToMonth' | 'Renew' | 'Stop';
+        /**
+         * CurrentTermStartsAt is when the current term started: the contract's
+         * start, or the start of its latest renewal. Month to month or
+         * stopped, it's when the last term started.
+         */
+        currentTermStartsAt: string;
+        /**
+         * EndsAt is when the current term ends. Month to month, it's when the
+         * last term ended. Stopped, it's when the contract stopped.
+         */
+        endsAt: string;
+        /**
+         * Months is the first term's length.
+         */
+        months: number;
+        /**
+         * Phase is InTerm, MonthToMonth or Stopped.
+         */
+        phase: 'InTerm' | 'MonthToMonth' | 'Stopped';
+        /**
+         * RenewMonths is the length of each renewal, when atEnd is Renew.
+         */
+        renewMonths?: number;
+        /**
+         * RenewalDueAt is when the ContractRenewalDue condition turns on for
+         * the current term: ContractRenewalNotice before endsAt. Empty once the
+         * contract has stopped.
+         */
+        renewalDueAt?: string;
+        /**
+         * Renewals counts the renewals so far, when atEnd is Renew.
+         */
+        renewals?: number;
+        /**
+         * StopsAt is when a contract set to stop stops: the term's end, or the
+         * contract's stopsAt once it's month to month.
+         */
+        stopsAt?: string;
+      };
       /**
        * UsageBilled is true when the contract also bills usage, at the rates
        * in its Offer, on top of its fees.
@@ -366,9 +435,16 @@ export type ComMiloapisBillingV1Alpha1BillingAccount = {
      */
     paymentArrangement?: {
       /**
-       * EndsAt is when the arrangement ends, if it has a fixed end.
+       * EndsAt is when the arrangement ends, if it has a fixed end. For
+       * terms that end with the contract, it's the contract's stop date once
+       * the contract is set to stop, and empty while it will carry on.
        */
       endsAt?: string;
+      /**
+       * EndsWithContract is true when the terms last as long as the
+       * account's contract and end when it stops.
+       */
+      endsWithContract?: boolean;
       /**
        * Invoice carries the invoice terms when type is Invoice.
        */
@@ -739,6 +815,14 @@ export type ComMiloapisBillingV1Alpha1BillingArrangement = {
      * current time, which keeps the record for history.
      */
     endsAt?: string;
+    /**
+     * EndsWithContract ties the terms to the contract on the account's
+     * BillingEntitlement: they stay in effect while the contract runs, in
+     * its term, renewed or month to month, and end when it stops. With
+     * endsAt too, they end at whichever comes first. Only allowed when the
+     * account has a contract. It can be set or cleared at any time.
+     */
+    endsWithContract?: boolean;
     /**
      * Invoice carries the invoice terms. Required when type is Invoice.
      */
@@ -1213,6 +1297,9 @@ export type ComMiloapisBillingV1Alpha1BillingEntitlement = {
        * is a full one: a contract starting on the 15th bills the 15th to the
        * 15th.
        *
+       * DayOfMonth bills on billingDayOfMonth, and works as InvoiceDay does,
+       * below, on that day instead of the account's invoice day.
+       *
        * InvoiceDay bills on the account's invoice day (its payment terms'
        * invoiceDayOfMonth, the 1st under the standard terms), like an account
        * without a contract. The first period runs from the start to the next
@@ -1225,20 +1312,93 @@ export type ComMiloapisBillingV1Alpha1BillingEntitlement = {
        *
        * Immutable.
        */
-      billingDay?: 'StartDate' | 'InvoiceDay';
+      billingDay?: 'StartDate' | 'InvoiceDay' | 'DayOfMonth';
+      /**
+       * BillingDayOfMonth is the day of the month, 1 to 28, a contract whose
+       * billingDay is DayOfMonth bills on. Required then, and not allowed
+       * otherwise. Immutable.
+       */
+      billingDayOfMonth?: number;
       /**
        * StartsAt is when the contract starts, at midnight UTC. The Offer's
        * charges start on this day, so a one-time setup fee is charged then,
-       * and, unless billingDay is InvoiceDay, monthly charges bill on this day
+       * and, when billingDay is StartDate, monthly charges bill on this day
        * of each month: a contract starting on the 18th bills on the 18th, and
        * one starting on the 29th, 30th or 31st bills on the last day of
-       * shorter months. When the
-       * contract is set, it may be today or up to a year ahead, but not in
-       * the past: billing providers can't start charging retroactively.
+       * shorter months.
+       *
+       * When the contract is set, it may be up to a year ahead, or up to 31
+       * days in the past. A contract set after its start moves the account
+       * onto its Offer straight away, and its recurring fees are still
+       * charged from startsAt: billing providers that can't start charging
+       * in the past, such as OpenMeter, charge the days in between on the
+       * first invoice, as part of each fee's first period. The account's
+       * usage before it's moved stays on its previous Offer. A contract
+       * can't start in the past when that Offer charges recurring fees,
+       * which would charge the same days twice.
+       *
        * Immutable.
        */
       startsAt: string;
+      /**
+       * Term is how long the contract runs and what happens when it ends.
+       * Without one, the contract runs until it's changed.
+       */
+      term?: {
+        /**
+         * AtEnd is what happens when the term ends. MonthToMonth, the default,
+         * carries the contract on at the same prices until someone decides
+         * otherwise. Renew starts another term of renewMonths. Stop stops the
+         * contract's charges and moves the account onto offerAfterRef.
+         */
+        atEnd?: 'MonthToMonth' | 'Renew' | 'Stop';
+        /**
+         * Months is the term's length. It's counted the way a fee's periods
+         * are, so the term ends on a billing date: from startsAt, or, for a
+         * contract billed on the invoice day, from its first billing date, so
+         * the prorated first period isn't counted. It must be a whole number
+         * of every recurring fee's interval in the Offer.
+         */
+        months: number;
+        /**
+         * OfferAfterRef is the Offer the account moves onto when the contract
+         * stops. Required when atEnd is Stop, and not allowed otherwise. It
+         * must be a published Offer with no one-time fees. At the stop, billing
+         * sets offerRef to it.
+         */
+        offerAfterRef?: {
+          /**
+           * Name of the Offer.
+           */
+          name: string;
+        };
+        /**
+         * RenewMonths is the length of each renewal, when atEnd is Renew.
+         * Defaults to months. Renewals are counted from the contract's start,
+         * so they end on its billing day.
+         */
+        renewMonths?: number;
+        /**
+         * StopsAt is when a contract that's already running month to month
+         * stops, at midnight UTC. Only allowed once the term has ended, and
+         * then required when atEnd is Stop: a contract in its term stops at
+         * the term's end. It must be a billing date on or after the contract's
+         * next one, and end the period of every quarterly and annual fee billed
+         * in advance.
+         */
+        stopsAt?: string;
+      };
     };
+    /**
+     * InvoiceDay is the day of the month, 1 to 28, the account is invoiced
+     * on once billing builds its invoices. Billing sets it from the first
+     * day the account uses anything, committed or usage, moving the 29th
+     * to the 31st to the 1st. It stays fixed after that: staff can move it
+     * as an exception, and the next invoice covers the gap. Once set, it
+     * can't be removed. It replaces contract.billingDay and
+     * billingDayOfMonth, which billing providers read until then.
+     */
+    invoiceDay?: number;
     /**
      * OfferRef references a cluster-scoped published (GA) Offer.
      */
@@ -1296,6 +1456,61 @@ export type ComMiloapisBillingV1Alpha1BillingEntitlement = {
      * controller.
      */
     observedGeneration?: number;
+    /**
+     * Offers is every Offer the account has been on, oldest first, and when
+     * each started applying. Billing adds one whenever offerRef changes.
+     * The invoice run reads it for each service's terms over time: a line
+     * whose key is on a later Offer is the same service, and a line dropped
+     * from a later Offer has ended.
+     */
+    offers?: Array<{
+      /**
+       * From is when the Offer started applying to the account. It can be
+       * before MadeAt, for a contract that starts in the past.
+       */
+      from: string;
+      /**
+       * MadeAt is when offerRef changed to the Offer. A change to a service
+       * takes effect from its first renewal on or after both From and
+       * MadeAt, so a backdated change never reaches a period that had
+       * already started.
+       */
+      madeAt?: string;
+      /**
+       * Name of the Offer.
+       */
+      name: string;
+    }>;
+    /**
+     * Services is where billing has got to with each of the account's
+     * services: the last period it billed and the next renewal. Written by
+     * billing's invoice run.
+     */
+    services?: Array<{
+      /**
+       * Key is the service's Offer line key.
+       */
+      key: string;
+      /**
+       * LastBilledPeriod is the last period billed for the service on an
+       * invoice that isn't voided. Unset until its first invoice.
+       */
+      lastBilledPeriod?: {
+        /**
+         * End is when the next period starts.
+         */
+        end: string;
+        /**
+         * Start is when the period starts.
+         */
+        start: string;
+      };
+      /**
+       * NextRenewalAt is when the service's next period starts. Unset once
+       * it has ended.
+       */
+      nextRenewalAt?: string;
+    }>;
   };
 };
 
@@ -1325,9 +1540,9 @@ export type ComMiloapisBillingV1Alpha1BillingEntitlementList = {
  * CreditGrant is the Schema for the creditgrants API.
  *
  * A CreditGrant represents a dollar amount of credit given to a billing
- * account. Usage draws down credits before anything is charged to a payment
- * method. The billing provider maintains the balance in its ledger; Milo
- * holds no balance on the CreditGrant resource.
+ * account. The invoices billing builds use it, after tax, before anything is
+ * charged to a payment method. Each invoice records what it used of which
+ * grant, and status adds that up.
  */
 export type ComMiloapisBillingV1Alpha1CreditGrant = {
   /**
@@ -1377,7 +1592,8 @@ export type ComMiloapisBillingV1Alpha1CreditGrant = {
     description: string;
     /**
      * ExpiresAfter is an optional duration after the effective time when
-     * the grant expires. Omitted means the grant never expires.
+     * the grant expires. Omitted means the grant never expires. It still
+     * pays for the account's invoice for the period it expires in.
      * Immutable once set.
      */
     expiresAfter?: string;
@@ -1387,15 +1603,21 @@ export type ComMiloapisBillingV1Alpha1CreditGrant = {
     reason: ('Promotional' | 'Sponsorship' | 'Goodwill') &
       ('Promotional' | 'Sponsorship' | 'Goodwill');
     /**
+     * Services limits the credit to these services: the service keys of the
+     * invoice lines it pays for. Unset, it pays for anything on an invoice.
+     * Immutable once set.
+     */
+    services?: Array<string>;
+    /**
      * Voided marks the grant as voided. One-way: changing from false to
-     * true voids what is left of the credit in the billing provider's ledger.
+     * true voids what is left of the credit.
      * Credit already used stays used. A voided grant cannot be unvoided.
      */
     voided?: boolean;
   };
   /**
-   * CreditGrantStatus defines the observed state of a CreditGrant.
-   * Populated exclusively by the billing provider.
+   * CreditGrantStatus defines the observed state of a CreditGrant. Billing
+   * writes it.
    */
   status?: {
     /**
@@ -1437,7 +1659,7 @@ export type ComMiloapisBillingV1Alpha1CreditGrant = {
       type: string;
     }>;
     /**
-     * EffectiveAt is when the grant became active in the billing provider's ledger.
+     * EffectiveAt is when the grant became active.
      */
     effectiveAt?: string;
     /**
@@ -1445,14 +1667,25 @@ export type ComMiloapisBillingV1Alpha1CreditGrant = {
      */
     expiresAt?: string;
     /**
-     * ObservedGeneration is the most recent generation observed by the
-     * reconciling provider controller.
+     * ObservedGeneration is the most recent generation billing observed.
      */
     observedGeneration?: number;
     /**
      * Phase represents the current lifecycle phase of the grant.
      */
     phase?: 'Pending' | 'Active' | 'Expired' | 'Voided' | 'Failed';
+    /**
+     * Remaining is how much of the credit can still be used, as a decimal
+     * string: zero once it's voided. A credit pays for the period it expires
+     * in, which is invoiced after it ends, so an expired credit keeps what's
+     * left until that invoice is sent.
+     */
+    remaining?: string;
+    /**
+     * Used is how much of the credit has paid for invoices so far, as a
+     * decimal string. Credit comes back if its invoice is voided.
+     */
+    used?: string;
   };
 };
 
@@ -1481,11 +1714,13 @@ export type ComMiloapisBillingV1Alpha1CreditGrantList = {
 /**
  * Invoice is the Schema for the invoices API.
  *
- * Invoice is the provider-written, vendor-agnostic record of a billing
- * account's invoice for a period. Names are deterministic
- * (`<billing-account>-<year>-<month>`) so creation is idempotent.
- * Vendor identifiers live as provider-prefixed annotations, not typed
- * fields.
+ * Invoice is the vendor-agnostic record of a billing account's invoice
+ * for a period. A provider writes the ones it made from its own system,
+ * named `<billing-account>-<year>-<month>`. Billing writes the ones it
+ * built, with their lines, when it sends an InvoiceDraft, under the
+ * draft's name. Either way the name is deterministic, so creation is
+ * idempotent. Vendor identifiers live as provider-prefixed annotations,
+ * not typed fields, and the invoicing provider writes status.
  */
 export type ComMiloapisBillingV1Alpha1Invoice = {
   /**
@@ -1503,8 +1738,9 @@ export type ComMiloapisBillingV1Alpha1Invoice = {
   /**
    * InvoiceSpec defines the desired state of an Invoice.
    *
-   * Invoice is created and updated exclusively by an invoicing provider —
-   * never by a consumer or the portal. Spec fields are immutable once set.
+   * An Invoice is created by an invoicing provider, from an invoice in its
+   * own system, or by billing, when it sends an InvoiceDraft. Never by a
+   * consumer or the portal. Spec fields are immutable once set.
    */
   spec?: {
     /**
@@ -1518,6 +1754,136 @@ export type ComMiloapisBillingV1Alpha1Invoice = {
        */
       name: string;
     };
+    /**
+     * Credits, on an invoice billing built, are the account's credits it may
+     * use, in the order to use them, each with what was left of it when the
+     * invoice was sent. Only the invoicing provider knows the tax, so it
+     * works out what the invoice uses, with billing's pkg/credits, takes it
+     * off what's due, and reports it in status.credits and
+     * status.creditsApplied. Immutable once set.
+     */
+    credits?: Array<{
+      /**
+       * Amount is the most the invoice may use of it, as a decimal string.
+       */
+      amount: string;
+      /**
+       * Grant is the CreditGrant's name, in the invoice's namespace.
+       */
+      grant: string;
+      /**
+       * Services limits it to the lines with these service keys. Unset, it
+       * pays for any line.
+       */
+      services?: Array<string>;
+    }>;
+    /**
+     * DaysUntilDue, on an invoice billing built, is how many days the
+     * customer has to pay it, in place of the net days of the account's
+     * payment terms. Immutable once set.
+     */
+    daysUntilDue?: number;
+    /**
+     * Lines, on an invoice billing built, are what it bills: the lines of
+     * the InvoiceDraft it was sent from, without their staff notes or who
+     * added them. The
+     * invoicing provider writes them to its system and reports back in
+     * status. An invoice a provider made from its own system has none.
+     * Immutable once set. At most 250, the most a Stripe invoice takes.
+     */
+    lines?: Array<{
+      /**
+       * AddedBy is who added a Staff line, or last changed it. Billing sets
+       * it from the request. Like the note, it stays on the draft.
+       */
+      addedBy?: string;
+      /**
+       * Amount is the line's amount before its discount. On a Staff line it's
+       * quantity × unitAmount, which billing works out.
+       */
+      amount: string;
+      /**
+       * Description is what the customer sees on the line.
+       */
+      description: string;
+      /**
+       * Discount is what comes off Amount. Unset is none. On a Staff line
+       * it's worked out from discountPercent.
+       */
+      discount?: string;
+      /**
+       * DiscountPercent, on a Staff line, is a percentage off it, more than 0
+       * and up to 100, with up to two decimal places (e.g. "10"). Billing
+       * works out discount from it, which must come to whole cents.
+       */
+      discountPercent?: string;
+      /**
+       * Note is for staff only, such as why a Staff line was added. It
+       * stays on the draft and isn't copied to the customer's Invoice.
+       */
+      note?: string;
+      /**
+       * Period is what the line bills for: a service's period, or a usage
+       * period. Every billing line has one. On a Staff line it's the service
+       * period, in whole UTC days, and defaults to the account's current
+       * billing period.
+       */
+      period?: {
+        /**
+         * End is when the next period starts.
+         */
+        end: string;
+        /**
+         * Start is when the period starts.
+         */
+        start: string;
+      };
+      /**
+       * Quantity is how many, or how much was used, as a decimal string.
+       */
+      quantity?: string;
+      /**
+       * Rate is the rate of a usage line's price, when the price has one per
+       * dimension value, as "<dimension>=<value>", such as "region=us-east".
+       * Unset for the catch-all rate and a price with one rate.
+       */
+      rate?: string;
+      /**
+       * ServiceKey is the key of the Offer line the line bills, or the
+       * service its usage was under.
+       */
+      serviceKey?: string;
+      /**
+       * ServicePricing is the name of the ServicePricing the line is priced
+       * from, when it is. On a Staff line, a OneTime or Recurring one from the
+       * price list; without it the line is a custom item.
+       */
+      servicePricing?: string;
+      /**
+       * SKU is the product's SKU, for reporting. Never shown to the
+       * customer.
+       */
+      sku?: string;
+      /**
+       * Source is where the line comes from.
+       */
+      source: 'Service' | 'Usage' | 'Credit' | 'Staff';
+      /**
+       * TaxCode is the line's tax code. On a Staff line it defaults to the
+       * servicePricing's, and NontaxableTaxCode, for a line that's never
+       * taxed, needs a note saying why unless the servicePricing has it.
+       */
+      taxCode?: string;
+      /**
+       * Unit is what the quantity counts, such as "vcpu-hour".
+       */
+      unit?: string;
+      /**
+       * UnitAmount is the price of one unit, when the line has one. On a
+       * Staff line it defaults to the servicePricing's amount.
+       */
+      unitAmount?: string;
+    }>;
     /**
      * Period is the billing period this invoice covers. Immutable once set.
      */
@@ -1585,8 +1951,29 @@ export type ComMiloapisBillingV1Alpha1Invoice = {
       type: string;
     }>;
     /**
+     * Credits are what the invoice used of each credit in spec.credits. They
+     * add up to creditsApplied.
+     */
+    credits?: Array<{
+      /**
+       * Amount is how much of it paid for the invoice, as a decimal string.
+       */
+      amount: string;
+      /**
+       * Grant is the CreditGrant's name.
+       */
+      grant: string;
+    }>;
+    /**
      * CreditsApplied is the total amount of credits applied to this invoice,
-     * expressed as a decimal string (e.g. "50.00").
+     * expressed as a decimal string (e.g. "50.00"). Credit comes off after
+     * tax: total is before it, and amountDue after.
+     *
+     * On an invoice with spec.credits, the provider sets it once it has
+     * settled what the invoice uses: "0.00" for one that uses none, that will
+     * never be issued, or that was voided, which gives its credit back.
+     * Until then billing sends the account no other invoice, since that one
+     * may use the same credit.
      */
     creditsApplied?: string;
     /**
@@ -1606,9 +1993,10 @@ export type ComMiloapisBillingV1Alpha1Invoice = {
     dueDate?: string;
     /**
      * Number is the invoice's number as the customer sees it, on the
-     * invoice document and for their accounting, such as "DATUM-0042".
+     * invoice document and for their accounting, such as "1042-0003".
      * The provider assigns it when the invoice is issued, so a draft has
-     * none. It's not the object's name, which is internal.
+     * none, and its format is the provider's: treat it as an opaque display
+     * string. It's not the object's name, which is internal.
      */
     number?: string;
     /**
@@ -1630,6 +2018,319 @@ export type ComMiloapisBillingV1Alpha1Invoice = {
      */
     total?: string;
   };
+};
+
+/**
+ * InvoiceDraft is an invoice before it's sent, which only staff can see:
+ * the account's upcoming invoice, which billing keeps up to date until its
+ * date, or a separate invoice staff are preparing. When it's sent, billing
+ * creates the customer's Invoice from it.
+ *
+ * The account's upcoming invoice is named <billing-account>-<YYYY-MM-DD>,
+ * after its date, so a run that's repeated finds the draft it made.
+ */
+export type ComMiloapisBillingV1Alpha1InvoiceDraft = {
+  /**
+   * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+   */
+  apiVersion?: string;
+  /**
+   * Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+   */
+  kind?: string;
+  /**
+   * Standard object's metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata
+   */
+  metadata?: IoK8sApimachineryPkgApisMetaV1ObjectMeta;
+  /**
+   * InvoiceDraftSpec is an invoice before it's sent.
+   */
+  spec?: {
+    /**
+     * BillingAccountRef is the billing account the invoice is for, in the
+     * same namespace.
+     */
+    billingAccountRef: {
+      /**
+       * Name is the name of the BillingAccount.
+       */
+      name: string;
+    };
+    /**
+     * Date is the invoice's date, at midnight UTC: the account's invoice
+     * date for its upcoming invoice, or the day a separate invoice is made,
+     * which is filled in when it's left out.
+     */
+    date: string;
+    /**
+     * DaysUntilDue is how many days the customer has to pay a separate
+     * invoice, in place of the net days of the account's payment terms. Only
+     * for an account on payment terms, whose invoices are sent rather than
+     * charged to its payment method.
+     */
+    daysUntilDue?: number;
+    /**
+     * Lines are the invoice's lines. Billing rebuilds the lines it writes
+     * (Service, Usage and Credit) whenever it updates the draft, and never
+     * changes or drops a Staff line. Staff add, change and remove Staff
+     * lines. Nothing changes once the draft is frozen.
+     */
+    lines?: Array<{
+      /**
+       * AddedBy is who added a Staff line, or last changed it. Billing sets
+       * it from the request. Like the note, it stays on the draft.
+       */
+      addedBy?: string;
+      /**
+       * Amount is the line's amount before its discount. On a Staff line it's
+       * quantity × unitAmount, which billing works out.
+       */
+      amount: string;
+      /**
+       * Description is what the customer sees on the line.
+       */
+      description: string;
+      /**
+       * Discount is what comes off Amount. Unset is none. On a Staff line
+       * it's worked out from discountPercent.
+       */
+      discount?: string;
+      /**
+       * DiscountPercent, on a Staff line, is a percentage off it, more than 0
+       * and up to 100, with up to two decimal places (e.g. "10"). Billing
+       * works out discount from it, which must come to whole cents.
+       */
+      discountPercent?: string;
+      /**
+       * Note is for staff only, such as why a Staff line was added. It
+       * stays on the draft and isn't copied to the customer's Invoice.
+       */
+      note?: string;
+      /**
+       * Period is what the line bills for: a service's period, or a usage
+       * period. Every billing line has one. On a Staff line it's the service
+       * period, in whole UTC days, and defaults to the account's current
+       * billing period.
+       */
+      period?: {
+        /**
+         * End is when the next period starts.
+         */
+        end: string;
+        /**
+         * Start is when the period starts.
+         */
+        start: string;
+      };
+      /**
+       * Quantity is how many, or how much was used, as a decimal string.
+       */
+      quantity?: string;
+      /**
+       * Rate is the rate of a usage line's price, when the price has one per
+       * dimension value, as "<dimension>=<value>", such as "region=us-east".
+       * Unset for the catch-all rate and a price with one rate.
+       */
+      rate?: string;
+      /**
+       * ServiceKey is the key of the Offer line the line bills, or the
+       * service its usage was under.
+       */
+      serviceKey?: string;
+      /**
+       * ServicePricing is the name of the ServicePricing the line is priced
+       * from, when it is. On a Staff line, a OneTime or Recurring one from the
+       * price list; without it the line is a custom item.
+       */
+      servicePricing?: string;
+      /**
+       * SKU is the product's SKU, for reporting. Never shown to the
+       * customer.
+       */
+      sku?: string;
+      /**
+       * Source is where the line comes from.
+       */
+      source: 'Service' | 'Usage' | 'Credit' | 'Staff';
+      /**
+       * TaxCode is the line's tax code. On a Staff line it defaults to the
+       * servicePricing's, and NontaxableTaxCode, for a line that's never
+       * taxed, needs a note saying why unless the servicePricing has it.
+       */
+      taxCode?: string;
+      /**
+       * Unit is what the quantity counts, such as "vcpu-hour".
+       */
+      unit?: string;
+      /**
+       * UnitAmount is the price of one unit, when the line has one. On a
+       * Staff line it defaults to the servicePricing's amount.
+       */
+      unitAmount?: string;
+    }>;
+    /**
+     * Release sends a held draft anyway, once staff have looked at why it
+     * was held. Only staff set it.
+     */
+    release?: boolean;
+    /**
+     * Send is when the draft is sent: OnDate, the default, on spec.date,
+     * for the upcoming invoice billing builds; Manual, not until staff
+     * change it to Now, for a separate invoice they're preparing; or Now, as
+     * soon as it passes its checks. Once it's Now it can't be changed back.
+     */
+    send?: 'OnDate' | 'Manual' | 'Now';
+  };
+  /**
+   * InvoiceDraftStatus is where a draft is.
+   */
+  status?: {
+    /**
+     * BuiltAt is when billing last built its lines.
+     */
+    builtAt?: string;
+    /**
+     * Conditions are the latest observations of the draft's state.
+     */
+    conditions?: Array<{
+      /**
+       * lastTransitionTime is the last time the condition transitioned from one status to another.
+       * This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+       */
+      lastTransitionTime: string;
+      /**
+       * message is a human readable message indicating details about the transition.
+       * This may be an empty string.
+       */
+      message: string;
+      /**
+       * observedGeneration represents the .metadata.generation that the condition was set based upon.
+       * For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+       * with respect to the current state of the instance.
+       */
+      observedGeneration?: number;
+      /**
+       * reason contains a programmatic identifier indicating the reason for the condition's last transition.
+       * Producers of specific condition types may define expected values and meanings for this field,
+       * and whether the values are considered a guaranteed API.
+       * The value should be a CamelCase string.
+       * This field may not be empty.
+       */
+      reason: string;
+      /**
+       * status of the condition, one of True, False, Unknown.
+       */
+      status: 'True' | 'False' | 'Unknown';
+      /**
+       * type of condition in CamelCase or in foo.example.com/CamelCase.
+       */
+      type: string;
+    }>;
+    /**
+     * Holds says why a held draft was held.
+     */
+    holds?: Array<{
+      /**
+       * Check is the check that failed, such as UsageChange.
+       */
+      check: string;
+      /**
+       * Message says what it found.
+       */
+      message: string;
+    }>;
+    /**
+     * InvoiceRef is the Invoice billing created when the draft was sent.
+     */
+    invoiceRef?: {
+      /**
+       * Name of the Invoice.
+       */
+      name: string;
+    };
+    /**
+     * ObservedGeneration is the generation billing last built.
+     */
+    observedGeneration?: number;
+    /**
+     * Phase is Draft, Frozen, Held, Sent or Skipped.
+     */
+    phase?: 'Draft' | 'Frozen' | 'Held' | 'Sent' | 'Skipped';
+    /**
+     * Preview is what a separate invoice would come to with tax, while staff
+     * prepare it (spec.send Manual). The invoicing provider writes it, and
+     * works it out again when the draft changes.
+     */
+    preview?: {
+      /**
+       * AmountDue is what the customer would be asked to pay: TotalWithTax
+       * with StartingBalance applied.
+       */
+      amountDue?: string;
+      /**
+       * LineTaxes is the tax on each of the draft's lines, in their order.
+       */
+      lineTaxes?: Array<string>;
+      /**
+       * Message says why the amounts couldn't be worked out. The rest is
+       * unset with it.
+       */
+      message?: string;
+      /**
+       * ObservedGeneration is the generation of the draft that was previewed.
+       * When it's older than the draft's, the draft has changed and a new
+       * preview is on its way.
+       */
+      observedGeneration: number;
+      /**
+       * StartingBalance is the account's balance the provider carries onto
+       * the invoice: positive for what the customer already owes, negative
+       * for credit.
+       */
+      startingBalance?: string;
+      /**
+       * Tax is the invoice's tax, from the customer's address, tax IDs and
+       * exemptions and each line's tax code.
+       */
+      tax?: string;
+      /**
+       * TotalWithTax is the invoice's total: its lines after their
+       * discounts, plus tax.
+       */
+      totalWithTax?: string;
+    };
+    /**
+     * Total is the sum of the lines after their discounts, before tax.
+     */
+    total?: string;
+    /**
+     * UsageCompleteThrough is how far the usage on the lines was complete
+     * when they were built.
+     */
+    usageCompleteThrough?: string;
+  };
+};
+
+/**
+ * InvoiceDraftList is a list of InvoiceDraft
+ */
+export type ComMiloapisBillingV1Alpha1InvoiceDraftList = {
+  /**
+   * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+   */
+  apiVersion?: string;
+  /**
+   * List of invoicedrafts. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md
+   */
+  items: Array<ComMiloapisBillingV1Alpha1InvoiceDraft>;
+  /**
+   * Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+   */
+  kind?: string;
+  /**
+   * Standard list metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+   */
+  metadata?: IoK8sApimachineryPkgApisMetaV1ListMeta;
 };
 
 /**
@@ -1709,7 +2410,12 @@ export type ComMiloapisBillingV1Alpha1InvoiceRequest = {
        * BillingDay is the day of the month it would bill on, as
        * BillingContract.BillingDay. Defaults to StartDate.
        */
-      billingDay?: 'StartDate' | 'InvoiceDay';
+      billingDay?: 'StartDate' | 'InvoiceDay' | 'DayOfMonth';
+      /**
+       * BillingDayOfMonth is the day it would bill on when billingDay is
+       * DayOfMonth, as BillingContract.BillingDayOfMonth.
+       */
+      billingDayOfMonth?: number;
       /**
        * OfferRef names the contract's Offer.
        */
@@ -2362,6 +3068,21 @@ export type ComMiloapisBillingV1Alpha1Offer = {
      */
     servicePricingRefs?: Array<{
       /**
+       * AlignToInvoiceDate lines a Recurring service up with the account:
+       * it's charged a stub from billingStartsAt to the account's next
+       * invoice date, and renews on the invoice date after that.
+       */
+      alignToInvoiceDate?: boolean;
+      /**
+       * BillingStartsAt is when a Recurring service starts billing, at
+       * midnight UTC, on or after startsAt. Its periods are counted from it.
+       * Unset, it's startsAt, or the 1st of the next month when startsAt is
+       * on the 29th to the 31st. The days from startsAt to it are charged as
+       * a stub at the daily rate. It must be the 1st to the 28th unless the
+       * service is aligned to the invoice date.
+       */
+      billingStartsAt?: string;
+      /**
        * BillingTiming is when a Recurring fee is invoiced: InArrears at the
        * end of each period with that period's usage, or InAdvance at its
        * start. Unset, the fee is billed in advance, as every fee was before
@@ -2382,6 +3103,21 @@ export type ComMiloapisBillingV1Alpha1Offer = {
         percentage: number;
       };
       /**
+       * EndsAt is when a Recurring service stops, at midnight UTC, after it
+       * starts billing. Notice given mid-period ends it at the end of that
+       * period, with no partial refund. Unset, it runs until it's changed.
+       * Not allowed with periods, which is another way to set it.
+       */
+      endsAt?: string;
+      /**
+       * Key is the line's identity across versions of the account's Offer.
+       * A line with the same key on the next version is the same service,
+       * and keeps its billing history. Defaults to the pricing's name.
+       * Staff set it on contract fees, whose pricings get a new name on
+       * every amendment, so the fee keeps its key.
+       */
+      key?: string;
+      /**
        * Name is the metadata.name of the ServicePricing.
        */
       name: string;
@@ -2390,6 +3126,13 @@ export type ComMiloapisBillingV1Alpha1Offer = {
        * milo-system when empty.
        */
       namespace?: string;
+      /**
+       * ParentKey makes a Usage line a child of a Recurring line on the same
+       * Offer, such as power used above a power reservation. The child is
+       * measured over its parent's periods, against its commitment, and ends
+       * when the parent does.
+       */
+      parentKey?: string;
       /**
        * Periods is how many of its intervals a Recurring fee is charged for,
        * counted from the contract's start: 36 on a monthly fee is three
@@ -2407,6 +3150,31 @@ export type ComMiloapisBillingV1Alpha1Offer = {
        * an Offer that sets it there.
        */
       quantity?: number;
+      /**
+       * ServicePeriod is the supply date of a OneTime fee: the days the
+       * service it charges for was supplied, such as a cage's installation
+       * date. It's the period on the fee's invoice line, which Revenue
+       * Recognition spreads it over. Unset, the period is the day the fee is
+       * charged. It doesn't change when the fee is charged or how much. Only
+       * allowed on a OneTime pricing: a Recurring fee's period is the period
+       * it pays for, and a Usage pricing's is when it was used.
+       */
+      servicePeriod?: {
+        /**
+         * End is the last day, as YYYY-MM-DD.
+         */
+        end: string;
+        /**
+         * Start is the first day, as YYYY-MM-DD.
+         */
+        start: string;
+      };
+      /**
+       * StartsAt is when the customer gets a Recurring service, at midnight
+       * UTC. It can be in the past. Unset, it's when the account moves onto
+       * the Offer.
+       */
+      startsAt?: string;
     }>;
     /**
      * ServicePricings is an immutable snapshot of referenced
@@ -2414,6 +3182,17 @@ export type ComMiloapisBillingV1Alpha1Offer = {
      * first becomes GA. Empty while Draft.
      */
     servicePricings?: Array<{
+      /**
+       * AlignToInvoiceDate is whether the service renews on the account's
+       * invoice date, captured from the reference.
+       */
+      alignToInvoiceDate?: boolean;
+      /**
+       * BillingStartsAt is when the service starts billing, captured from
+       * the reference. Unset, it's startsAt, or the 1st of the next month
+       * when startsAt is on the 29th to the 31st.
+       */
+      billingStartsAt?: string;
       /**
        * BillingTiming is when a Recurring fee is invoiced, captured from the
        * reference when the Offer becomes GA, and only when the reference sets
@@ -2432,9 +3211,25 @@ export type ComMiloapisBillingV1Alpha1Offer = {
         percentage: number;
       };
       /**
+       * EndsAt is when the service stops, captured from the reference.
+       */
+      endsAt?: string;
+      /**
+       * Key is the line's identity across Offer versions, captured from the
+       * reference when the Offer becomes GA: the pricing's name unless the
+       * reference set one. A snapshot taken before keys existed has none,
+       * and its key is the pricing's name.
+       */
+      key?: string;
+      /**
        * Name is the metadata.name of the source ServicePricing.
        */
       name: string;
+      /**
+       * ParentKey is the key of the Recurring line a Usage line is a child
+       * of, captured from the reference.
+       */
+      parentKey?: string;
       /**
        * Periods is how many of its intervals a Recurring fee is charged for,
        * counted from the contract's start, captured from the reference when
@@ -2450,7 +3245,23 @@ export type ComMiloapisBillingV1Alpha1Offer = {
        */
       quantity?: number;
       /**
-       * Spec is a deep copy of the source ServicePricingSpec at publish time.
+       * ServicePeriod is a OneTime fee's supply date, captured from the
+       * reference when the Offer becomes GA. Unset, the fee's period is the
+       * day it's charged.
+       */
+      servicePeriod?: {
+        /**
+         * End is the last day, as YYYY-MM-DD.
+         */
+        end: string;
+        /**
+         * Start is the first day, as YYYY-MM-DD.
+         */
+        start: string;
+      };
+      /**
+       * Spec is a deep copy of the source ServicePricingSpec at publish time,
+       * without its notes, which are for staff only.
        */
       spec: {
         /**
@@ -2483,6 +3294,13 @@ export type ComMiloapisBillingV1Alpha1Offer = {
          */
         currency: string;
         /**
+         * Description says what the price is for, in a sentence or two, for
+         * customers and staff: the portals show it with the item, and it's the
+         * description of the price's Product in Stripe. It isn't printed on
+         * invoice lines.
+         */
+        description?: string;
+        /**
          * DisplayName is a human-readable label for invoices and portals.
          */
         displayName?: string;
@@ -2499,6 +3317,12 @@ export type ComMiloapisBillingV1Alpha1Offer = {
          * Retired, and serviceRef must name the service that owns it.
          */
         metric?: string;
+        /**
+         * Notes are for staff and finance only: how the price was agreed, what
+         * it covers, who to ask. They're never shown to customers, and they
+         * aren't copied into an Offer's snapshot, which customers can read.
+         */
+        notes?: string;
         /**
          * PricingUnit is a human-readable billing unit label (e.g. "vcpu",
          * "gib"). Required when chargeType is Usage. Does not need to be the
@@ -2613,6 +3437,11 @@ export type ComMiloapisBillingV1Alpha1Offer = {
           meterUnitsPerPricingUnit: string;
         };
       };
+      /**
+       * StartsAt is when the customer gets the service, captured from the
+       * reference. Unset, it's when the account moves onto the Offer.
+       */
+      startsAt?: string;
     }>;
     /**
      * SignupCredit defines an optional promotional credit awarded to an
@@ -2755,6 +3584,13 @@ export type ComMiloapisBillingV1Alpha1PaymentMethod = {
        */
       name: string;
     };
+    /**
+     * Collection is how the person enters the instrument: Embedded (the
+     * default) in the client's own UI, or Hosted on a page the provider
+     * hosts, whose link is on the PaymentMethodSetupLink of the same name.
+     * Immutable; to switch, create another payment method.
+     */
+    collection?: 'Embedded' | 'Hosted';
     /**
      * DisplayName is a human-readable label shown in the portal and on
      * invoices (e.g. "Corporate Visa").
@@ -3107,6 +3943,704 @@ export type ComMiloapisBillingV1Alpha1PaymentMethodList = {
 };
 
 /**
+ * PaymentMethodSetupLink holds the link to a provider-hosted page where
+ * the person enters a Hosted payment method's instrument (for Stripe, a
+ * Checkout session in setup mode).
+ *
+ * It's a resource of its own, rather than a field on PaymentMethod,
+ * because anyone holding the link can attach an instrument. Reading it is
+ * granted with the permission to create payment methods, not with the
+ * permission to view billing, so a read-only billing user can't use it.
+ *
+ * Billing creates one, named after the payment method and owned by it,
+ * when a Hosted payment method is created, and deletes it once the payment
+ * method is Active or Failed, so a used link doesn't linger. The provider
+ * writes the link and its expiry to status.
+ */
+export type ComMiloapisBillingV1Alpha1PaymentMethodSetupLink = {
+  /**
+   * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+   */
+  apiVersion?: string;
+  /**
+   * Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+   */
+  kind?: string;
+  /**
+   * Standard object's metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata
+   */
+  metadata?: IoK8sApimachineryPkgApisMetaV1ObjectMeta;
+  /**
+   * PaymentMethodSetupLinkSpec defines which payment method a setup link is
+   * for.
+   */
+  spec?: {
+    /**
+     * PaymentMethodRef names the Hosted PaymentMethod, in the same
+     * namespace, whose instrument the link collects.
+     */
+    paymentMethodRef: {
+      /**
+       * Name is the name of the PaymentMethod.
+       */
+      name: string;
+    };
+  };
+  /**
+   * PaymentMethodSetupLinkStatus is the provider-hosted page, once the
+   * provider has one.
+   */
+  status?: {
+    /**
+     * ExpiresAt is when the link stops working. While the payment method
+     * is still waiting for an instrument, the provider replaces an expired
+     * link with a new one.
+     */
+    expiresAt?: string;
+    /**
+     * URL is the page's link. Anyone holding it can add an instrument to
+     * the payment method until it expires, so clients show it only to the
+     * person adding the instrument. It can't charge anything or show
+     * anything about the account beyond what the provider's page shows.
+     */
+    url?: string;
+  };
+};
+
+/**
+ * PaymentMethodSetupLinkList is a list of PaymentMethodSetupLink
+ */
+export type ComMiloapisBillingV1Alpha1PaymentMethodSetupLinkList = {
+  /**
+   * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+   */
+  apiVersion?: string;
+  /**
+   * List of paymentmethodsetuplinks. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md
+   */
+  items: Array<ComMiloapisBillingV1Alpha1PaymentMethodSetupLink>;
+  /**
+   * Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+   */
+  kind?: string;
+  /**
+   * Standard list metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+   */
+  metadata?: IoK8sApimachineryPkgApisMetaV1ListMeta;
+};
+
+/**
+ * PriceList is the Schema for the pricelists API: what we sell and what it
+ * costs, laid out the way the pricing page shows it, with prices taken from
+ * an Offer.
+ *
+ * The PriceList named "public" is the public price list that the pricing
+ * page, the portal, datumctl and the assistant read. Every PriceList shows
+ * the default Offer: what a new customer is billed.
+ */
+export type ComMiloapisBillingV1Alpha1PriceList = {
+  /**
+   * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+   */
+  apiVersion?: string;
+  /**
+   * Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+   */
+  kind?: string;
+  /**
+   * Standard object's metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata
+   */
+  metadata?: IoK8sApimachineryPkgApisMetaV1ObjectMeta;
+  /**
+   * PriceListSpec is the layout and wording of a price list: its sections,
+   * their items, and which of the Offer's prices are left off the page.
+   *
+   * Nothing in the spec is a rate. A priced item names a ServicePricing in
+   * the default Offer, and the controller copies that price into status.
+   * Editing a PriceList changes what is shown, never what is billed or
+   * estimated.
+   *
+   * A PriceList always shows the default Offer, which is what any new
+   * customer is billed, so anyone signed in may read every PriceList. It
+   * never holds an account's own prices.
+   */
+  spec?: {
+    /**
+     * HiddenPrices names the Offer's prices that are left off the pricing
+     * page, the same way an item names its price. Hiding is about the page's
+     * layout, not secrecy: a hidden price is still in status.hiddenPrices,
+     * with its full price, which everyone who can read the PriceList sees,
+     * and datumctl, the assistant and estimates use it. A price that mustn't
+     * be public doesn't belong in the default Offer.
+     *
+     * An entry that doesn't name one of the default Offer's prices, or names
+     * a usage price by its ServicePricing instead of its meter, hides
+     * nothing.
+     */
+    hiddenPrices?: Array<{
+      /**
+       * Metric is the meter a usage price bills, e.g.
+       * "compute.datumapis.com/instance/cpu-allocated".
+       */
+      metric?: string;
+      /**
+       * ServicePricing is a fee's ServicePricing name, as the Offer's snapshot
+       * has it. Use it only for a OneTime or Recurring fee, which bills no
+       * meter, or for a usage price that names no meter.
+       */
+      servicePricing?: string;
+    }>;
+    /**
+     * Sections are the page's sections, in the order they're shown.
+     */
+    sections?: Array<{
+      /**
+       * Description is shown under the heading. It may hold Markdown links.
+       */
+      description?: string;
+      /**
+       * Items are the section's items, in the order they're shown.
+       */
+      items?: Array<{
+        /**
+         * AnnouncedPrice is the written price of an Announced item, such as
+         * "$0.10 per GB". It isn't billed, and estimates don't price it.
+         */
+        announcedPrice?: string;
+        /**
+         * Badge is a short label beside the title, such as "Soon".
+         */
+        badge?: string;
+        /**
+         * ContactUsAbove is the usage, in the price's pricing unit, above which
+         * the page says "Contact us" in place of the rate. It's wording only:
+         * usage above it is still billed and estimated at the Offer's rate.
+         */
+        contactUsAbove?: string;
+        /**
+         * Description is shown under the title. It may hold Markdown links.
+         */
+        description?: string;
+        /**
+         * FreeLabel is how a Free item's price is written. Defaults to "Free".
+         */
+        freeLabel?: string;
+        /**
+         * Kind says where the item's price comes from: Priced from the Offer,
+         * Announced from announcedPrice, or Free.
+         */
+        kind: 'Priced' | 'Announced' | 'Free';
+        /**
+         * Name identifies the item. It's unique across the whole list and isn't
+         * shown.
+         */
+        name: string;
+        /**
+         * Price names the Offer's price a Priced item shows.
+         */
+        price?: {
+          /**
+           * Match narrows the price to the rate for one dimension value, for a
+           * pricing with a rate per value. Unset, every rate is shown.
+           */
+          match?: {
+            /**
+             * Dimension is the label key declared on the monitored resource type
+             * (e.g. "tier", "region", "model").
+             */
+            dimension: string;
+            /**
+             * Value is the dimension value this rate applies to.
+             */
+            value: string;
+          };
+          /**
+           * Metric is the meter a usage price bills, e.g.
+           * "compute.datumapis.com/instance/cpu-allocated".
+           */
+          metric?: string;
+          /**
+           * ServicePricing is a fee's ServicePricing name, as the Offer's snapshot
+           * has it. Use it only for a OneTime or Recurring fee, which bills no
+           * meter, or for a usage price that names no meter.
+           */
+          servicePricing?: string;
+        };
+        /**
+         * PriceDisplay replaces how a Priced item's price is written on the
+         * page, such as "From $0.03 per GB". The exact price is still given
+         * beside it.
+         */
+        priceDisplay?: string;
+        /**
+         * Title is the item's name on the page.
+         */
+        title: string;
+        /**
+         * Tooltip is the item's help text.
+         */
+        tooltip?: string;
+      }>;
+      /**
+       * Name identifies the section. It isn't shown.
+       */
+      name: string;
+      /**
+       * Title is the section's heading.
+       */
+      title: string;
+    }>;
+  };
+  /**
+   * PriceListStatus is the price list as readers get it: the page's sections
+   * and items with the Offer's prices filled in.
+   */
+  status?: {
+    /**
+     * Conditions are Ready, which is False while the Offer can't be read
+     * (the last prices are kept), and Complete, which is False while a
+     * price is unlisted or an item has no price.
+     */
+    conditions?: Array<{
+      /**
+       * lastTransitionTime is the last time the condition transitioned from one status to another.
+       * This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+       */
+      lastTransitionTime: string;
+      /**
+       * message is a human readable message indicating details about the transition.
+       * This may be an empty string.
+       */
+      message: string;
+      /**
+       * observedGeneration represents the .metadata.generation that the condition was set based upon.
+       * For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+       * with respect to the current state of the instance.
+       */
+      observedGeneration?: number;
+      /**
+       * reason contains a programmatic identifier indicating the reason for the condition's last transition.
+       * Producers of specific condition types may define expected values and meanings for this field,
+       * and whether the values are considered a guaranteed API.
+       * The value should be a CamelCase string.
+       * This field may not be empty.
+       */
+      reason: string;
+      /**
+       * status of the condition, one of True, False, Unknown.
+       */
+      status: 'True' | 'False' | 'Unknown';
+      /**
+       * type of condition in CamelCase or in foo.example.com/CamelCase.
+       */
+      type: string;
+    }>;
+    /**
+     * HiddenPrices are the Offer's prices left off the page, resolved in
+     * full like a shown item's price. They're still billed, estimates price
+     * them, and everyone who can read the PriceList sees them.
+     */
+    hiddenPrices?: Array<{
+      /**
+       * Amount is a fee's amount for one, as a decimal string.
+       */
+      amount?: string;
+      /**
+       * ChargeType distinguishes how a ServicePricing is billed.
+       */
+      chargeType: 'Usage' | 'OneTime' | 'Recurring';
+      /**
+       * Currency is the ISO 4217 code every amount is in.
+       */
+      currency: string;
+      /**
+       * DiscountPercentage is the Offer's whole-number discount on the price.
+       * The price is before it.
+       */
+      discountPercentage?: number;
+      /**
+       * Display is the price written for people, e.g. "$1.00 per million
+       * requests" or "$1,200 / month". Unset when the price has tiers or a
+       * rate per dimension value: each rate and tier has its own.
+       */
+      display?: string;
+      /**
+       * DisplayName is the price's name as invoices show it.
+       */
+      displayName?: string;
+      /**
+       * Interval is a recurring fee's cadence.
+       */
+      interval?: 'monthly' | 'quarterly' | 'annual';
+      /**
+       * Metric is the meter a usage price bills.
+       */
+      metric?: string;
+      /**
+       * PerHour is a per-second rate again per hour, written for people.
+       */
+      perHour?: string;
+      /**
+       * PricingUnit is what a usage rate is per, e.g. "GB" or "vcpu-hour".
+       */
+      pricingUnit?: string;
+      /**
+       * Quantity is how many of a fee are charged.
+       */
+      quantity?: number;
+      /**
+       * Rates are a usage price's rates, in the order billing tries them.
+       */
+      rates?: Array<{
+        /**
+         * Display is a flat rate written for people.
+         */
+        display?: string;
+        /**
+         * Flat is a flat rate per pricing unit, as a decimal string.
+         */
+        flat?: string;
+        /**
+         * For says which usage the rate is for, e.g. "region: us-east", or
+         * "Everything else" after matched rates.
+         */
+        for?: string;
+        /**
+         * Match is the dimension value the rate is for. Unset on the rate for
+         * everything else.
+         */
+        match?: {
+          /**
+           * Dimension is the label key declared on the monitored resource type
+           * (e.g. "tier", "region", "model").
+           */
+          dimension: string;
+          /**
+           * Value is the dimension value this rate applies to.
+           */
+          value: string;
+        };
+        /**
+         * PerHour is a per-second flat rate again per hour.
+         */
+        perHour?: string;
+        /**
+         * Tiers are graduated bands, counted across the billing account each
+         * month.
+         */
+        tiers?: Array<{
+          /**
+           * Display is the rate written for people, e.g. "$0.05 per GB" or
+           * "Free".
+           */
+          display: string;
+          /**
+           * From is the band's inclusive lower bound in pricing units.
+           */
+          from: string;
+          /**
+           * PerHour is a per-second rate again per hour.
+           */
+          perHour?: string;
+          /**
+           * Range is the band written for people, e.g. "200 GB – 10 TB".
+           */
+          range: string;
+          /**
+           * Rate is the band's rate per pricing unit, as a decimal string. "0"
+           * is a free allowance.
+           */
+          rate: string;
+          /**
+           * UpTo is the band's exclusive upper bound. Unset on the last band.
+           */
+          upTo?: string;
+        }>;
+      }>;
+      /**
+       * ServicePricing is the price's ServicePricing name.
+       */
+      servicePricing: string;
+      /**
+       * ServiceRef is the service the price is for.
+       */
+      serviceRef?: string;
+    }>;
+    /**
+     * ItemsWithoutPrice are the Priced items whose price can't be shown,
+     * with why. They're left off the page until staff fix them.
+     */
+    itemsWithoutPrice?: Array<{
+      /**
+       * Item is the item's name.
+       */
+      item: string;
+      /**
+       * Reason says why, e.g. "the default Offer has no price for metric
+       * compute.datumapis.com/instance/cpu-allocated".
+       */
+      reason: string;
+    }>;
+    /**
+     * ObservedGeneration is the generation the sections, prices and Complete
+     * condition were resolved from. While the default Offer can't be read
+     * (Ready is False) an edit to the spec isn't resolved, so this stays at
+     * the last generation that was, and the page keeps showing that layout.
+     */
+    observedGeneration?: number;
+    /**
+     * OfferRef is the default Offer the prices came from.
+     */
+    offerRef?: {
+      /**
+       * Name of the Offer.
+       */
+      name: string;
+    };
+    /**
+     * ResolvedAt is when the list's prices or layout last changed.
+     */
+    resolvedAt?: string;
+    /**
+     * Sections are the page's sections and items, ready to show. An item
+     * whose price the Offer no longer has is left out and listed in
+     * itemsWithoutPrice.
+     */
+    sections?: Array<{
+      description?: string;
+      items?: Array<{
+        badge?: string;
+        /**
+         * ContactUsAbove is the usage above which the page says "Contact us",
+         * in the price's pricing unit. Usage above it is still billed at the
+         * Offer's rate.
+         */
+        contactUsAbove?: string;
+        /**
+         * ContactUsNote says it for people, e.g. "Above 100 TB a month: contact
+         * us for volume pricing."
+         */
+        contactUsNote?: string;
+        description?: string;
+        /**
+         * Display is the price as the page writes it: the Offer's price, the
+         * item's priceDisplay, an announced price, or the free label.
+         */
+        display: string;
+        /**
+         * PriceListItemKind says where an item's price comes from.
+         */
+        kind: 'Priced' | 'Announced' | 'Free';
+        name: string;
+        /**
+         * NotBilled is true for an Announced item: its price isn't charged
+         * yet, and estimates don't price it.
+         */
+        notBilled?: boolean;
+        /**
+         * Price is the Offer's price, for a Priced item.
+         */
+        price?: {
+          /**
+           * Amount is a fee's amount for one, as a decimal string.
+           */
+          amount?: string;
+          /**
+           * ChargeType distinguishes how a ServicePricing is billed.
+           */
+          chargeType: 'Usage' | 'OneTime' | 'Recurring';
+          /**
+           * Currency is the ISO 4217 code every amount is in.
+           */
+          currency: string;
+          /**
+           * DiscountPercentage is the Offer's whole-number discount on the price.
+           * The price is before it.
+           */
+          discountPercentage?: number;
+          /**
+           * Display is the price written for people, e.g. "$1.00 per million
+           * requests" or "$1,200 / month". Unset when the price has tiers or a
+           * rate per dimension value: each rate and tier has its own.
+           */
+          display?: string;
+          /**
+           * DisplayName is the price's name as invoices show it.
+           */
+          displayName?: string;
+          /**
+           * Interval is a recurring fee's cadence.
+           */
+          interval?: 'monthly' | 'quarterly' | 'annual';
+          /**
+           * Metric is the meter a usage price bills.
+           */
+          metric?: string;
+          /**
+           * PerHour is a per-second rate again per hour, written for people.
+           */
+          perHour?: string;
+          /**
+           * PricingUnit is what a usage rate is per, e.g. "GB" or "vcpu-hour".
+           */
+          pricingUnit?: string;
+          /**
+           * Quantity is how many of a fee are charged.
+           */
+          quantity?: number;
+          /**
+           * Rates are a usage price's rates, in the order billing tries them.
+           */
+          rates?: Array<{
+            /**
+             * Display is a flat rate written for people.
+             */
+            display?: string;
+            /**
+             * Flat is a flat rate per pricing unit, as a decimal string.
+             */
+            flat?: string;
+            /**
+             * For says which usage the rate is for, e.g. "region: us-east", or
+             * "Everything else" after matched rates.
+             */
+            for?: string;
+            /**
+             * Match is the dimension value the rate is for. Unset on the rate for
+             * everything else.
+             */
+            match?: {
+              /**
+               * Dimension is the label key declared on the monitored resource type
+               * (e.g. "tier", "region", "model").
+               */
+              dimension: string;
+              /**
+               * Value is the dimension value this rate applies to.
+               */
+              value: string;
+            };
+            /**
+             * PerHour is a per-second flat rate again per hour.
+             */
+            perHour?: string;
+            /**
+             * Tiers are graduated bands, counted across the billing account each
+             * month.
+             */
+            tiers?: Array<{
+              /**
+               * Display is the rate written for people, e.g. "$0.05 per GB" or
+               * "Free".
+               */
+              display: string;
+              /**
+               * From is the band's inclusive lower bound in pricing units.
+               */
+              from: string;
+              /**
+               * PerHour is a per-second rate again per hour.
+               */
+              perHour?: string;
+              /**
+               * Range is the band written for people, e.g. "200 GB – 10 TB".
+               */
+              range: string;
+              /**
+               * Rate is the band's rate per pricing unit, as a decimal string. "0"
+               * is a free allowance.
+               */
+              rate: string;
+              /**
+               * UpTo is the band's exclusive upper bound. Unset on the last band.
+               */
+              upTo?: string;
+            }>;
+          }>;
+          /**
+           * ServicePricing is the price's ServicePricing name.
+           */
+          servicePricing: string;
+          /**
+           * ServiceRef is the service the price is for.
+           */
+          serviceRef?: string;
+        };
+        title: string;
+        tooltip?: string;
+      }>;
+      name: string;
+      title: string;
+    }>;
+    /**
+     * UnlistedPrices are the Offer's prices that no item shows and that
+     * aren't hidden. They're billed but off the page until staff add an
+     * item for them or hide them.
+     */
+    unlistedPrices?: Array<{
+      /**
+       * DisplayName is the price's name as invoices show it.
+       */
+      displayName?: string;
+      /**
+       * Metric is the meter a usage price bills. Name it in an item's price
+       * or in hiddenPrices.
+       */
+      metric?: string;
+      /**
+       * ServicePricing is the price's ServicePricing name in the Offer.
+       */
+      servicePricing: string;
+      /**
+       * UnshownRates are the rates no item shows, when items show the price
+       * only for some dimension values through price.match. Empty when no item
+       * shows the price at all. Add an item for each, or show the whole price
+       * with an item that sets no match.
+       */
+      unshownRates?: Array<{
+        /**
+         * Match is the dimension value the rate applies to. Unset for the rate
+         * that applies to every value no other rate matches.
+         */
+        match?: {
+          /**
+           * Dimension is the label key declared on the monitored resource type
+           * (e.g. "tier", "region", "model").
+           */
+          dimension: string;
+          /**
+           * Value is the dimension value this rate applies to.
+           */
+          value: string;
+        };
+      }>;
+    }>;
+  };
+};
+
+/**
+ * PriceListList is a list of PriceList
+ */
+export type ComMiloapisBillingV1Alpha1PriceListList = {
+  /**
+   * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+   */
+  apiVersion?: string;
+  /**
+   * List of pricelists. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md
+   */
+  items: Array<ComMiloapisBillingV1Alpha1PriceList>;
+  /**
+   * Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+   */
+  kind?: string;
+  /**
+   * Standard list metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+   */
+  metadata?: IoK8sApimachineryPkgApisMetaV1ListMeta;
+};
+
+/**
  * ServicePricing is the Schema for the servicepricings API. One resource
  * per price: a rate for one meter, or a fixed charge. Kept in GitOps and
  * applied to milo-system.
@@ -3175,6 +4709,13 @@ export type ComMiloapisBillingV1Alpha1ServicePricing = {
      */
     currency: string;
     /**
+     * Description says what the price is for, in a sentence or two, for
+     * customers and staff: the portals show it with the item, and it's the
+     * description of the price's Product in Stripe. It isn't printed on
+     * invoice lines.
+     */
+    description?: string;
+    /**
      * DisplayName is a human-readable label for invoices and portals.
      */
     displayName?: string;
@@ -3191,6 +4732,12 @@ export type ComMiloapisBillingV1Alpha1ServicePricing = {
      * Retired, and serviceRef must name the service that owns it.
      */
     metric?: string;
+    /**
+     * Notes are for staff and finance only: how the price was agreed, what
+     * it covers, who to ask. They're never shown to customers, and they
+     * aren't copied into an Offer's snapshot, which customers can read.
+     */
+    notes?: string;
     /**
      * PricingUnit is a human-readable billing unit label (e.g. "vcpu",
      * "gib"). Required when chargeType is Usage. Does not need to be the
@@ -4525,6 +6072,120 @@ export type ListBillingMiloapisComV1Alpha1CreditGrantForAllNamespacesResponses =
 
 export type ListBillingMiloapisComV1Alpha1CreditGrantForAllNamespacesResponse =
   ListBillingMiloapisComV1Alpha1CreditGrantForAllNamespacesResponses[keyof ListBillingMiloapisComV1Alpha1CreditGrantForAllNamespacesResponses];
+
+export type ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
+     */
+    allowWatchBookmarks?: boolean;
+    /**
+     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
+     *
+     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
+     */
+    continue?: string;
+    /**
+     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
+     */
+    fieldSelector?: string;
+    /**
+     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
+     */
+    labelSelector?: string;
+    /**
+     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
+     *
+     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
+     */
+    limit?: number;
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+    /**
+     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersionMatch?: string;
+    /**
+     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
+     *
+     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
+     * is interpreted as "data at least as new as the provided `resourceVersion`"
+     * and the bookmark event is send when the state is synced
+     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
+     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
+     * bookmark event is send when the state is synced at least to the moment
+     * when request started being processed.
+     * - `resourceVersionMatch` set to any other value or unset
+     * Invalid error is returned.
+     *
+     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
+     */
+    sendInitialEvents?: boolean;
+    /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
+     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
+     */
+    timeoutSeconds?: number;
+    /**
+     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
+     */
+    watch?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/invoicedrafts';
+};
+
+export type ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1InvoiceDraftList;
+};
+
+export type ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesResponse =
+  ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesResponses[keyof ListBillingMiloapisComV1Alpha1InvoiceDraftForAllNamespacesResponses];
 
 export type ListBillingMiloapisComV1Alpha1InvoiceRequestForAllNamespacesData = {
   body?: never;
@@ -10444,6 +12105,664 @@ export type ReplaceBillingMiloapisComV1Alpha1NamespacedCreditGrantStatusResponse
 export type ReplaceBillingMiloapisComV1Alpha1NamespacedCreditGrantStatusResponse =
   ReplaceBillingMiloapisComV1Alpha1NamespacedCreditGrantStatusResponses[keyof ReplaceBillingMiloapisComV1Alpha1NamespacedCreditGrantStatusResponses];
 
+export type DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftData = {
+  body?: never;
+  path: {
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
+     */
+    allowWatchBookmarks?: boolean;
+    /**
+     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
+     *
+     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
+     */
+    continue?: string;
+    /**
+     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
+     */
+    fieldSelector?: string;
+    /**
+     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
+     */
+    labelSelector?: string;
+    /**
+     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
+     *
+     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
+     */
+    limit?: number;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+    /**
+     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersionMatch?: string;
+    /**
+     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
+     *
+     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
+     * is interpreted as "data at least as new as the provided `resourceVersion`"
+     * and the bookmark event is send when the state is synced
+     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
+     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
+     * bookmark event is send when the state is synced at least to the moment
+     * when request started being processed.
+     * - `resourceVersionMatch` set to any other value or unset
+     * Invalid error is returned.
+     *
+     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
+     */
+    sendInitialEvents?: boolean;
+    /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
+     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
+     */
+    timeoutSeconds?: number;
+    /**
+     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
+     */
+    watch?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts';
+};
+
+export type DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftResponses = {
+  /**
+   * OK
+   */
+  200: IoK8sApimachineryPkgApisMetaV1Status;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftResponse =
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftResponses[keyof DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceDraftResponses];
+
+export type ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData = {
+  body?: never;
+  path: {
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
+     */
+    allowWatchBookmarks?: boolean;
+    /**
+     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
+     *
+     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
+     */
+    continue?: string;
+    /**
+     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
+     */
+    fieldSelector?: string;
+    /**
+     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
+     */
+    labelSelector?: string;
+    /**
+     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
+     *
+     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
+     */
+    limit?: number;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+    /**
+     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersionMatch?: string;
+    /**
+     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
+     *
+     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
+     * is interpreted as "data at least as new as the provided `resourceVersion`"
+     * and the bookmark event is send when the state is synced
+     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
+     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
+     * bookmark event is send when the state is synced at least to the moment
+     * when request started being processed.
+     * - `resourceVersionMatch` set to any other value or unset
+     * Invalid error is returned.
+     *
+     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
+     */
+    sendInitialEvents?: boolean;
+    /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
+     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
+     */
+    timeoutSeconds?: number;
+    /**
+     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
+     */
+    watch?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts';
+};
+
+export type ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1InvoiceDraftList;
+};
+
+export type ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponse =
+  ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses[keyof ListBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses];
+
+export type CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData = {
+  body: ComMiloapisBillingV1Alpha1InvoiceDraft;
+  path: {
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts';
+};
+
+export type CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1InvoiceDraft;
+  /**
+   * Created
+   */
+  201: ComMiloapisBillingV1Alpha1InvoiceDraft;
+  /**
+   * Accepted
+   */
+  202: ComMiloapisBillingV1Alpha1InvoiceDraft;
+};
+
+export type CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponse =
+  CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses[keyof CreateBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses];
+
+export type DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData = {
+  body?: IoK8sApimachineryPkgApisMetaV1DeleteOptions;
+  path: {
+    /**
+     * name of the InvoiceDraft
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * The duration in seconds before the object should be deleted. Value must be non-negative integer. The value zero indicates delete immediately. If this value is nil, the default grace period for the specified type will be used. Defaults to a per object value if not specified. zero means delete immediately.
+     */
+    gracePeriodSeconds?: number;
+    /**
+     * if set to true, it will trigger an unsafe deletion of the resource in case the normal deletion flow fails with a corrupt object error. A resource is considered corrupt if it can not be retrieved from the underlying storage successfully because of a) its data can not be transformed e.g. decryption failure, or b) it fails to decode into an object. NOTE: unsafe deletion ignores finalizer constraints, skips precondition checks, and removes the object from the storage. WARNING: This may potentially break the cluster if the workload associated with the resource being unsafe-deleted relies on normal deletion flow. Use only if you REALLY know what you are doing. The default value is false, and the user must opt in to enable it
+     */
+    ignoreStoreReadErrorWithClusterBreakingPotential?: boolean;
+    /**
+     * Deprecated: please use the PropagationPolicy, this field will be deprecated in 1.7. Should the dependent objects be orphaned. If true/false, the "orphan" finalizer will be added to/removed from the object's finalizers list. Either this field or PropagationPolicy may be set, but not both.
+     */
+    orphanDependents?: boolean;
+    /**
+     * Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground.
+     */
+    propagationPolicy?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}';
+};
+
+export type DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses = {
+  /**
+   * OK
+   */
+  200: IoK8sApimachineryPkgApisMetaV1Status;
+  /**
+   * Accepted
+   */
+  202: IoK8sApimachineryPkgApisMetaV1Status;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponse =
+  DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses[keyof DeleteBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses];
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData = {
+  body?: never;
+  path: {
+    /**
+     * name of the InvoiceDraft
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}';
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1InvoiceDraft;
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponse =
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses[keyof ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses];
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData = {
+  body: IoK8sApimachineryPkgApisMetaV1Patch;
+  path: {
+    /**
+     * name of the InvoiceDraft
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint. This field is required for apply requests (application/apply-patch) but optional for non-apply patch types (JsonPatch, MergePatch, StrategicMergePatch).
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+    /**
+     * Force is going to "force" Apply requests. It means user will re-acquire conflicting fields owned by other people. Force flag must be unset for non-apply patch requests.
+     */
+    force?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}';
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1InvoiceDraft;
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponse =
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses[keyof PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses];
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftData = {
+  body: ComMiloapisBillingV1Alpha1InvoiceDraft;
+  path: {
+    /**
+     * name of the InvoiceDraft
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}';
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1InvoiceDraft;
+  /**
+   * Created
+   */
+  201: ComMiloapisBillingV1Alpha1InvoiceDraft;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponse =
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses[keyof ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftResponses];
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusData = {
+  body?: never;
+  path: {
+    /**
+     * name of the InvoiceDraft
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}/status';
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1InvoiceDraft;
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponse =
+  ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses[keyof ReadBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses];
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusData = {
+  body: IoK8sApimachineryPkgApisMetaV1Patch;
+  path: {
+    /**
+     * name of the InvoiceDraft
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint. This field is required for apply requests (application/apply-patch) but optional for non-apply patch types (JsonPatch, MergePatch, StrategicMergePatch).
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+    /**
+     * Force is going to "force" Apply requests. It means user will re-acquire conflicting fields owned by other people. Force flag must be unset for non-apply patch requests.
+     */
+    force?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}/status';
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1InvoiceDraft;
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponse =
+  PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses[keyof PatchBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses];
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusData = {
+  body: ComMiloapisBillingV1Alpha1InvoiceDraft;
+  path: {
+    /**
+     * name of the InvoiceDraft
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/invoicedrafts/{name}/status';
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1InvoiceDraft;
+  /**
+   * Created
+   */
+  201: ComMiloapisBillingV1Alpha1InvoiceDraft;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponse =
+  ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses[keyof ReplaceBillingMiloapisComV1Alpha1NamespacedInvoiceDraftStatusResponses];
+
 export type DeleteBillingMiloapisComV1Alpha1CollectionNamespacedInvoiceRequestData = {
   body?: never;
   path: {
@@ -12417,6 +14736,664 @@ export type ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusRespon
 
 export type ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusResponse =
   ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusResponses[keyof ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodStatusResponses];
+
+export type DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkData = {
+  body?: never;
+  path: {
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
+     */
+    allowWatchBookmarks?: boolean;
+    /**
+     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
+     *
+     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
+     */
+    continue?: string;
+    /**
+     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
+     */
+    fieldSelector?: string;
+    /**
+     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
+     */
+    labelSelector?: string;
+    /**
+     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
+     *
+     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
+     */
+    limit?: number;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+    /**
+     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersionMatch?: string;
+    /**
+     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
+     *
+     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
+     * is interpreted as "data at least as new as the provided `resourceVersion`"
+     * and the bookmark event is send when the state is synced
+     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
+     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
+     * bookmark event is send when the state is synced at least to the moment
+     * when request started being processed.
+     * - `resourceVersionMatch` set to any other value or unset
+     * Invalid error is returned.
+     *
+     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
+     */
+    sendInitialEvents?: boolean;
+    /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
+     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
+     */
+    timeoutSeconds?: number;
+    /**
+     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
+     */
+    watch?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks';
+};
+
+export type DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkResponses = {
+  /**
+   * OK
+   */
+  200: IoK8sApimachineryPkgApisMetaV1Status;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkResponse =
+  DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkResponses[keyof DeleteBillingMiloapisComV1Alpha1CollectionNamespacedPaymentMethodSetupLinkResponses];
+
+export type ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData = {
+  body?: never;
+  path: {
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
+     */
+    allowWatchBookmarks?: boolean;
+    /**
+     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
+     *
+     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
+     */
+    continue?: string;
+    /**
+     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
+     */
+    fieldSelector?: string;
+    /**
+     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
+     */
+    labelSelector?: string;
+    /**
+     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
+     *
+     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
+     */
+    limit?: number;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+    /**
+     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersionMatch?: string;
+    /**
+     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
+     *
+     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
+     * is interpreted as "data at least as new as the provided `resourceVersion`"
+     * and the bookmark event is send when the state is synced
+     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
+     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
+     * bookmark event is send when the state is synced at least to the moment
+     * when request started being processed.
+     * - `resourceVersionMatch` set to any other value or unset
+     * Invalid error is returned.
+     *
+     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
+     */
+    sendInitialEvents?: boolean;
+    /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
+     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
+     */
+    timeoutSeconds?: number;
+    /**
+     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
+     */
+    watch?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks';
+};
+
+export type ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PaymentMethodSetupLinkList;
+};
+
+export type ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponse =
+  ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses[keyof ListBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses];
+
+export type CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData = {
+  body: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+  path: {
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks';
+};
+
+export type CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+  /**
+   * Created
+   */
+  201: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+  /**
+   * Accepted
+   */
+  202: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+};
+
+export type CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponse =
+  CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses[keyof CreateBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses];
+
+export type DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData = {
+  body?: IoK8sApimachineryPkgApisMetaV1DeleteOptions;
+  path: {
+    /**
+     * name of the PaymentMethodSetupLink
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * The duration in seconds before the object should be deleted. Value must be non-negative integer. The value zero indicates delete immediately. If this value is nil, the default grace period for the specified type will be used. Defaults to a per object value if not specified. zero means delete immediately.
+     */
+    gracePeriodSeconds?: number;
+    /**
+     * if set to true, it will trigger an unsafe deletion of the resource in case the normal deletion flow fails with a corrupt object error. A resource is considered corrupt if it can not be retrieved from the underlying storage successfully because of a) its data can not be transformed e.g. decryption failure, or b) it fails to decode into an object. NOTE: unsafe deletion ignores finalizer constraints, skips precondition checks, and removes the object from the storage. WARNING: This may potentially break the cluster if the workload associated with the resource being unsafe-deleted relies on normal deletion flow. Use only if you REALLY know what you are doing. The default value is false, and the user must opt in to enable it
+     */
+    ignoreStoreReadErrorWithClusterBreakingPotential?: boolean;
+    /**
+     * Deprecated: please use the PropagationPolicy, this field will be deprecated in 1.7. Should the dependent objects be orphaned. If true/false, the "orphan" finalizer will be added to/removed from the object's finalizers list. Either this field or PropagationPolicy may be set, but not both.
+     */
+    orphanDependents?: boolean;
+    /**
+     * Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground.
+     */
+    propagationPolicy?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}';
+};
+
+export type DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses = {
+  /**
+   * OK
+   */
+  200: IoK8sApimachineryPkgApisMetaV1Status;
+  /**
+   * Accepted
+   */
+  202: IoK8sApimachineryPkgApisMetaV1Status;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponse =
+  DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses[keyof DeleteBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses];
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData = {
+  body?: never;
+  path: {
+    /**
+     * name of the PaymentMethodSetupLink
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}';
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponse =
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses[keyof ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses];
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData = {
+  body: IoK8sApimachineryPkgApisMetaV1Patch;
+  path: {
+    /**
+     * name of the PaymentMethodSetupLink
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint. This field is required for apply requests (application/apply-patch) but optional for non-apply patch types (JsonPatch, MergePatch, StrategicMergePatch).
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+    /**
+     * Force is going to "force" Apply requests. It means user will re-acquire conflicting fields owned by other people. Force flag must be unset for non-apply patch requests.
+     */
+    force?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}';
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponse =
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses[keyof PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses];
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkData = {
+  body: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+  path: {
+    /**
+     * name of the PaymentMethodSetupLink
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}';
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+  /**
+   * Created
+   */
+  201: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponse =
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses[keyof ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkResponses];
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusData = {
+  body?: never;
+  path: {
+    /**
+     * name of the PaymentMethodSetupLink
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}/status';
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+};
+
+export type ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponse =
+  ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses[keyof ReadBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses];
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusData = {
+  body: IoK8sApimachineryPkgApisMetaV1Patch;
+  path: {
+    /**
+     * name of the PaymentMethodSetupLink
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint. This field is required for apply requests (application/apply-patch) but optional for non-apply patch types (JsonPatch, MergePatch, StrategicMergePatch).
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+    /**
+     * Force is going to "force" Apply requests. It means user will re-acquire conflicting fields owned by other people. Force flag must be unset for non-apply patch requests.
+     */
+    force?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}/status';
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+};
+
+export type PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponse =
+  PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses[keyof PatchBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses];
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusData = {
+  body: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+  path: {
+    /**
+     * name of the PaymentMethodSetupLink
+     */
+    name: string;
+    /**
+     * object name and auth scope, such as for teams and projects
+     */
+    namespace: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/namespaces/{namespace}/paymentmethodsetuplinks/{name}/status';
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+  /**
+   * Created
+   */
+  201: ComMiloapisBillingV1Alpha1PaymentMethodSetupLink;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponse =
+  ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses[keyof ReplaceBillingMiloapisComV1Alpha1NamespacedPaymentMethodSetupLinkStatusResponses];
 
 export type DeleteBillingMiloapisComV1Alpha1CollectionNamespacedServicePricingData = {
   body?: never;
@@ -14419,6 +17396,735 @@ export type ListBillingMiloapisComV1Alpha1PaymentMethodForAllNamespacesResponses
 
 export type ListBillingMiloapisComV1Alpha1PaymentMethodForAllNamespacesResponse =
   ListBillingMiloapisComV1Alpha1PaymentMethodForAllNamespacesResponses[keyof ListBillingMiloapisComV1Alpha1PaymentMethodForAllNamespacesResponses];
+
+export type ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
+     */
+    allowWatchBookmarks?: boolean;
+    /**
+     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
+     *
+     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
+     */
+    continue?: string;
+    /**
+     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
+     */
+    fieldSelector?: string;
+    /**
+     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
+     */
+    labelSelector?: string;
+    /**
+     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
+     *
+     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
+     */
+    limit?: number;
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+    /**
+     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersionMatch?: string;
+    /**
+     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
+     *
+     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
+     * is interpreted as "data at least as new as the provided `resourceVersion`"
+     * and the bookmark event is send when the state is synced
+     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
+     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
+     * bookmark event is send when the state is synced at least to the moment
+     * when request started being processed.
+     * - `resourceVersionMatch` set to any other value or unset
+     * Invalid error is returned.
+     *
+     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
+     */
+    sendInitialEvents?: boolean;
+    /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
+     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
+     */
+    timeoutSeconds?: number;
+    /**
+     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
+     */
+    watch?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/paymentmethodsetuplinks';
+};
+
+export type ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PaymentMethodSetupLinkList;
+};
+
+export type ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesResponse =
+  ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesResponses[keyof ListBillingMiloapisComV1Alpha1PaymentMethodSetupLinkForAllNamespacesResponses];
+
+export type DeleteBillingMiloapisComV1Alpha1CollectionPriceListData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
+     */
+    allowWatchBookmarks?: boolean;
+    /**
+     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
+     *
+     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
+     */
+    continue?: string;
+    /**
+     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
+     */
+    fieldSelector?: string;
+    /**
+     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
+     */
+    labelSelector?: string;
+    /**
+     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
+     *
+     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
+     */
+    limit?: number;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+    /**
+     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersionMatch?: string;
+    /**
+     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
+     *
+     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
+     * is interpreted as "data at least as new as the provided `resourceVersion`"
+     * and the bookmark event is send when the state is synced
+     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
+     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
+     * bookmark event is send when the state is synced at least to the moment
+     * when request started being processed.
+     * - `resourceVersionMatch` set to any other value or unset
+     * Invalid error is returned.
+     *
+     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
+     */
+    sendInitialEvents?: boolean;
+    /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
+     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
+     */
+    timeoutSeconds?: number;
+    /**
+     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
+     */
+    watch?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/pricelists';
+};
+
+export type DeleteBillingMiloapisComV1Alpha1CollectionPriceListErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1CollectionPriceListResponses = {
+  /**
+   * OK
+   */
+  200: IoK8sApimachineryPkgApisMetaV1Status;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1CollectionPriceListResponse =
+  DeleteBillingMiloapisComV1Alpha1CollectionPriceListResponses[keyof DeleteBillingMiloapisComV1Alpha1CollectionPriceListResponses];
+
+export type ListBillingMiloapisComV1Alpha1PriceListData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
+     */
+    allowWatchBookmarks?: boolean;
+    /**
+     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
+     *
+     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
+     */
+    continue?: string;
+    /**
+     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
+     */
+    fieldSelector?: string;
+    /**
+     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
+     */
+    labelSelector?: string;
+    /**
+     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
+     *
+     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
+     */
+    limit?: number;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+    /**
+     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersionMatch?: string;
+    /**
+     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
+     *
+     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
+     * is interpreted as "data at least as new as the provided `resourceVersion`"
+     * and the bookmark event is send when the state is synced
+     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
+     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
+     * bookmark event is send when the state is synced at least to the moment
+     * when request started being processed.
+     * - `resourceVersionMatch` set to any other value or unset
+     * Invalid error is returned.
+     *
+     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
+     */
+    sendInitialEvents?: boolean;
+    /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
+     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
+     */
+    timeoutSeconds?: number;
+    /**
+     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
+     */
+    watch?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/pricelists';
+};
+
+export type ListBillingMiloapisComV1Alpha1PriceListErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ListBillingMiloapisComV1Alpha1PriceListResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PriceListList;
+};
+
+export type ListBillingMiloapisComV1Alpha1PriceListResponse =
+  ListBillingMiloapisComV1Alpha1PriceListResponses[keyof ListBillingMiloapisComV1Alpha1PriceListResponses];
+
+export type CreateBillingMiloapisComV1Alpha1PriceListData = {
+  body: ComMiloapisBillingV1Alpha1PriceList;
+  path?: never;
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/pricelists';
+};
+
+export type CreateBillingMiloapisComV1Alpha1PriceListErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type CreateBillingMiloapisComV1Alpha1PriceListResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PriceList;
+  /**
+   * Created
+   */
+  201: ComMiloapisBillingV1Alpha1PriceList;
+  /**
+   * Accepted
+   */
+  202: ComMiloapisBillingV1Alpha1PriceList;
+};
+
+export type CreateBillingMiloapisComV1Alpha1PriceListResponse =
+  CreateBillingMiloapisComV1Alpha1PriceListResponses[keyof CreateBillingMiloapisComV1Alpha1PriceListResponses];
+
+export type DeleteBillingMiloapisComV1Alpha1PriceListData = {
+  body?: IoK8sApimachineryPkgApisMetaV1DeleteOptions;
+  path: {
+    /**
+     * name of the PriceList
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * The duration in seconds before the object should be deleted. Value must be non-negative integer. The value zero indicates delete immediately. If this value is nil, the default grace period for the specified type will be used. Defaults to a per object value if not specified. zero means delete immediately.
+     */
+    gracePeriodSeconds?: number;
+    /**
+     * if set to true, it will trigger an unsafe deletion of the resource in case the normal deletion flow fails with a corrupt object error. A resource is considered corrupt if it can not be retrieved from the underlying storage successfully because of a) its data can not be transformed e.g. decryption failure, or b) it fails to decode into an object. NOTE: unsafe deletion ignores finalizer constraints, skips precondition checks, and removes the object from the storage. WARNING: This may potentially break the cluster if the workload associated with the resource being unsafe-deleted relies on normal deletion flow. Use only if you REALLY know what you are doing. The default value is false, and the user must opt in to enable it
+     */
+    ignoreStoreReadErrorWithClusterBreakingPotential?: boolean;
+    /**
+     * Deprecated: please use the PropagationPolicy, this field will be deprecated in 1.7. Should the dependent objects be orphaned. If true/false, the "orphan" finalizer will be added to/removed from the object's finalizers list. Either this field or PropagationPolicy may be set, but not both.
+     */
+    orphanDependents?: boolean;
+    /**
+     * Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground.
+     */
+    propagationPolicy?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}';
+};
+
+export type DeleteBillingMiloapisComV1Alpha1PriceListErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1PriceListResponses = {
+  /**
+   * OK
+   */
+  200: IoK8sApimachineryPkgApisMetaV1Status;
+  /**
+   * Accepted
+   */
+  202: IoK8sApimachineryPkgApisMetaV1Status;
+};
+
+export type DeleteBillingMiloapisComV1Alpha1PriceListResponse =
+  DeleteBillingMiloapisComV1Alpha1PriceListResponses[keyof DeleteBillingMiloapisComV1Alpha1PriceListResponses];
+
+export type ReadBillingMiloapisComV1Alpha1PriceListData = {
+  body?: never;
+  path: {
+    /**
+     * name of the PriceList
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}';
+};
+
+export type ReadBillingMiloapisComV1Alpha1PriceListErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReadBillingMiloapisComV1Alpha1PriceListResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PriceList;
+};
+
+export type ReadBillingMiloapisComV1Alpha1PriceListResponse =
+  ReadBillingMiloapisComV1Alpha1PriceListResponses[keyof ReadBillingMiloapisComV1Alpha1PriceListResponses];
+
+export type PatchBillingMiloapisComV1Alpha1PriceListData = {
+  body: IoK8sApimachineryPkgApisMetaV1Patch;
+  path: {
+    /**
+     * name of the PriceList
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint. This field is required for apply requests (application/apply-patch) but optional for non-apply patch types (JsonPatch, MergePatch, StrategicMergePatch).
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+    /**
+     * Force is going to "force" Apply requests. It means user will re-acquire conflicting fields owned by other people. Force flag must be unset for non-apply patch requests.
+     */
+    force?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}';
+};
+
+export type PatchBillingMiloapisComV1Alpha1PriceListErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type PatchBillingMiloapisComV1Alpha1PriceListResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PriceList;
+};
+
+export type PatchBillingMiloapisComV1Alpha1PriceListResponse =
+  PatchBillingMiloapisComV1Alpha1PriceListResponses[keyof PatchBillingMiloapisComV1Alpha1PriceListResponses];
+
+export type ReplaceBillingMiloapisComV1Alpha1PriceListData = {
+  body: ComMiloapisBillingV1Alpha1PriceList;
+  path: {
+    /**
+     * name of the PriceList
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}';
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1PriceListErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1PriceListResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PriceList;
+  /**
+   * Created
+   */
+  201: ComMiloapisBillingV1Alpha1PriceList;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1PriceListResponse =
+  ReplaceBillingMiloapisComV1Alpha1PriceListResponses[keyof ReplaceBillingMiloapisComV1Alpha1PriceListResponses];
+
+export type ReadBillingMiloapisComV1Alpha1PriceListStatusData = {
+  body?: never;
+  path: {
+    /**
+     * name of the PriceList
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}/status';
+};
+
+export type ReadBillingMiloapisComV1Alpha1PriceListStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReadBillingMiloapisComV1Alpha1PriceListStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PriceList;
+};
+
+export type ReadBillingMiloapisComV1Alpha1PriceListStatusResponse =
+  ReadBillingMiloapisComV1Alpha1PriceListStatusResponses[keyof ReadBillingMiloapisComV1Alpha1PriceListStatusResponses];
+
+export type PatchBillingMiloapisComV1Alpha1PriceListStatusData = {
+  body: IoK8sApimachineryPkgApisMetaV1Patch;
+  path: {
+    /**
+     * name of the PriceList
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint. This field is required for apply requests (application/apply-patch) but optional for non-apply patch types (JsonPatch, MergePatch, StrategicMergePatch).
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+    /**
+     * Force is going to "force" Apply requests. It means user will re-acquire conflicting fields owned by other people. Force flag must be unset for non-apply patch requests.
+     */
+    force?: boolean;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}/status';
+};
+
+export type PatchBillingMiloapisComV1Alpha1PriceListStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type PatchBillingMiloapisComV1Alpha1PriceListStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PriceList;
+};
+
+export type PatchBillingMiloapisComV1Alpha1PriceListStatusResponse =
+  PatchBillingMiloapisComV1Alpha1PriceListStatusResponses[keyof PatchBillingMiloapisComV1Alpha1PriceListStatusResponses];
+
+export type ReplaceBillingMiloapisComV1Alpha1PriceListStatusData = {
+  body: ComMiloapisBillingV1Alpha1PriceList;
+  path: {
+    /**
+     * name of the PriceList
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/billing.miloapis.com/v1alpha1/pricelists/{name}/status';
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1PriceListStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1PriceListStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisBillingV1Alpha1PriceList;
+  /**
+   * Created
+   */
+  201: ComMiloapisBillingV1Alpha1PriceList;
+};
+
+export type ReplaceBillingMiloapisComV1Alpha1PriceListStatusResponse =
+  ReplaceBillingMiloapisComV1Alpha1PriceListStatusResponses[keyof ReplaceBillingMiloapisComV1Alpha1PriceListStatusResponses];
 
 export type ListBillingMiloapisComV1Alpha1ServicePricingForAllNamespacesData = {
   body?: never;
