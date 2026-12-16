@@ -143,6 +143,9 @@ const serverSchema = z.object({
   // session. Distinct from AUTH_OIDC_POST_LOGOUT_REDIRECT_URI, which is the
   // portal's own landing; the website wants to come back to datum.net.
   WEBSITE_POST_LOGOUT_REDIRECT_URI: urlSchemaOptional(),
+  // "true" where the feedback service (feedback.miloapis.com) is deployed:
+  // /api/website/feedback then creates submissions and votes in it.
+  WEBSITE_FEEDBACK_SERVICE: z.string().optional(),
 
   // ─────────────────────────────────────────────────────────
   // Optional: Assistant ("Patch") A2A backend
@@ -280,6 +283,7 @@ export const env: Env = {
     helpscoutSecretKey: data.HELPSCOUT_SECRET_KEY,
     websiteOrigins: parseOriginList(data.WEBSITE_ORIGINS, { requireHttps: isProdEnv }),
     websitePostLogoutRedirectUri: data.WEBSITE_POST_LOGOUT_REDIRECT_URI,
+    websiteFeedbackService: data.WEBSITE_FEEDBACK_SERVICE === 'true',
     assistantA2aUrl: data.ASSISTANT_A2A_URL,
     otelExporterEndpoint: data.OTEL_EXPORTER_OTLP_ENDPOINT,
     otelExporterTimeout: data.OTEL_EXPORTER_TIMEOUT,

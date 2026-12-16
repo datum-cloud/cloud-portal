@@ -86,6 +86,11 @@ export interface ServerEnv {
    * unset to fall back to the IdP's default logout page.
    */
   websitePostLogoutRedirectUri?: string;
+  /**
+   * Whether /api/website/feedback uses the feedback service. Off where the
+   * service isn't deployed: feedback is then logged and voting answers 503.
+   */
+  websiteFeedbackService: boolean;
 
   // Optional: Assistant ("Patch") A2A backend — see app/server/routes/assistant-chat.ts
   assistantA2aUrl?: string;
