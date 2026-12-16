@@ -240,11 +240,13 @@ function ProjectDetailLayoutContent({
   });
 
   const orgId = project?.organizationId ?? seededOrgId ?? appOrg?.name ?? '';
-  // A placeholder, not initial data: it has the org's name, type and status but
-  // not its contact info, so it must not be cached as the full record.
+  // The membership's copy of the org stands in until the full record arrives.
+  // Permission checks need only its name, so they don't wait, but its uid and
+  // metadata are the membership's and it has no contact info, so it is a
+  // placeholder and never cached as the org.
   const loadedOrg = companions.organization?.name === orgId ? companions.organization : undefined;
   const { data: org, isLoading: orgLoading } = useOrganization(orgId, {
-    enabled: !!orgId && !loadedOrg,
+    enabled: !!orgId,
     staleTime: QUERY_STALE_TIME,
     placeholderData: loadedOrg,
   });
