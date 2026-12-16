@@ -10,5 +10,5 @@ permissions: {}
 
 jobs:
   set-month:
-    uses: datum-cloud/actions/.github/workflows/set-project-month.yaml@51f5aaf27abc090bdfd70c0a96d37aeb90273c9f # v1.31.0
+    uses: datum-cloud/actions/.github/workflows/set-project-month.yaml@6233062db273e2d6143565d5c410ed4172ccb132 # v1.32.0
     secrets: inherit
