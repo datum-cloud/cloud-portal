@@ -410,6 +410,29 @@ export type ComMiloapisBillingV1Alpha1BillingAccount = {
       serviceRef?: string;
     }>;
     /**
+     * InvoiceSchedule is when the account is invoiced, and next will be,
+     * copied from its BillingEntitlement so customers can see it. It comes
+     * before spec.paymentTerms.invoiceDayOfMonth and a contract's billing
+     * day. Unset until billing builds the account's invoices, when those say.
+     */
+    invoiceSchedule?: {
+      /**
+       * Day of the month the account is invoiced on, 1 to 28.
+       */
+      day: number;
+      /**
+       * NextInvoiceDate is the date of the next invoice, when the current
+       * billing period ends. It isn't always on day: one moved too late for
+       * the next invoice applies from the one after.
+       */
+      nextInvoiceDate: string;
+      /**
+       * PeriodStart is when the current billing period started: the date of
+       * the last invoice.
+       */
+      periodStart: string;
+    };
+    /**
      * LatestInvoiceRef references the most recently created Invoice for
      * this billing account. Cleared when no invoices exist.
      */
@@ -1394,7 +1417,8 @@ export type ComMiloapisBillingV1Alpha1BillingEntitlement = {
      * on once billing builds its invoices. Billing sets it from the first
      * day the account uses anything, committed or usage, moving the 29th
      * to the 31st to the 1st. It stays fixed after that: staff can move it
-     * as an exception, and the next invoice covers the gap. Once set, it
+     * as an exception. The next invoice is then the first time the new day
+     * comes round, and covers the days since the last one. Once set, it
      * can't be removed. It replaces contract.billingDay and
      * billingDayOfMonth, which billing providers read until then.
      */
@@ -1451,6 +1475,43 @@ export type ComMiloapisBillingV1Alpha1BillingEntitlement = {
        */
       type: string;
     }>;
+    /**
+     * InvoiceDays is every invoice day the account has had since billing
+     * started building its invoices, oldest first. A service lined up with
+     * the invoice date keeps the day it was made under, so moving the day
+     * doesn't change periods already billed.
+     */
+    invoiceDays?: Array<{
+      /**
+       * Day of the month, 1 to 28.
+       */
+      day: number;
+      /**
+       * From is when the account was moved to it.
+       */
+      from: string;
+    }>;
+    /**
+     * InvoiceSchedule is when billing invoices the account next. Unset until
+     * billing builds the account's invoices.
+     */
+    invoiceSchedule?: {
+      /**
+       * Day of the month the account is invoiced on, 1 to 28.
+       */
+      day: number;
+      /**
+       * NextInvoiceDate is the date of the next invoice, when the current
+       * billing period ends. It isn't always on day: one moved too late for
+       * the next invoice applies from the one after.
+       */
+      nextInvoiceDate: string;
+      /**
+       * PeriodStart is when the current billing period started: the date of
+       * the last invoice.
+       */
+      periodStart: string;
+    };
     /**
      * ObservedGeneration is the most recent generation observed by the
      * controller.
@@ -2059,7 +2120,9 @@ export type ComMiloapisBillingV1Alpha1InvoiceDraft = {
     /**
      * Date is the invoice's date, at midnight UTC: the account's invoice
      * date for its upcoming invoice, or the day a separate invoice is made,
-     * which is filled in when it's left out.
+     * which is filled in when it's left out. Only billing changes it, for
+     * an upcoming invoice it's still building, when the account's invoice
+     * day moves.
      */
     date: string;
     /**
@@ -2252,6 +2315,12 @@ export type ComMiloapisBillingV1Alpha1InvoiceDraft = {
      * ObservedGeneration is the generation billing last built.
      */
     observedGeneration?: number;
+    /**
+     * PeriodStart is when the period an upcoming invoice covers starts: the
+     * date of the invoice before it, a month earlier unless the account's
+     * invoice day moved. The period ends on spec.date.
+     */
+    periodStart?: string;
     /**
      * Phase is Draft, Frozen, Held, Sent or Skipped.
      */
