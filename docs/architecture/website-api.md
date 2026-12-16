@@ -12,13 +12,16 @@ That also means any page on any `*.datum.net` subdomain could send those request
 
 ## Endpoints
 
-| Path                                  | How datum.net calls it            | Session        | Protection                                         |
-| ------------------------------------- | --------------------------------- | -------------- | -------------------------------------------------- |
-| `GET /api/website/session-status`     | `fetch` with credentials          | optional       | CORS allowlist, traffic-class limiter              |
-| `GET /api/website/profile`            | `fetch` with credentials          | required (401) | CORS allowlist, traffic-class limiter              |
-| `POST /api/website/feedback`          | `fetch` with `X-Datum-Website: 1` | required (401) | as above, plus a 16 KB body limit and 5 per 10 min |
-| `GET /api/website/login?returnTo=URL` | `<a href>` navigation             | none           | own limiter, 30 per minute                         |
-| `GET /api/website/logout`             | `<a href>` navigation             | none           | own limiter, 30 per minute                         |
+| Path                                       | How datum.net calls it            | Session        | Protection                                         |
+| ------------------------------------------ | --------------------------------- | -------------- | -------------------------------------------------- |
+| `GET /api/website/session-status`          | `fetch` with credentials          | optional       | CORS allowlist, traffic-class limiter              |
+| `GET /api/website/profile`                 | `fetch` with credentials          | required (401) | CORS allowlist, traffic-class limiter              |
+| `POST /api/website/feedback`               | `fetch` with `X-Datum-Website: 1` | required (401) | as above, plus a 16 KB body limit and 5 per 10 min |
+| `POST /api/website/feedback/votes/:post`   | `fetch` with `X-Datum-Website: 1` | required (401) | as above, plus 30 votes and unvotes per minute     |
+| `DELETE /api/website/feedback/votes/:post` | `fetch` with `X-Datum-Website: 1` | required (401) | as above                                           |
+| `GET /api/website/feedback/me`             | `fetch` with credentials          | required (401) | CORS allowlist, traffic-class limiter              |
+| `GET /api/website/login?returnTo=URL`      | `<a href>` navigation             | none           | own limiter, 30 per minute                         |
+| `GET /api/website/logout`                  | `<a href>` navigation             | none           | own limiter, 30 per minute                         |
 
 The code is in `app/server/routes/website/`.
 
@@ -46,8 +49,8 @@ The group ends with `website.all('*')` returning a JSON 404. Hono's `.route()` c
 `websiteCorsMiddleware` applies to the whole group:
 
 1. A request whose `Origin` is missing or not an exact match for an entry in `WEBSITE_ORIGINS` gets a 403 `origin_not_allowed`. There are no wildcards.
-2. Allowed requests get `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Credentials: true`, `Vary: Origin` and `Cache-Control: no-store`.
-3. `OPTIONS` preflights allow `GET, POST, OPTIONS` and the headers `Content-Type, X-Datum-Website`, cached for 600 seconds.
+2. Allowed requests get `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Credentials: true`, `Vary: Origin` and `Cache-Control: no-store`. `X-Request-Id` and `Retry-After` are exposed, so a page can read them.
+3. `OPTIONS` preflights allow `GET, POST, DELETE, OPTIONS` and the headers `Content-Type, X-Datum-Website`, cached for 600 seconds. A route that answers another method has to add it here, or browsers drop the request before sending it.
 4. Writes (`POST`, `PUT`, `PATCH`, `DELETE`) must carry `X-Datum-Website: 1`, or they get a 403 `missing_website_header`.
 
 A plain HTML form can't set a custom header, and setting one from `fetch` forces a preflight. Every state change therefore has to pass the origin check before the browser sends it.
@@ -118,11 +121,60 @@ It is computed on every request and never cached, since the signature and org me
 
 ## Feedback
 
-`POST /api/website/feedback` takes `{ title, body, pageUrl }`. `feedback/routes.ts` validates it with zod: the title is 3 to 120 characters, the body 10 to 4000, and `pageUrl` must have an origin on the `WEBSITE_ORIGINS` list.
+These routes act in the feedback service (`feedback.miloapis.com`) as the signed-in visitor. The service takes who a vote or a submission belongs to from the request, so the portal calls it with the visitor's own token, in their own context (`/apis/iam.miloapis.com/v1alpha1/users/{id}/control-plane`). The website never holds that token. `feedback/feedback-service.ts` makes the calls and `feedback/routes.ts` serves the routes.
 
-Each user gets 5 submissions per 10 minutes. The counter is an atomic Redis `INCR`. When a key turns up with no TTL, the route sets the expiry again so a lost `EXPIRE` can't leave the user blocked for good. If the counter errors, the request goes through.
+They are on when `WEBSITE_FEEDBACK_SERVICE=true`. Where the service isn't deployed the variable stays unset: `POST /feedback` records the submission in the server log as it did before, and the vote and `me` routes answer 503 `feedback_unavailable`.
 
-Submissions go to a log-only sink for now. A durable store is tracked in [enhancements#889](https://github.com/datum-cloud/enhancements/issues/889).
+### Send feedback
+
+`POST /api/website/feedback` takes `{ body, pageUrl, title?, kind? }` and answers 201 `{ id }`, the submission's name.
+
+- `body` is 10 to 4000 characters.
+- `pageUrl` must have an origin on the `WEBSITE_ORIGINS` list.
+- `title` is 3 to 120 characters and optional, since the website's form is one box. Without it the portal makes one from the first line of the body. Staff write the public title when they approve feedback, so this one is only what they see in their queue.
+- `kind` is `idea`, `bug` or `other`, and defaults to `other`.
+
+Each user gets 5 submissions per 10 minutes. The counter is an atomic Redis `INCR`. When a key turns up with no TTL, the route sets the expiry again so a lost `EXPIRE` can't leave the user blocked for good. If the counter errors, the request goes through. The feedback service has the same limit of its own behind this one.
+
+### Vote
+
+`POST /api/website/feedback/votes/:post` votes for a post and `DELETE` takes the vote back. `:post` is the post's name, such as `datum-cloud.enhancements.912`. Both answer 200 `{ post, voted }`. Voting twice, or taking back a vote that isn't there, is a success, so the website can send what the visitor wants without knowing what is stored.
+
+### My feedback
+
+`GET /api/website/feedback/me` answers:
+
+```ts
+{
+  votes: string[]; // names of the posts the visitor voted for
+  submissions: {
+    id: string;
+    kind?: 'idea' | 'bug' | 'other';
+    status: 'PendingReview' | 'Approved' | 'Merged' | 'Rejected';
+    sentAt?: string;
+    post?: string; // the post it was approved as or merged into
+  }[];
+}
+```
+
+It never returns what the visitor wrote. Any script running on a website page can call this route as the visitor, so it gives back only what a page needs to draw.
+
+### Errors
+
+Each is `{ error }` with the status shown.
+
+| Status | `error`                | When                                                                                   |
+| ------ | ---------------------- | -------------------------------------------------------------------------------------- |
+| 400    | `invalid_input`        | The body fails validation, or `:post` isn't a post name                                |
+| 401    | `unauthenticated`      | No session, or the service refused the token                                           |
+| 403    | `email_unverified`     | The visitor hasn't verified their email address, which voting and sending both require |
+| 404    | `post_not_found`       | The post doesn't exist or is hidden                                                    |
+| 409    | `post_merged`          | The post was closed as a duplicate; `mergedInto` names the post to vote for instead    |
+| 429    | `rate_limited`         | The portal's or the service's limit; `Retry-After` is set when the service gave a time |
+| 502    | `upstream_unavailable` | The service failed, timed out, or refused for a reason the portal doesn't know         |
+| 503    | `feedback_unavailable` | Voting or `me` where the feedback service isn't turned on                              |
+
+The service refuses through admission webhooks, which answer 403 with the reason in the message. `toFeedbackError` reads that message to tell these apart, so a change to the service's wording shows up as `upstream_unavailable` and a warning in the log (`website feedback upstream failure`), never as a wrong answer to the visitor.
 
 ## Sign in
 
@@ -152,6 +204,7 @@ The fallback is `WEBSITE_POST_LOGOUT_REDIRECT_URI`, or the portal home when that
 | `WEBSITE_ORIGINS`                  | No                 | Comma-separated exact origins allowed to call `/api/website/*`, with no trailing slash. Production requires HTTPS origins. With none set, every origin is refused. |
 | `WEBSITE_POST_LOGOUT_REDIRECT_URI` | No                 | Where `/api/website/logout` lands after Zitadel ends the session. Must be registered on the Zitadel OIDC client as a Post Logout URI, or Zitadel returns 400.      |
 | `HELPSCOUT_SECRET_KEY`             | Yes, in production | Secure-mode secret shared by the portal Beacon and the datum.net Beacon. Without it `/profile` omits the signature.                                                |
+| `WEBSITE_FEEDBACK_SERVICE`         | No                 | `true` where the feedback service is deployed. Unset, feedback is logged and voting answers 503.                                                                   |
 | `REDIS_URL`                        | No                 | Backs the status cache, the feedback counter and the rate limiter. Each falls back to memory when unset.                                                           |
 
 ## Testing locally

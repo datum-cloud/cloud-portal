@@ -1,6 +1,6 @@
 import type { FeedbackInput, FeedbackSink } from './feedback-sink';
 
-/** Default until enhancements#889 lands: records the submission in the server log. */
+/** Used where the feedback service isn't deployed: records the submission in the server log. */
 export function createLogFeedbackSink(
   log: (message: string, fields: Record<string, unknown>) => void
 ): FeedbackSink {

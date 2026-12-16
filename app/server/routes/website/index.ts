@@ -1,3 +1,4 @@
+import { createLiveFeedbackService, type FeedbackService } from './feedback/feedback-service';
 import type { FeedbackSink } from './feedback/feedback-sink';
 import { createLogFeedbackSink } from './feedback/log-feedback-sink';
 import { createFeedbackRoutes, type CounterLike } from './feedback/routes';
@@ -58,7 +59,13 @@ export interface WebsiteRoutesOptions {
     /** Deadline for each Milo lookup; defaults to MILO_TIMEOUT_MS (tests shorten it). */
     timeoutMs?: number;
   };
-  /** Defaults to a log-backed sink until enhancements#889 lands a durable one. */
+  /**
+   * The feedback service /feedback sends to and votes through. Defaults to the
+   * live one when `WEBSITE_FEEDBACK_SERVICE` is on, and to null (feedback goes
+   * to `feedbackSink`, voting answers 503) where the service isn't deployed.
+   */
+  feedbackService?: FeedbackService | null;
+  /** Where feedback goes without the feedback service: the server log. */
   feedbackSink?: FeedbackSink;
   /** Per-user rate-limit counter for /feedback. Pass null to use in-memory counting (tests). */
   feedbackCounter?: CounterLike | null;
@@ -134,6 +141,12 @@ export function createWebsiteRoutes(options: WebsiteRoutesOptions = {}) {
   const feedbackSink =
     options.feedbackSink ??
     createLogFeedbackSink((message, fields) => logger.info(message, fields));
+  const feedbackService =
+    options.feedbackService === undefined
+      ? env.server.websiteFeedbackService
+        ? createLiveFeedbackService(env.public.apiUrl)
+        : null
+      : options.feedbackService;
   const feedbackCounter =
     options.feedbackCounter === undefined ? redisClient : options.feedbackCounter;
   const resourceLister = options.resourceLister ?? createLiveLister(env.public.apiUrl);
@@ -207,7 +220,16 @@ export function createWebsiteRoutes(options: WebsiteRoutesOptions = {}) {
     return c.json(buildProfile({ user, org, secret }));
   });
 
-  website.route('/feedback', createFeedbackRoutes(feedbackSink, origins, feedbackCounter));
+  website.route(
+    '/feedback',
+    createFeedbackRoutes({
+      service: feedbackService,
+      sink: feedbackSink,
+      allowedOrigins: origins,
+      counter: feedbackCounter,
+      onUpstreamFailure: (fields) => logger.warn('website feedback upstream failure', fields),
+    })
+  );
 
   website.route(
     '/projects',
