@@ -1,5 +1,7 @@
-import type { CreditGrant } from '@/features/billing/types';
-import { listBillingMiloapisComV1Alpha1NamespacedCreditGrant } from '@/modules/control-plane/billing';
+import {
+  listBillingMiloapisComV1Alpha1NamespacedCreditGrant,
+  type ComMiloapisBillingV1Alpha1CreditGrant,
+} from '@/modules/control-plane/billing';
 import { logger } from '@/modules/logger';
 import { getOrgScopedBase } from '@/resources/base/utils';
 import { buildOrganizationNamespace } from '@/utils/common';
@@ -11,7 +13,7 @@ const SERVICE_NAME = 'CreditGrantService';
 export function createCreditGrantService() {
   return {
     /** List the credits in one org's namespace, for all its billing accounts. */
-    async list(orgId: string): Promise<CreditGrant[]> {
+    async list(orgId: string): Promise<ComMiloapisBillingV1Alpha1CreditGrant[]> {
       const startTime = Date.now();
       try {
         const namespace = buildOrganizationNamespace(orgId);
