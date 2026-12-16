@@ -19,6 +19,27 @@ describe('cycleTerms', () => {
     ).toEqual({ invoiceFrequency: 'Monthly', invoiceDayOfMonth: 18 });
   });
 
+  it('goes back to the payment terms once the contract stops', () => {
+    const day = (term: { phase: string; endsAt: string; stopsAt?: string }, now: string) =>
+      cycleTerms(
+        { spec: { paymentTerms }, status: { contract: { ...contract, term } } },
+        new Date(now)
+      )?.invoiceDayOfMonth;
+    const stopped = { phase: 'Stopped', endsAt: '2026-07-18T00:00:00Z' };
+    expect(day(stopped, '2026-07-18T00:00:00Z')).toBe(1);
+    const stopping = {
+      phase: 'InTerm',
+      endsAt: '2026-07-18T00:00:00Z',
+      stopsAt: '2026-07-18T00:00:00Z',
+    };
+    expect(day(stopping, '2026-07-17T23:59:59Z')).toBe(18);
+    expect(day(stopping, '2026-07-18T00:00:00Z')).toBe(1);
+    // Its term ended, and it carried on.
+    expect(
+      day({ phase: 'MonthToMonth', endsAt: '2026-07-18T00:00:00Z' }, '2026-08-01T00:00:00Z')
+    ).toBe(18);
+  });
+
   it('follows a started contract without payment terms', () => {
     expect(cycleTerms({ status: { contract } }, new Date('2026-05-01T00:00:00Z'))).toEqual({
       invoiceFrequency: 'Monthly',

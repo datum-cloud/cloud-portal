@@ -43,6 +43,61 @@ const beforeStart = Date.parse('2026-04-01T00:00:00Z');
 const afterStart = Date.parse('2026-05-01T00:00:00Z');
 
 describe('contractSummary', () => {
+  const ending = (
+    billingTiming: 'InAdvance' | 'InArrears',
+    usageBilled: boolean,
+    now: string,
+    phase: 'InTerm' | 'Stopped' = 'InTerm'
+  ) =>
+    contractSummary(
+      {
+        ...account,
+        status: {
+          contract: {
+            startsAt: '2026-04-18T00:00:00Z',
+            billingDayOfMonth: 18,
+            usageBilled,
+            fees: [
+              {
+                name: 'rack',
+                chargeType: 'Recurring',
+                amount: '100.00',
+                currency: 'USD',
+                interval: 'monthly',
+                billingTiming,
+              },
+            ],
+            term: {
+              phase,
+              atEnd: 'Stop',
+              months: 3,
+              currentTermStartsAt: '2026-04-18T00:00:00Z',
+              endsAt: '2026-07-18T00:00:00Z',
+              stopsAt: '2026-07-18T00:00:00Z',
+            },
+          },
+        },
+      },
+      Date.parse(now)
+    );
+
+  it('charges nothing in advance from the day it stops', () => {
+    expect(ending('InAdvance', false, '2026-06-20T00:00:00Z')?.upcomingInvoices).toEqual([]);
+    expect(ending('InAdvance', true, '2026-06-20T00:00:00Z')?.upcomingInvoices).toMatchObject([
+      { date: '2026-07-18T00:00:00.000Z', charges: [], billsUsage: true },
+    ]);
+    expect(ending('InArrears', false, '2026-06-20T00:00:00Z')?.upcomingInvoices).toMatchObject([
+      { date: '2026-07-18T00:00:00.000Z', charges: [{ label: 'rack', total: 100 }] },
+    ]);
+  });
+
+  it('says when it ended, and has no more invoices', () => {
+    const summary = ending('InArrears', true, '2026-07-18T00:00:00Z', 'Stopped');
+    expect(summary?.endedAt).toBe('2026-07-18T00:00:00.000Z');
+    expect(summary?.upcomingInvoices).toEqual([]);
+    expect(ending('InArrears', true, '2026-07-17T00:00:00Z')?.endedAt).toBeUndefined();
+  });
+
   it('summarizes the contract and its fees', () => {
     expect(contractSummary(account, afterStart)).toEqual({
       startsAt: '2026-04-18T00:00:00Z',

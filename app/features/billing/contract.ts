@@ -8,6 +8,7 @@
  */
 import { formatCurrencyAmount } from './payment-terms';
 import type { BillingAccount } from './types';
+import { contractStopsAt } from '@/modules/billing/billing-cycle';
 
 type StatusContract = NonNullable<NonNullable<BillingAccount['status']>['contract']>;
 type StatusContractFee = NonNullable<StatusContract['fees']>[number];
@@ -59,6 +60,8 @@ export interface ContractSummary {
   startsAt: string;
   /** Whether the contract has started, as of `now`. */
   started: boolean;
+  /** When it ended, for a contract that has. Unset until then. */
+  endedAt?: string;
   billingDayOfMonth: number;
   fees: ContractFee[];
   usageBilled: boolean;
@@ -393,6 +396,34 @@ function notableUpcoming(
 }
 
 /**
+ * A schedule up to the day the contract stops. That day's invoice only has
+ * what's billed at the end of a period: nothing is charged in advance for
+ * one that won't happen.
+ */
+function untilStop(
+  contract: StatusContract,
+  schedule: ScheduledInvoice[],
+  stopsAt: number | undefined
+): ScheduledInvoice[] {
+  if (stopsAt === undefined) return schedule;
+  const fees = contract.fees ?? [];
+  const inArrears = new Set(
+    fees
+      .filter((fee) => fee.chargeType === 'Recurring' && feeTiming(fee) === 'InArrears')
+      .map((fee) => fee.displayName || fee.name)
+  );
+  return schedule.flatMap((invoice): ScheduledInvoice[] => {
+    const at = Date.parse(invoice.date);
+    if (at < stopsAt) return [invoice];
+    if (at > stopsAt) return [];
+    const charges = invoice.charges.filter((charge) => inArrears.has(charge.label));
+    if (charges.length === 0 && !invoice.billsUsage) return [];
+    const total = Math.round(charges.reduce((sum, c) => sum + c.total, 0) * 100) / 100;
+    return [{ ...invoice, charges, total: formatCurrencyAmount(total, fees[0]?.currency) }];
+  });
+}
+
+/**
  * The contract billing publishes on the account, or undefined when there is
  * none. Fees keep billing's order (one-time fees first) and are before
  * discounts, which `status.discounts` lists.
@@ -406,14 +437,22 @@ export function contractSummary(
   const netDays =
     account?.status?.paymentArrangement?.invoice?.netDays ?? account?.spec?.paymentTerms?.netDays;
   const prorated = proratedUntil(contract);
+  const stopsAt = contractStopsAt(contract);
 
   return {
     startsAt: contract.startsAt,
     started: Date.parse(contract.startsAt) <= now,
+    ...(stopsAt !== undefined && stopsAt <= now
+      ? { endedAt: new Date(stopsAt).toISOString() }
+      : {}),
     billingDayOfMonth: contract.billingDayOfMonth,
     fees: (contract.fees ?? []).map(contractFee),
     usageBilled: contract.usageBilled ?? false,
-    upcomingInvoices: notableUpcoming(contract, contractInvoiceSchedule(contract, netDays), now),
+    upcomingInvoices: notableUpcoming(
+      contract,
+      untilStop(contract, contractInvoiceSchedule(contract, netDays), stopsAt),
+      now
+    ),
     hasFeesInArrears: (contract.fees ?? []).some(
       (fee) => fee.chargeType === 'Recurring' && feeTiming(fee) === 'InArrears'
     ),

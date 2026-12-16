@@ -45,6 +45,7 @@ export const ContractCard = ({ contract }: ContractCardProps) => {
   const {
     started,
     startsAt,
+    endedAt,
     billingDayOfMonth,
     fees,
     usageBilled,
@@ -65,24 +66,36 @@ export const ContractCard = ({ contract }: ContractCardProps) => {
               Contract
             </Text>
             <Text as="p" size="xs" textColor="muted">
-              {started ? 'Since' : 'Starts'} <ContractDate date={startsAt} />
+              {endedAt ? (
+                <>
+                  <ContractDate date={startsAt} /> to <ContractDate date={endedAt} />
+                </>
+              ) : (
+                <>
+                  {started ? 'Since' : 'Starts'} <ContractDate date={startsAt} />
+                </>
+              )}
             </Text>
           </div>
-          {started ? (
+          {endedAt ? (
+            <BadgeStatus status="inactive" label="Ended" />
+          ) : started ? (
             <BadgeStatus status="active" label="Active" />
           ) : (
             <BadgeStatus status="inactive" label="Upcoming" />
           )}
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Detail label="Billing cycle">Monthly, on the {ordinal(billingDayOfMonth)}</Detail>
-          <Detail label="Fees">
-            {fees.length === 0 ? 'None' : `${fees.length} ${fees.length === 1 ? 'fee' : 'fees'}`}
-          </Detail>
-          <Detail label="Usage">
-            {usageBilled ? 'Billed on top of your fees' : 'No usage charges'}
-          </Detail>
-        </div>
+        {endedAt ? null : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Detail label="Billing cycle">Monthly, on the {ordinal(billingDayOfMonth)}</Detail>
+            <Detail label="Fees">
+              {fees.length === 0 ? 'None' : `${fees.length} ${fees.length === 1 ? 'fee' : 'fees'}`}
+            </Detail>
+            <Detail label="Usage">
+              {usageBilled ? 'Billed on top of your fees' : 'No usage charges'}
+            </Detail>
+          </div>
+        )}
       </CardContent>
       {upcomingInvoices.length > 0 ? (
         <CardContent className="flex flex-col gap-3" data-e2e="contract-upcoming-invoices">
@@ -129,9 +142,11 @@ export const ContractCard = ({ contract }: ContractCardProps) => {
         </CardContent>
       ) : null}
       <CardFooter bordered className="text-muted-foreground bg-background py-3 text-xs">
-        {started
-          ? "The contract's fees are listed with their prices under Pricing."
-          : "One-time fees, and fees billed in advance, are charged when the contract starts. The contract's fees are listed under Pricing."}
+        {endedAt
+          ? 'This contract has ended. Your account is billed at the prices under Pricing.'
+          : started
+            ? "The contract's fees are listed with their prices under Pricing."
+            : "One-time fees, and fees billed in advance, are charged when the contract starts. The contract's fees are listed under Pricing."}
         {proratedUntil ? (
           <>
             {' '}
@@ -139,7 +154,7 @@ export const ContractCard = ({ contract }: ContractCardProps) => {
             the contract bills on the {ordinal(billingDayOfMonth)} like the rest of your account.
           </>
         ) : null}
-        {hasFeesInArrears
+        {hasFeesInArrears && !endedAt
           ? ' Fees billed in arrears are invoiced at the end of each period, with its usage.'
           : ''}
         {upcomingInvoices.length > 0
