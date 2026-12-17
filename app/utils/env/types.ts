@@ -50,6 +50,11 @@ export interface PublicEnv {
    * Needs milo's EmailDomainJoining feature gate. Off by default.
    */
   emailDomainJoiningEnabled: boolean;
+  /**
+   * Show the feedback panel and pages (`FEEDBACK_ENABLED`). Needs the feedback
+   * service (feedback.miloapis.com) deployed. Off by default.
+   */
+  feedbackEnabled: boolean;
 
   // Logging (always has defaults)
   logLevel: 'debug' | 'info' | 'warn' | 'error';

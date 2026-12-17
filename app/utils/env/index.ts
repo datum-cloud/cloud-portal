@@ -38,6 +38,7 @@ const clientDefaults: PublicEnv = {
   googleMapsApiKey: undefined,
   paymentTermsEnabled: false,
   emailDomainJoiningEnabled: false,
+  feedbackEnabled: false,
 };
 
 // Get public env values - works on both server and client
@@ -81,6 +82,7 @@ function getPublicEnv(): PublicEnv {
     googleMapsApiKey: source.GOOGLE_MAPS_API_KEY || undefined,
     paymentTermsEnabled: source.PAYMENT_TERMS_ENABLED === 'true',
     emailDomainJoiningEnabled: source.EMAIL_DOMAIN_JOINING_ENABLED === 'true',
+    feedbackEnabled: source.FEEDBACK_ENABLED === 'true',
   };
 }
 
