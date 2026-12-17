@@ -1,3 +1,4 @@
+import { UserDropdown } from '@/components/header/user-dropdown';
 import {
   FeedbackHeaderButton,
   FeedbackPanelProvider,
@@ -21,6 +22,7 @@ import { ThemeProvider } from '@datum-cloud/datum-ui/theme';
 import { Toaster } from '@datum-cloud/datum-ui/toast';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { toast } from 'sonner';
 
 const USER = { sub: 'u1', email: 'ada@example.com', fullName: 'Ada' } as unknown as User;
@@ -462,6 +464,41 @@ describe('feedback', () => {
       (env.public as { feedbackEnabled: boolean }).feedbackEnabled = false;
       mountIn(<FeedbackHeaderButton />);
       cy.get('[data-e2e="feedback-open"]').should('not.exist');
+      cy.then(() => {
+        (env.public as { feedbackEnabled: boolean }).feedbackEnabled = true;
+      });
+    });
+  });
+
+  describe('the user menu', () => {
+    function Where() {
+      return <output data-e2e="where">{useLocation().pathname}</output>;
+    }
+    const openMenu = () => {
+      mountIn(
+        <>
+          <UserDropdown />
+          <Where />
+        </>
+      );
+      cy.get('[data-e2e="user-menu-trigger"]').click();
+    };
+
+    it('links to Feedback, under Account Settings', () => {
+      openMenu();
+      cy.get('[role="menuitem"]').then(($items) => {
+        const labels = [...$items].map((item) => item.textContent?.trim());
+        expect(labels.indexOf('Feedback')).to.equal(labels.indexOf('Account Settings') + 1);
+      });
+      cy.get('[data-e2e="user-menu-feedback"]').click();
+      cy.get('[data-e2e="where"]').should('have.text', '/feedback');
+    });
+
+    it('has no Feedback link where feedback is switched off', () => {
+      (env.public as { feedbackEnabled: boolean }).feedbackEnabled = false;
+      openMenu();
+      cy.contains('[role="menuitem"]', 'Account Settings');
+      cy.get('[data-e2e="user-menu-feedback"]').should('not.exist');
       cy.then(() => {
         (env.public as { feedbackEnabled: boolean }).feedbackEnabled = true;
       });

@@ -4,6 +4,7 @@ import { SystemModeIcon } from '@/components/icon/system-mode';
 import { useApp } from '@/providers/app.provider';
 import { ThemeValue, useUpdateUserPreferences } from '@/resources/users';
 import { paths } from '@/utils/config/paths.config';
+import { env } from '@/utils/env';
 import { getInitials } from '@/utils/helpers/text.helper';
 import { Avatar, AvatarFallback, AvatarImage } from '@datum-cloud/datum-ui/avatar';
 import { Button } from '@datum-cloud/datum-ui/button';
@@ -20,7 +21,7 @@ import { Icon } from '@datum-cloud/datum-ui/icons';
 import { useTheme } from '@datum-cloud/datum-ui/theme';
 import { Text } from '@datum-cloud/datum-ui/typography';
 import { cn } from '@datum-cloud/datum-ui/utils';
-import { CheckIcon, LogOut, UserCogIcon } from 'lucide-react';
+import { CheckIcon, LogOut, MessageSquare, UserCogIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
@@ -123,6 +124,19 @@ export const UserDropdown = ({ className }: { className?: string }) => {
               </Text>
             </div>
           </DropdownMenuItem>
+          {env.public.feedbackEnabled && (
+            <DropdownMenuItem
+              data-e2e="user-menu-feedback"
+              className="cursor-pointer rounded-lg px-3 py-2 font-normal"
+              onClick={() => navigate(paths.feedback.root)}>
+              <div className="flex items-center gap-2">
+                <Icon icon={MessageSquare} size={14} />
+                <Text size="xs" textColor="default">
+                  Feedback
+                </Text>
+              </div>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             asChild
             variant="destructive"
