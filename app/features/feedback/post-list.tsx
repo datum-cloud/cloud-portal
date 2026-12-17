@@ -169,7 +169,7 @@ export function PostList() {
       </div>
 
       <aside className="flex flex-col gap-5">
-        <div className="bg-muted/40 space-y-3 rounded-xl p-4">
+        <div className="bg-background space-y-3 rounded-xl border p-4">
           <div className="space-y-1">
             <Text as="p" size="sm" weight="medium">
               Can&apos;t find it?

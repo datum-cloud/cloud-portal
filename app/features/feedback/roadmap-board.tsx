@@ -123,10 +123,12 @@ function Column({
   const [all, setAll] = useState(false);
   const shown = all ? posts : posts.slice(0, COLUMN_PAGE);
   return (
+    // The page is the card colour in both themes, so a column is the sunken
+    // background colour and its cards are raised out of it again.
     <section
       aria-label={title}
       data-e2e={`feedback-column-${state}`}
-      className="bg-muted/40 flex flex-col gap-3 rounded-xl p-3">
+      className="bg-background flex flex-col gap-3 rounded-xl border p-3">
       <header className="flex items-center gap-2 px-1 pt-1">
         <StatusDot state={state} />
         <Text as="h2" size="sm" weight="medium">
@@ -156,7 +158,7 @@ function Column({
             <li key={post.name}>
               <Link
                 to={getPathWithParams(paths.feedback.post, { postName: post.name })}
-                className="bg-background hover:border-primary/60 flex flex-col gap-2 rounded-lg border p-3 transition-[border-color,box-shadow] duration-150 ease-out hover:shadow-sm">
+                className="bg-card hover:border-primary/60 flex flex-col gap-2 rounded-lg border p-3 transition-[border-color,box-shadow] duration-150 ease-out hover:shadow-sm">
                 <Text as="p" size="sm" weight="medium" className="line-clamp-2">
                   {post.title}
                 </Text>

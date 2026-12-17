@@ -86,7 +86,7 @@ export function VoteButton({
         'active:scale-[0.96] disabled:cursor-default disabled:active:scale-100',
         voted
           ? 'border-primary bg-primary text-primary-foreground'
-          : 'bg-background text-foreground hover:border-primary hover:text-primary'
+          : 'bg-card text-foreground hover:border-primary hover:text-primary'
       )}>
       <ChevronUp className={cn(variant === 'inline' ? 'size-3' : 'size-4')} aria-hidden />
       {count}

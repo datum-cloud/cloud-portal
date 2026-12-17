@@ -94,7 +94,7 @@ function mountIn(ui: ReactNode, qc: QueryClient = seeded(), url = '/') {
         <ConformAdapter>
           <AppProvider initialUser={USER}>
             <FeedbackPanelProvider>
-              <div className="bg-background min-h-screen p-6">{ui}</div>
+              <div className="bg-card min-h-screen p-6">{ui}</div>
             </FeedbackPanelProvider>
             <Toaster />
           </AppProvider>
