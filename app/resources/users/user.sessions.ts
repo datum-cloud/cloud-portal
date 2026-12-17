@@ -62,3 +62,22 @@ export function otherSessionsSignOutCounts(error: unknown): OtherSessionsSignOut
   if (typeof deleted !== 'number' || typeof failed !== 'number') return null;
   return { deleted, failed };
 }
+
+export type SessionExpiryStatus =
+  { state: 'none' } | { state: 'active'; at: Date } | { state: 'expired'; at: Date };
+
+/**
+ * Classify a session's provider expiry against `now`.
+ *
+ * An expiry at or before `now` counts as expired. A missing or unparseable
+ * value means the provider reported no expiry.
+ */
+export function sessionExpiryStatus(
+  expiresAt: string | null | undefined,
+  now: Date
+): SessionExpiryStatus {
+  if (!expiresAt) return { state: 'none' };
+  const at = new Date(expiresAt);
+  if (Number.isNaN(at.getTime())) return { state: 'none' };
+  return at.getTime() > now.getTime() ? { state: 'active', at } : { state: 'expired', at };
+}
