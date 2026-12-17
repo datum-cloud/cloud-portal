@@ -201,9 +201,11 @@ describe('feedback', () => {
       cy.get('[aria-label="Search requests"]').clear().type('nothing like this');
       cy.contains('no requests match');
       cy.get('[aria-label="Search requests"]').clear();
-      cy.contains('[role="tab"]', 'Trending').click();
+      cy.get('[aria-label="Sort requests"]').should('contain.text', 'Most votes').click();
+      cy.contains('[role="option"]', 'Trending').click();
       rows().eq(0).should('contain.text', WILDCARDS.title);
-      cy.contains('[role="tab"]', 'New').click();
+      cy.get('[aria-label="Sort requests"]').click();
+      cy.contains('[role="option"]', 'Newest').click();
       rows().eq(0).should('contain.text', PROBES.title);
 
       cy.get('[aria-label="Product areas"]').contains('button', 'deliver').click();

@@ -11,9 +11,14 @@ import { paths } from '@/utils/config/paths.config';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { Button } from '@datum-cloud/datum-ui/button';
 import { EmptyContent } from '@datum-cloud/datum-ui/empty-content';
-import { Input } from '@datum-cloud/datum-ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@datum-cloud/datum-ui/select';
 import { Skeleton } from '@datum-cloud/datum-ui/skeleton';
-import { Tabs, TabsList, TabsTrigger } from '@datum-cloud/datum-ui/tabs';
 import { Text } from '@datum-cloud/datum-ui/typography';
 import { cn } from '@datum-cloud/datum-ui/utils';
 import { Search } from 'lucide-react';
@@ -22,9 +27,9 @@ import { Link, useSearchParams } from 'react-router';
 
 type Sort = 'top' | 'trending' | 'new';
 const SORTS: { value: Sort; label: string }[] = [
-  { value: 'top', label: 'Top' },
+  { value: 'top', label: 'Most votes' },
   { value: 'trending', label: 'Trending' },
-  { value: 'new', label: 'New' },
+  { value: 'new', label: 'Newest' },
 ];
 
 const time = (date: Date | undefined) => date?.getTime() ?? 0;
@@ -90,24 +95,12 @@ export function PostList() {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_15rem]">
       <div className="flex min-w-0 flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <Tabs
-            value={sort}
-            onValueChange={(value) => setParam('sort', value === 'top' ? '' : value)}>
-            <TabsList>
-              {SORTS.map(({ value, label }) => (
-                <TabsTrigger key={value} value={value}>
-                  {label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-          <div className="relative min-w-40 flex-1">
-            <Search
-              className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
-              aria-hidden
-            />
-            <Input
+        {/* One surface: the search and the sort are the list's own first row. */}
+        <div className="bg-background overflow-hidden rounded-xl border">
+          <div className="flex items-center gap-2 border-b pr-2 pl-3.5">
+            <Search className="text-muted-foreground size-4 shrink-0" aria-hidden />
+            <input
+              type="search"
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
@@ -115,49 +108,63 @@ export function PostList() {
               }}
               placeholder="Search requests"
               aria-label="Search requests"
-              className="pl-9"
+              className="placeholder:text-muted-foreground h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
             />
+            <Select
+              value={sort}
+              onValueChange={(value) => setParam('sort', value === 'top' ? '' : value)}>
+              <SelectTrigger
+                aria-label="Sort requests"
+                className="text-muted-foreground hover:text-foreground h-8 min-h-8 w-auto gap-1.5 border-0 bg-transparent px-2 text-sm shadow-none focus:ring-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {SORTS.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-        </div>
 
-        {postsQuery.isLoading ? (
-          <div className="space-y-2" aria-busy>
-            {Array.from({ length: 6 }, (_, i) => (
-              <Skeleton key={i} className="h-16 w-full rounded-lg" />
-            ))}
-          </div>
-        ) : postsQuery.isError ? (
-          <EmptyContent
-            title="couldn't load the requests"
-            subtitle="Something went wrong on our side. Try again in a moment."
-            className="w-full"
-          />
-        ) : posts.length === 0 ? (
-          <EmptyContent
-            title={query || area ? 'no requests match' : 'no requests yet'}
-            subtitle={
-              query || area
-                ? 'Try other words, or send it to us as new feedback.'
-                : 'Be the first: tell us what you would like to see.'
-            }
-            className="w-full"
-          />
-        ) : (
-          <>
-            <ul className="divide-border bg-background divide-y overflow-hidden rounded-xl border">
+          {postsQuery.isLoading ? (
+            <div className="space-y-px" aria-busy>
+              {Array.from({ length: 6 }, (_, i) => (
+                <Skeleton key={i} className="h-[4.5rem] w-full rounded-none" />
+              ))}
+            </div>
+          ) : postsQuery.isError ? (
+            <EmptyContent
+              title="couldn't load the requests"
+              subtitle="Something went wrong on our side. Try again in a moment."
+              className="w-full border-0"
+            />
+          ) : posts.length === 0 ? (
+            <EmptyContent
+              title={query || area ? 'no requests match' : 'no requests yet'}
+              subtitle={
+                query || area
+                  ? 'Try other words, or send it to us as new feedback.'
+                  : 'Be the first: tell us what you would like to see.'
+              }
+              className="w-full border-0"
+            />
+          ) : (
+            <ul className="divide-border divide-y">
               {posts.slice(0, shown).map((post) => (
                 <PostRow key={post.name} post={post} />
               ))}
             </ul>
-            {posts.length > shown && (
-              <button
-                type="button"
-                onClick={() => setShown(shown + PAGE)}
-                className="text-muted-foreground hover:text-foreground self-center text-sm underline underline-offset-2">
-                Show more ({posts.length - shown} left)
-              </button>
-            )}
-          </>
+          )}
+        </div>
+        {posts.length > shown && (
+          <button
+            type="button"
+            onClick={() => setShown(shown + PAGE)}
+            className="text-muted-foreground hover:text-foreground self-center text-sm underline underline-offset-2">
+            Show more ({posts.length - shown} left)
+          </button>
         )}
       </div>
 
