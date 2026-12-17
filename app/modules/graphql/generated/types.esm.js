@@ -68,6 +68,7 @@ export default {
         {
           userID: [23],
           activeOnly: [20],
+          recentOnly: [20],
         },
       ],
       __typename: [21],
@@ -471,6 +472,7 @@ export default {
       fingerprintID: [21],
       createdAt: [21],
       lastUpdatedAt: [21],
+      expiresAt: [21],
       userAgent: [69],
       location: [70],
       __typename: [21],
