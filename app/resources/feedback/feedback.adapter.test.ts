@@ -1,4 +1,6 @@
 import {
+  deriveSubmissionTitle,
+  toExcerpt,
   ownedName,
   similarQuery,
   toFollow,
@@ -278,5 +280,42 @@ describe('input schemas', () => {
     expect(
       createSecurityReportSchema.safeParse({ ...report, affected: 'x'.repeat(201) }).success
     ).toBe(false);
+  });
+});
+
+describe('deriveSubmissionTitle', () => {
+  it('uses the first line that says something', () => {
+    expect(deriveSubmissionTitle('\n  Status   is vague \nMore detail here.')).toBe(
+      'Status is vague'
+    );
+  });
+
+  it('cuts a long first line at a word', () => {
+    const title = deriveSubmissionTitle(`${'word '.repeat(40)}end`);
+    expect(title.length).toBeLessThanOrEqual(81);
+    expect(title.endsWith('word…')).toBe(true);
+  });
+
+  it('cuts one long word where it has to', () => {
+    expect(deriveSubmissionTitle('x'.repeat(300))).toBe(`${'x'.repeat(80)}…`);
+  });
+});
+
+describe('toExcerpt', () => {
+  it('drops the heading an issue template opens with', () => {
+    expect(toExcerpt('High-Level Summary This expands the platform.')).toBe(
+      'This expands the platform.'
+    );
+    expect(toExcerpt('User value: Traffic only reaches ready instances.')).toBe(
+      'Traffic only reaches ready instances.'
+    );
+    expect(toExcerpt('Summary\nOrdered egress picks the first shard.')).toBe(
+      'Ordered egress picks the first shard.'
+    );
+  });
+
+  it('leaves ordinary text alone', () => {
+    expect(toExcerpt('Summarize   my usage by region.')).toBe('Summarize my usage by region.');
+    expect(toExcerpt('')).toBe('');
   });
 });

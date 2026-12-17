@@ -205,3 +205,32 @@ export function toSecurityReportPayload(
 export function similarQuery(title: string, body: string): string {
   return `${title} ${body.slice(0, SIMILAR_BODY_CHARS)}`.split(/\s+/).filter(Boolean).join(' ');
 }
+
+/** A derived title is cut here; the API allows 200. */
+const DERIVED_TITLE_CHARS = 80;
+
+/**
+ * A title for feedback written in one box: its first line, cut at a word when
+ * it is long. Staff write the public title when they accept feedback, so
+ * this one is only what they see in the queue.
+ */
+export function deriveSubmissionTitle(body: string): string {
+  const line =
+    body
+      .split('\n')
+      .map((part) => part.replace(/\s+/g, ' ').trim())
+      .find(Boolean) ?? '';
+  if (line.length <= DERIVED_TITLE_CHARS) return line;
+  const cut = line.slice(0, DERIVED_TITLE_CHARS);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > DERIVED_TITLE_CHARS / 2 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
+/** Headings issue templates open with, which say nothing in a one-line excerpt. */
+const SUMMARY_LEAD =
+  /^(high[- ]level summary|summary|user value|motivation|overview|description|problem)\s*:?\s+/i;
+
+/** A post's summary as a one-line excerpt, without a template's opening heading. */
+export function toExcerpt(summary: string): string {
+  return summary.replace(/\s+/g, ' ').trim().replace(SUMMARY_LEAD, '');
+}

@@ -1,121 +1,132 @@
 import { SUBMISSION_KIND_LABELS } from './labels';
-import { PostStateBadge } from './post-badges';
+import { PostStatus } from './post-badges';
 import { toastApiError } from '@/components/error/toast-api-error';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useApp } from '@/providers/app.provider';
 import {
+  SUBMISSION_BODY_MAX,
   SUBMISSION_KINDS,
-  createSubmissionSchema,
+  deriveSubmissionTitle,
   useCreateFeedbackSubmission,
   useSetFeedbackVote,
   useSimilarFeedbackPosts,
   useVotedFeedbackPostNames,
-  type CreateSubmissionInput,
   type FeedbackPost,
-  type FeedbackSubmission,
+  type SubmissionKind,
 } from '@/resources/feedback';
 import { paths } from '@/utils/config/paths.config';
 import { env } from '@/utils/env';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { Button } from '@datum-cloud/datum-ui/button';
 import { Form } from '@datum-cloud/datum-ui/form';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@datum-cloud/datum-ui/sheet';
+import { Icon } from '@datum-cloud/datum-ui/icons';
+import { Popover, PopoverContent, PopoverTrigger } from '@datum-cloud/datum-ui/popover';
 import { toast } from '@datum-cloud/datum-ui/toast';
+import { Tooltip } from '@datum-cloud/datum-ui/tooltip';
 import { Text } from '@datum-cloud/datum-ui/typography';
-import { CircleCheck, ShieldAlert } from 'lucide-react';
+import { cn } from '@datum-cloud/datum-ui/utils';
+import { CircleCheck, MessageSquarePlus } from 'lucide-react';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { z } from 'zod';
 
 interface FeedbackPanelContextValue {
+  isOpen: boolean;
+  setOpen: (open: boolean) => void;
+  /** Opens the feedback form from anywhere in the signed-in app. */
   open: () => void;
 }
 
-const FeedbackPanelContext = createContext<FeedbackPanelContextValue>({ open: () => {} });
+const FeedbackPanelContext = createContext<FeedbackPanelContextValue>({
+  isOpen: false,
+  setOpen: () => {},
+  open: () => {},
+});
 
-/** Opens the feedback panel from anywhere in the signed-in app. */
 export function useFeedbackPanel() {
   return useContext(FeedbackPanelContext);
 }
 
 /**
- * Holds the feedback panel for every signed-in page. Where the feedback
- * service isn't deployed (`FEEDBACK_ENABLED` unset) there is no panel, and
- * `open` does nothing.
+ * Holds whether the feedback form is open, so any page can open the one in
+ * the header. Where the feedback service isn't deployed (`FEEDBACK_ENABLED`
+ * unset) nothing opens.
  */
 export function FeedbackPanelProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
-  const open = useCallback(() => setIsOpen(true), []);
-  const value = useMemo(() => ({ open }), [open]);
-  return (
-    <FeedbackPanelContext.Provider value={value}>
-      {children}
-      {env.public.feedbackEnabled && <FeedbackPanel open={isOpen} onOpenChange={setIsOpen} />}
-    </FeedbackPanelContext.Provider>
-  );
+  const setOpen = useCallback((next: boolean) => {
+    setIsOpen(next && env.public.feedbackEnabled);
+  }, []);
+  const open = useCallback(() => setOpen(true), [setOpen]);
+  const value = useMemo(() => ({ isOpen, setOpen, open }), [isOpen, setOpen, open]);
+  return <FeedbackPanelContext.Provider value={value}>{children}</FeedbackPanelContext.Provider>;
 }
 
-function FeedbackPanel({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const [sent, setSent] = useState<FeedbackSubmission>();
-  const close = () => onOpenChange(false);
+/**
+ * The header's "Send feedback" button and the form it opens: one box, so it
+ * takes a moment to use. Absent where feedback isn't switched on.
+ */
+export function FeedbackHeaderButton() {
+  const { isOpen, setOpen } = useFeedbackPanel();
+  const [sent, setSent] = useState(false);
+  if (!env.public.feedbackEnabled) return null;
 
+  const close = () => setOpen(false);
   return (
-    <Sheet
-      open={open}
+    <Popover
+      open={isOpen}
       onOpenChange={(next) => {
-        onOpenChange(next);
+        setOpen(next);
         // The next time it opens, it opens on a blank form.
-        if (!next) setSent(undefined);
+        if (!next) setSent(false);
       }}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
-        <SheetHeader className="border-b px-6 py-5">
-          <SheetTitle>Send feedback</SheetTitle>
-          <SheetDescription>
-            An idea, a problem, or anything else about Datum Cloud. It goes to our team, not the
-            public roadmap.
-          </SheetDescription>
-        </SheetHeader>
+      <Tooltip message="Send feedback">
+        <PopoverTrigger asChild>
+          <Button
+            type="quaternary"
+            theme="borderless"
+            size="small"
+            className="hover:bg-sidebar-accent h-7 w-7 rounded-lg p-0"
+            data-e2e="feedback-open"
+            aria-label="Send feedback">
+            <Icon icon={MessageSquarePlus} className="text-icon-header size-4" />
+          </Button>
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverContent
+        align="end"
+        sideOffset={10}
+        data-e2e="feedback-form"
+        className="w-[min(26rem,calc(100vw-1.5rem))] overflow-hidden p-0">
         {sent ? (
-          <SentMessage onClose={close} onAnother={() => setSent(undefined)} />
+          <SentMessage onClose={close} onAnother={() => setSent(false)} />
         ) : (
-          <SubmissionForm onSent={setSent} onClose={close} />
+          <Composer onSent={() => setSent(true)} onClose={close} />
         )}
-      </SheetContent>
-    </Sheet>
+      </PopoverContent>
+    </Popover>
   );
 }
 
 function SentMessage({ onClose, onAnother }: { onClose: () => void; onAnother: () => void }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
-      <CircleCheck className="text-primary size-10" aria-hidden />
-      <div className="space-y-1.5">
-        <Text as="p" size="base" weight="medium">
+    <div className="flex flex-col items-center gap-3 px-6 py-8 text-center">
+      <CircleCheck className="text-success size-8" aria-hidden />
+      <div className="space-y-1">
+        <Text as="p" size="sm" weight="medium">
           Thanks, we&apos;ve got it
         </Text>
         <Text as="p" size="sm" textColor="muted">
-          Our team reads everything that comes in. If we add it to the roadmap, you&apos;ll follow
-          the post automatically and hear when it moves.
+          Our team reads everything. If it goes on the roadmap you&apos;ll follow it automatically.
         </Text>
       </div>
-      <div className="flex flex-wrap justify-center gap-2">
+      <div className="flex flex-wrap justify-center gap-2 pt-1">
         <Link to={paths.feedback.mine} onClick={onClose}>
-          <Button type="primary" size="small">
+          <Button type="quaternary" theme="outline" size="small">
             See your feedback
           </Button>
         </Link>
-        <Button type="quaternary" theme="outline" size="small" onClick={onAnother}>
+        <Button type="quaternary" theme="borderless" size="small" onClick={onAnother}>
           Send another
         </Button>
       </div>
@@ -123,22 +134,27 @@ function SentMessage({ onClose, onAnother }: { onClose: () => void; onAnother: (
   );
 }
 
-function SubmissionForm({
-  onSent,
-  onClose,
-}: {
-  onSent: (submission: FeedbackSubmission) => void;
-  onClose: () => void;
-}) {
+const composerSchema = z.object({
+  body: z
+    .string({ error: 'Tell us a little more first' })
+    .trim()
+    .min(10, 'Tell us a little more first')
+    .max(SUBMISSION_BODY_MAX, `Keep it under ${SUBMISSION_BODY_MAX} characters`),
+});
+
+function Composer({ onSent, onClose }: { onSent: () => void; onClose: () => void }) {
   const { organization, project } = useApp();
+  const [kind, setKind] = useState<SubmissionKind>('idea');
   const createSubmission = useCreateFeedbackSubmission({
     onSuccess: onSent,
     onError: (error) => toastApiError(error, { title: 'Feedback' }),
   });
 
-  const handleSubmit = (input: CreateSubmissionInput) => {
+  const handleSubmit = ({ body }: z.infer<typeof composerSchema>) => {
     createSubmission.mutate({
-      input,
+      // Staff write the public title when they accept feedback, so the form
+      // doesn't ask for one.
+      input: { kind, title: deriveSubmissionTitle(body), body },
       context: {
         pageUrl: window.location.href.slice(0, 2048),
         organization: organization?.name,
@@ -149,65 +165,67 @@ function SubmissionForm({
   };
 
   return (
-    <Form.Root
-      schema={createSubmissionSchema}
-      defaultValues={{ kind: 'idea' }}
-      onSubmit={handleSubmit}
-      className="flex min-h-0 flex-1 flex-col">
-      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-        <Form.Field name="kind" label="What is it?" required>
-          <Form.Select>
-            {SUBMISSION_KINDS.map((kind) => (
-              <Form.SelectItem key={kind} value={kind}>
-                {SUBMISSION_KIND_LABELS[kind]}
-              </Form.SelectItem>
-            ))}
-          </Form.Select>
+    <Form.Root schema={composerSchema} onSubmit={handleSubmit} className="flex flex-col">
+      <div className="space-y-3 p-4">
+        <div role="radiogroup" aria-label="What is it?" className="flex gap-1.5">
+          {SUBMISSION_KINDS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={kind === value}
+              onClick={() => setKind(value)}
+              className={cn(
+                'rounded-full border px-2.5 py-1 text-xs font-medium',
+                'transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-[0.97]',
+                kind === value
+                  ? 'border-primary bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}>
+              {SUBMISSION_KIND_LABELS[value]}
+            </button>
+          ))}
+        </div>
+        <Form.Field name="body">
+          <Form.Textarea
+            rows={5}
+            autoFocus
+            aria-label="Your feedback"
+            placeholder={PLACEHOLDERS[kind]}
+            className="min-h-28 resize-none"
+            onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
+          />
         </Form.Field>
-
-        <Form.Field name="title" label="Summary" required>
-          <Form.Input placeholder="One line that says what you'd like" autoFocus />
-        </Form.Field>
-
-        <Form.Field
-          name="body"
-          label="Details"
-          description="What you were trying to do, and why it matters to you."
-          required>
-          <Form.Textarea rows={7} />
-        </Form.Field>
-
         <SimilarPosts onVoted={onClose} />
-
-        <Text as="p" size="xs" textColor="muted" className="flex items-start gap-2">
-          <ShieldAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <span>
-            Found a security problem? Don&apos;t send it here.{' '}
-            <Link
-              to={paths.feedback.security}
-              onClick={onClose}
-              className="text-foreground underline underline-offset-2">
-              Report it privately
-            </Link>{' '}
-            to our Security Team.
-          </span>
-        </Text>
       </div>
-
-      <div className="flex items-center justify-between gap-3 border-t px-6 py-4">
-        <Link
-          to={paths.feedback.root}
-          onClick={onClose}
-          className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-2">
-          Browse the roadmap
-        </Link>
-        <Form.Submit loading={createSubmission.isPending} loadingText="Sending...">
-          Send feedback
+      <div className="bg-muted/40 flex items-center justify-between gap-3 border-t px-4 py-2.5">
+        <Text as="p" size="xs" textColor="muted">
+          Security problem?{' '}
+          <Link
+            to={paths.feedback.security}
+            onClick={onClose}
+            className="text-foreground underline underline-offset-2">
+            Report it privately
+          </Link>
+        </Text>
+        <Form.Submit size="small" loading={createSubmission.isPending} loadingText="Sending...">
+          Send
         </Form.Submit>
       </div>
     </Form.Root>
   );
 }
+
+const PLACEHOLDERS: Record<SubmissionKind, string> = {
+  idea: 'What would you like to see, and what would it let you do?',
+  bug: 'What happened, and what did you expect instead?',
+  other: "What's on your mind?",
+};
 
 /**
  * Posts that look like what is being typed, so the person can vote for one
@@ -215,24 +233,18 @@ function SubmissionForm({
  * something to compare, and nothing shows if search is unavailable.
  */
 function SimilarPosts({ onVoted }: { onVoted: () => void }) {
-  const title = (Form.useWatch('title') as string | undefined) ?? '';
   const body = (Form.useWatch('body') as string | undefined) ?? '';
-  const draft = useDebounce(JSON.stringify([title, body]), 500);
-  const [draftTitle, draftBody] = JSON.parse(draft) as [string, string];
-  const { data: posts } = useSimilarFeedbackPosts(draftTitle, draftBody);
+  const draft = useDebounce(body, 500);
+  const title = deriveSubmissionTitle(draft);
+  const { data: posts } = useSimilarFeedbackPosts(title, draft.slice(title.length));
 
   if (!posts?.length) return null;
   return (
-    <section aria-label="Similar posts" className="bg-muted/40 space-y-3 rounded-lg border p-4">
-      <div className="space-y-0.5">
-        <Text as="p" size="sm" weight="medium">
-          Is it one of these?
-        </Text>
-        <Text as="p" size="xs" textColor="muted">
-          Voting for a post that already covers it counts for more than a second copy.
-        </Text>
-      </div>
-      <ul className="space-y-2">
+    <section aria-label="Similar posts" className="space-y-1.5">
+      <Text as="p" size="xs" textColor="muted">
+        Already asked for? A vote counts for more than a second copy.
+      </Text>
+      <ul className="divide-border divide-y rounded-lg border">
         {posts.map((post) => (
           <SimilarPost key={post.name} post={post} onVoted={onVoted} />
         ))}
@@ -257,17 +269,17 @@ function SimilarPost({ post, onVoted }: { post: FeedbackPost; onVoted: () => voi
   const shipped = post.state === 'shipped';
 
   return (
-    <li className="bg-background flex items-center gap-3 rounded-md border px-3 py-2.5">
-      <div className="min-w-0 flex-1 space-y-1">
+    <li className="flex items-center gap-3 px-3 py-2">
+      <div className="min-w-0 flex-1 space-y-0.5">
         <Link
           to={getPathWithParams(paths.feedback.post, { postName: post.name })}
           target="_blank"
           rel="noreferrer"
-          className="line-clamp-2 text-sm font-medium hover:underline">
+          className="block truncate text-sm font-medium hover:underline">
           {post.title}
         </Link>
         <div className="flex items-center gap-2">
-          <PostStateBadge state={post.state} />
+          <PostStatus state={post.state} stage={post.stage} />
           <Text as="span" size="xs" textColor="muted" className="tabular-nums">
             {post.votes} {post.votes === 1 ? 'vote' : 'votes'}
           </Text>

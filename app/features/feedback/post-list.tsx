@@ -1,200 +1,257 @@
-import { DeliveryStageText, PostStateBadge } from './post-badges';
+import { useFeedbackPanel } from './feedback-panel';
+import { PostStatus, isUnplanned } from './post-badges';
 import { VoteButton } from './vote-button';
 import {
+  toExcerpt,
   useFeedbackPosts,
   useVotedFeedbackPostNames,
   type FeedbackPost,
-  type PostScope,
 } from '@/resources/feedback';
 import { paths } from '@/utils/config/paths.config';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
+import { Button } from '@datum-cloud/datum-ui/button';
 import { EmptyContent } from '@datum-cloud/datum-ui/empty-content';
 import { Input } from '@datum-cloud/datum-ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@datum-cloud/datum-ui/select';
 import { Skeleton } from '@datum-cloud/datum-ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@datum-cloud/datum-ui/tabs';
 import { Text } from '@datum-cloud/datum-ui/typography';
+import { cn } from '@datum-cloud/datum-ui/utils';
 import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
-const SCOPES: { value: PostScope; label: string }[] = [
-  { value: 'open', label: 'Open' },
-  { value: 'shipped', label: 'Shipped' },
-  { value: 'closed', label: 'Closed' },
-];
-
-type Sort = 'votes' | 'trending' | 'newest';
+type Sort = 'top' | 'trending' | 'new';
 const SORTS: { value: Sort; label: string }[] = [
-  { value: 'votes', label: 'Most votes' },
+  { value: 'top', label: 'Top' },
   { value: 'trending', label: 'Trending' },
-  { value: 'newest', label: 'Newest' },
+  { value: 'new', label: 'New' },
 ];
 
 const time = (date: Date | undefined) => date?.getTime() ?? 0;
 const COMPARE: Record<Sort, (a: FeedbackPost, b: FeedbackPost) => number> = {
-  votes: (a, b) => b.votes - a.votes || time(b.createdAt) - time(a.createdAt),
+  top: (a, b) => b.votes - a.votes || time(b.createdAt) - time(a.createdAt),
   trending: (a, b) => b.trendingScore - a.trendingScore || b.votes - a.votes,
-  newest: (a, b) => time(b.createdAt) - time(a.createdAt),
+  new: (a, b) => time(b.createdAt) - time(a.createdAt),
 };
 
-const parseScope = (value: string | null): PostScope =>
-  SCOPES.find((scope) => scope.value === value)?.value ?? 'open';
 const parseSort = (value: string | null): Sort =>
-  SORTS.find((sort) => sort.value === value)?.value ?? 'votes';
+  SORTS.find((sort) => sort.value === value)?.value ?? 'top';
 
-/** How many posts a page shows before "Show more". */
-const PAGE = 30;
+/** How many posts show before "Show more". */
+const PAGE = 25;
 
 /**
- * The public roadmap: what people have asked for, with its status and votes.
- * Open posts show first; shipped and closed ones load when asked for. The
- * URL holds the view, so it can be linked to.
+ * Everything people have asked for that is still open, most wanted first.
+ * The URL holds the sort and the product area, so a view can be linked to.
  */
 export function PostList() {
+  const { open } = useFeedbackPanel();
   const [searchParams, setSearchParams] = useSearchParams();
-  const scope = parseScope(searchParams.get('show'));
   const sort = parseSort(searchParams.get('sort'));
+  const area = searchParams.get('area') ?? '';
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);
 
-  const postsQuery = useFeedbackPosts(scope);
+  const postsQuery = useFeedbackPosts('open');
   // Loaded once here so every row's button knows its state.
   useVotedFeedbackPostNames();
 
-  const setParam = (key: string, value: string, fallback: string) => {
+  const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
-    if (value === fallback) next.delete(key);
-    else next.set(key, value);
+    if (value) next.set(key, value);
+    else next.delete(key);
     setSearchParams(next, { replace: true });
     setShown(PAGE);
   };
 
+  const all = useMemo(() => postsQuery.data ?? [], [postsQuery.data]);
+  const areas = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const post of all) {
+      for (const category of post.categories) counts.set(category, (counts.get(category) ?? 0) + 1);
+    }
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [all]);
+
   const posts = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const all = postsQuery.data ?? [];
-    const matching = q
-      ? all.filter((post) =>
-          [post.title, post.summary, post.name, ...post.categories].some((text) =>
+    return all
+      .filter((post) => !area || post.categories.includes(area))
+      .filter(
+        (post) =>
+          !q ||
+          [post.title, post.summary, ...post.categories].some((text) =>
             text.toLowerCase().includes(q)
           )
-        )
-      : all;
-    return [...matching].sort(COMPARE[sort]);
-  }, [postsQuery.data, query, sort]);
+      )
+      .sort(COMPARE[sort]);
+  }, [all, area, query, sort]);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <Tabs value={scope} onValueChange={(value) => setParam('show', value, 'open')}>
-          <TabsList>
-            {SCOPES.map(({ value, label }) => (
-              <TabsTrigger key={value} value={value}>
-                {label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div className="relative min-w-48 flex-1">
-          <Search
-            className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
-            aria-hidden
-          />
-          <Input
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setShown(PAGE);
-            }}
-            placeholder="Search posts"
-            aria-label="Search posts"
-            className="pl-9"
-          />
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_15rem]">
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Tabs
+            value={sort}
+            onValueChange={(value) => setParam('sort', value === 'top' ? '' : value)}>
+            <TabsList>
+              {SORTS.map(({ value, label }) => (
+                <TabsTrigger key={value} value={value}>
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <div className="relative min-w-40 flex-1">
+            <Search
+              className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+              aria-hidden
+            />
+            <Input
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setShown(PAGE);
+              }}
+              placeholder="Search requests"
+              aria-label="Search requests"
+              className="pl-9"
+            />
+          </div>
         </div>
-        <Select value={sort} onValueChange={(value) => setParam('sort', value, 'votes')}>
-          <SelectTrigger className="w-40" aria-label="Sort posts">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {SORTS.map(({ value, label }) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
+
+        {postsQuery.isLoading ? (
+          <div className="space-y-2" aria-busy>
+            {Array.from({ length: 6 }, (_, i) => (
+              <Skeleton key={i} className="h-16 w-full rounded-lg" />
             ))}
-          </SelectContent>
-        </Select>
+          </div>
+        ) : postsQuery.isError ? (
+          <EmptyContent
+            title="couldn't load the requests"
+            subtitle="Something went wrong on our side. Try again in a moment."
+            className="w-full"
+          />
+        ) : posts.length === 0 ? (
+          <EmptyContent
+            title={query || area ? 'no requests match' : 'no requests yet'}
+            subtitle={
+              query || area
+                ? 'Try other words, or send it to us as new feedback.'
+                : 'Be the first: tell us what you would like to see.'
+            }
+            className="w-full"
+          />
+        ) : (
+          <>
+            <ul className="divide-border bg-background divide-y overflow-hidden rounded-xl border">
+              {posts.slice(0, shown).map((post) => (
+                <PostRow key={post.name} post={post} />
+              ))}
+            </ul>
+            {posts.length > shown && (
+              <button
+                type="button"
+                onClick={() => setShown(shown + PAGE)}
+                className="text-muted-foreground hover:text-foreground self-center text-sm underline underline-offset-2">
+                Show more ({posts.length - shown} left)
+              </button>
+            )}
+          </>
+        )}
       </div>
 
-      {postsQuery.isLoading ? (
-        <div className="space-y-2" aria-busy>
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-20 w-full rounded-lg" />
-          ))}
+      <aside className="flex flex-col gap-5">
+        <div className="bg-muted/40 space-y-3 rounded-xl p-4">
+          <div className="space-y-1">
+            <Text as="p" size="sm" weight="medium">
+              Can&apos;t find it?
+            </Text>
+            <Text as="p" size="xs" textColor="muted">
+              Tell us what you&apos;d like to see. Our team reads everything.
+            </Text>
+          </div>
+          <Button type="primary" size="small" className="w-full" onClick={open}>
+            Send feedback
+          </Button>
         </div>
-      ) : postsQuery.isError ? (
-        <EmptyContent
-          title="couldn't load the roadmap"
-          subtitle="Something went wrong on our side. Try again in a moment."
-          className="w-full"
-        />
-      ) : posts.length === 0 ? (
-        <EmptyContent
-          title={query ? 'no posts match' : 'nothing here yet'}
-          subtitle={
-            query
-              ? 'Try other words, or send it to us as new feedback.'
-              : 'Posts show up here as our team adds them to the roadmap.'
-          }
-          className="w-full"
-        />
-      ) : (
-        <>
-          <ul className="divide-border bg-background divide-y rounded-lg border">
-            {posts.slice(0, shown).map((post) => (
-              <PostRow key={post.name} post={post} />
+        {areas.length > 0 && (
+          <nav aria-label="Product areas" className="space-y-1">
+            <Text as="p" size="xs" textColor="muted" className="px-2 pb-1">
+              Product area
+            </Text>
+            <AreaButton
+              label="All"
+              count={all.length}
+              active={!area}
+              onClick={() => setParam('area', '')}
+            />
+            {areas.map(([name, count]) => (
+              <AreaButton
+                key={name}
+                label={name}
+                count={count}
+                active={area === name}
+                onClick={() => setParam('area', name)}
+              />
             ))}
-          </ul>
-          {posts.length > shown && (
-            <button
-              type="button"
-              onClick={() => setShown(shown + PAGE)}
-              className="text-muted-foreground hover:text-foreground self-center text-sm underline underline-offset-2">
-              Show more ({posts.length - shown} left)
-            </button>
-          )}
-        </>
-      )}
+          </nav>
+        )}
+      </aside>
     </div>
   );
 }
 
+function AreaButton({
+  label,
+  count,
+  active,
+  onClick,
+}: {
+  label: string;
+  count: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm transition-colors duration-150 ease-out',
+        active
+          ? 'bg-muted font-medium'
+          : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+      )}>
+      <span className="truncate capitalize">{label}</span>
+      <Text as="span" size="xs" className="tabular-nums">
+        {count}
+      </Text>
+    </button>
+  );
+}
+
 function PostRow({ post }: { post: FeedbackPost }) {
+  const excerpt = toExcerpt(post.summary);
   return (
     <li>
       <Link
         to={getPathWithParams(paths.feedback.post, { postName: post.name })}
-        className="hover:bg-muted/40 flex items-start gap-4 px-4 py-3.5 transition-colors">
+        className="hover:bg-muted/40 flex items-center gap-3.5 px-3.5 py-3 transition-colors duration-150 ease-out">
         <VoteButton post={post} />
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <Text as="p" size="sm" weight="medium">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <Text as="p" size="sm" weight="medium" className="truncate">
             {post.title}
           </Text>
-          {post.summary && (
-            <Text as="p" size="sm" textColor="muted" className="line-clamp-2">
-              {post.summary}
+          {excerpt && (
+            <Text as="p" size="sm" textColor="muted" className="truncate">
+              {excerpt}
             </Text>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <PostStateBadge state={post.state} />
-            <DeliveryStageText stage={post.stage} />
-          </div>
         </div>
+        {/* An unplanned request's status says nothing; a planned one's is the news. */}
+        {!isUnplanned(post.state) && <PostStatus state={post.state} stage={post.stage} />}
       </Link>
     </li>
   );

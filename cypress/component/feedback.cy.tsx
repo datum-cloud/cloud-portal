@@ -4,6 +4,7 @@ import {
   MyFeedback,
   PostDetail,
   PostList,
+  RoadmapBoard,
   SecurityReports,
 } from '@/features/feedback';
 import { AppProvider } from '@/providers/app.provider';
@@ -39,6 +40,7 @@ const post = (name: string, title: string, extra: Partial<FeedbackPost> = {}): F
 });
 
 const WILDCARDS = post('datum-cloud.enhancements.913', 'Wildcard hostnames on load balancers', {
+  summary: 'High-Level Summary Let *.example.com reach one load balancer.',
   state: 'in-progress',
   stage: 'picked-up',
   votes: 12,
@@ -58,10 +60,18 @@ const PROBES = post('datum-cloud.enhancements.803', 'Instance health and readine
   state: 'planning',
   votes: 40,
   trendingScore: 100,
+  categories: ['build'],
   createdAt: new Date('2026-12-01T10:00:00Z'),
 });
 const LOOKING_GLASS = post('datum-cloud.enhancements.934', 'Looking glass for the edge', {
   votes: 3,
+  categories: ['deliver'],
+});
+const CUSTOM_HOSTNAMES = post('datum-cloud.enhancements.700', 'Custom hostnames', {
+  state: 'shipped',
+  stage: 'released',
+  votes: 30,
+  updatedAt: new Date('2026-12-05T10:00:00Z'),
 });
 
 function seeded(extra: (qc: QueryClient) => void = () => {}) {
@@ -69,6 +79,7 @@ function seeded(extra: (qc: QueryClient) => void = () => {}) {
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   qc.setQueryData(feedbackKeys.posts('open'), [LOOKING_GLASS, WILDCARDS, PROBES]);
+  qc.setQueryData(feedbackKeys.posts('shipped'), [CUSTOM_HOSTNAMES]);
   qc.setQueryData(feedbackKeys.votes(), [WILDCARDS.name]);
   qc.setQueryData(feedbackKeys.follows(), [{ postName: WILDCARDS.name, reason: 'voted' }]);
   qc.setQueryData(feedbackKeys.post(WILDCARDS.name), WILDCARDS);
@@ -94,7 +105,7 @@ function mountIn(ui: ReactNode, qc: QueryClient = seeded(), url = '/') {
   );
 }
 
-const rows = () => cy.get('ul > li');
+const rows = () => cy.get('ul.divide-y > li');
 
 describe('feedback', () => {
   before(() => {
@@ -116,16 +127,19 @@ describe('feedback', () => {
     cy.get('[data-sonner-toast]').should('not.exist');
   });
 
-  describe('PostList', () => {
-    it('lists the open posts, most voted first, with each one’s status and your vote', () => {
-      mountIn(<PostList />);
-      rows().should('have.length', 3);
-      rows().eq(0).should('contain.text', PROBES.title).and('contain.text', 'Planning');
-      rows().eq(1).should('contain.text', WILDCARDS.title).and('contain.text', 'In progress');
-      rows().eq(1).should('contain.text', 'Being built');
-      rows().eq(2).should('contain.text', LOOKING_GLASS.title).and('contain.text', 'Open');
-      rows().eq(1).find('[data-e2e="feedback-vote"]').should('have.attr', 'aria-pressed', 'true');
-      rows().eq(0).find('[data-e2e="feedback-vote"]').should('have.attr', 'aria-pressed', 'false');
+  describe('RoadmapBoard', () => {
+    const column = (state: string) => cy.get(`[data-e2e="feedback-column-${state}"]`);
+
+    it('sorts the roadmap into planned, in progress and shipped', () => {
+      mountIn(<RoadmapBoard />);
+      column('planning').should('contain.text', 'Planned').and('contain.text', PROBES.title);
+      column('in-progress').should('contain.text', WILDCARDS.title);
+      column('shipped').should('contain.text', CUSTOM_HOSTNAMES.title);
+      // A request nobody has picked up isn't on the roadmap yet.
+      cy.contains(LOOKING_GLASS.title).should('not.exist');
+      cy.contains('a', 'See requests')
+        .should('have.attr', 'href', '/feedback/requests')
+        .and('contain.text', '1 request is waiting');
       cy.contains('a', WILDCARDS.title).should(
         'have.attr',
         'href',
@@ -134,19 +148,87 @@ describe('feedback', () => {
       cy.screenshot('feedback-roadmap', { capture: 'viewport' });
     });
 
-    it('searches and sorts what is loaded', () => {
-      mountIn(<PostList />);
-      cy.get('[aria-label="Search posts"]').type('probes');
-      rows().should('have.length', 1).and('contain.text', PROBES.title);
-      cy.get('[aria-label="Search posts"]').clear().type('nothing like this');
-      cy.contains('no posts match');
-      cy.get('[aria-label="Search posts"]').clear();
-      cy.get('[aria-label="Sort posts"]').click();
-      cy.contains('[role="option"]', 'Trending').click();
-      rows().eq(0).should('contain.text', WILDCARDS.title);
+    it('lets you vote from a card, but not for something that already shipped', () => {
+      cy.intercept('POST', '**/votes*', { statusCode: 201, body: {} }).as('vote');
+      mountIn(<RoadmapBoard />);
+      column('shipped').find('[data-e2e="feedback-vote"]').should('not.exist');
+      column('shipped').should('contain.text', '30');
+      column('in-progress')
+        .find('[data-e2e="feedback-vote"]')
+        .should('have.attr', 'aria-pressed', 'true');
+      column('planning').find('[data-e2e="feedback-vote"]').click();
+      cy.wait('@vote').its('request.body.metadata.name').should('eq', `${PROBES.name}.u1`);
+      column('planning')
+        .find('[data-e2e="feedback-vote"]')
+        .should('have.attr', 'aria-pressed', 'true');
     });
 
-    it('votes for a post without leaving the list, as the signed-in person', () => {
+    it('says so when a column has nothing in it', () => {
+      mountIn(
+        <RoadmapBoard />,
+        seeded((qc) => qc.setQueryData(feedbackKeys.posts('shipped'), []))
+      );
+      column('shipped').should('contain.text', 'Nothing has shipped yet.');
+    });
+  });
+
+  describe('PostList', () => {
+    it('lists the open requests, most voted first, with your vote', () => {
+      mountIn(<PostList />);
+      rows().should('have.length', 3);
+      rows().eq(0).should('contain.text', PROBES.title).and('contain.text', 'Planning');
+      rows().eq(1).should('contain.text', WILDCARDS.title).and('contain.text', 'Being built');
+      // A template's opening heading is left out of the one-line excerpt.
+      rows().eq(1).should('contain.text', 'Let *.example.com reach one load balancer.');
+      rows().eq(1).should('not.contain.text', 'High-Level Summary');
+      // A request nobody has picked up has no status to show.
+      rows().eq(2).should('contain.text', LOOKING_GLASS.title);
+      rows().eq(2).find('[data-e2e="feedback-post-status"]').should('not.exist');
+      rows().eq(1).find('[data-e2e="feedback-vote"]').should('have.attr', 'aria-pressed', 'true');
+      rows().eq(0).find('[data-e2e="feedback-vote"]').should('have.attr', 'aria-pressed', 'false');
+      cy.contains('a', WILDCARDS.title).should(
+        'have.attr',
+        'href',
+        '/feedback/posts/datum-cloud.enhancements.913'
+      );
+      cy.screenshot('feedback-requests', { capture: 'viewport' });
+    });
+
+    it('searches, sorts and narrows by product area', () => {
+      mountIn(<PostList />);
+      cy.get('[aria-label="Search requests"]').type('probes');
+      rows().should('have.length', 1).and('contain.text', PROBES.title);
+      cy.get('[aria-label="Search requests"]').clear().type('nothing like this');
+      cy.contains('no requests match');
+      cy.get('[aria-label="Search requests"]').clear();
+      cy.contains('[role="tab"]', 'Trending').click();
+      rows().eq(0).should('contain.text', WILDCARDS.title);
+      cy.contains('[role="tab"]', 'New').click();
+      rows().eq(0).should('contain.text', PROBES.title);
+
+      cy.get('[aria-label="Product areas"]').contains('button', 'deliver').click();
+      rows().should('have.length', 2);
+      rows().should('not.contain.text', PROBES.title);
+      cy.get('[aria-label="Product areas"]')
+        .contains('button', 'deliver')
+        .should('have.attr', 'aria-pressed', 'true')
+        .and('contain.text', '2');
+      cy.get('[aria-label="Product areas"]').contains('button', 'All').click();
+      rows().should('have.length', 3);
+    });
+
+    it('opens the feedback form from the page', () => {
+      mountIn(
+        <>
+          <FeedbackHeaderButton />
+          <PostList />
+        </>
+      );
+      cy.contains("Can't find it?").parent().parent().contains('button', 'Send feedback').click();
+      cy.get('[data-e2e="feedback-form"]').should('be.visible');
+    });
+
+    it('votes for a request without leaving the list, as the signed-in person', () => {
       cy.intercept('POST', '**/votes*', { statusCode: 201, body: {} }).as('vote');
       mountIn(<PostList />);
       rows().eq(0).find('[data-e2e="feedback-vote"]').should('contain.text', '40').click();
@@ -184,17 +266,50 @@ describe('feedback', () => {
   });
 
   describe('PostDetail', () => {
-    it('shows the post, whether you follow it, and its progress', () => {
+    it('shows the post, whether you follow it, and how far it has got', () => {
       mountIn(<PostDetail postName={WILDCARDS.name} />);
       cy.contains('h1', WILDCARDS.title);
       cy.get('[data-e2e="feedback-post-body"] li').should('have.length', 2);
       cy.get('[data-e2e="feedback-post-body"] li').first().should('have.text', 'First part');
-      cy.contains("You follow this post. We'll tell you when it moves.");
-      cy.contains('button', 'Stop following');
-      cy.contains('Being built');
-      cy.contains('A pull request was opened');
+      cy.get('[data-e2e="feedback-vote"]')
+        .should('have.attr', 'aria-pressed', 'true')
+        .and('contain.text', 'Voted · 12');
+      cy.get('[data-e2e="feedback-follow"]')
+        .should('have.attr', 'aria-pressed', 'true')
+        .and('contain.text', 'Stop following');
+      // Requested, planned and being built are reached; released is ahead.
+      cy.get('[data-e2e="feedback-step"]').should('have.length', 4);
+      cy.get('[data-e2e="feedback-step"][data-done="true"]').should('have.length', 3);
+      cy.get('[data-e2e="feedback-step"][aria-current="step"]')
+        .should('contain.text', 'Being built')
+        .and('contain.text', 'A pull request was opened');
+      cy.get('[data-e2e="feedback-step"]').last().should('have.attr', 'data-done', 'false');
       cy.contains('a', 'Discuss it on GitHub').should('have.attr', 'href', WILDCARDS.url);
       cy.screenshot('feedback-post', { capture: 'viewport' });
+    });
+
+    it('follows a post', () => {
+      cy.intercept('POST', '**/subscriptions*', { statusCode: 201, body: {} }).as('follow');
+      mountIn(
+        <PostDetail postName={WILDCARDS.name} />,
+        seeded((qc) => qc.setQueryData(feedbackKeys.follows(), []))
+      );
+      cy.get('[data-e2e="feedback-follow"]').should('contain.text', 'Follow').click();
+      cy.wait('@follow').then(({ request }) => {
+        expect(request.body.metadata.name).to.equal(`${WILDCARDS.name}.u1`);
+        expect(request.body.spec.reason).to.equal('manual');
+      });
+    });
+
+    it('says a closed post is closed instead of showing steps', () => {
+      const closed = post('datum-cloud.enhancements.650', 'An old idea', { state: 'closed' });
+      mountIn(
+        <PostDetail postName={closed.name} />,
+        seeded((qc) => qc.setQueryData(feedbackKeys.post(closed.name), closed))
+      );
+      cy.contains('This post is closed.');
+      cy.get('[data-e2e="feedback-step"]').should('not.exist');
+      cy.get('[data-e2e="feedback-vote"]').should('not.exist');
     });
 
     it('renders the body from an allow-list, never as raw HTML', () => {
@@ -229,29 +344,30 @@ describe('feedback', () => {
     });
   });
 
-  describe('FeedbackPanel', () => {
+  describe('the feedback form', () => {
     const open = () => {
       mountIn(<FeedbackHeaderButton />);
       cy.get('[data-e2e="feedback-open"]').click();
-      cy.contains('Send feedback');
+      cy.get('[data-e2e="feedback-form"]').should('be.visible');
     };
+    const box = () => cy.get('[data-e2e="feedback-form"] textarea');
 
-    it('sends feedback with where it came from, and says what happens next', () => {
+    it('sends what was typed in one box, with a title made from it and where it came from', () => {
       cy.intercept('POST', '**/resourcesearchqueries*', { body: { status: { results: [] } } });
       cy.intercept('POST', '**/submissions*', (req) => {
         req.reply({ statusCode: 201, body: { metadata: { name: 'sub-1' }, spec: req.body.spec } });
       }).as('submit');
       open();
-      cy.get('input[name="title"]').type('Status should say what it is waiting for');
-      cy.get('textarea[name="body"]').type('When a load balancer is not ready I cannot tell why.');
-      cy.screenshot('feedback-panel', { capture: 'viewport' });
-      cy.contains('button', 'Send feedback').click();
+      cy.contains('[role="radio"]', 'Problem').click();
+      box().type('Status is vague{enter}When a load balancer is not ready I cannot tell why.');
+      cy.screenshot('feedback-form', { capture: 'viewport' });
+      cy.contains('button', 'Send').click();
       cy.wait('@submit').then(({ request }) => {
         expect(request.url).to.include('/users/me/control-plane/apis/feedback.miloapis.com');
         expect(request.body.spec).to.include({
-          kind: 'idea',
-          title: 'Status should say what it is waiting for',
-          body: 'When a load balancer is not ready I cannot tell why.',
+          kind: 'bug',
+          title: 'Status is vague',
+          body: 'Status is vague\nWhen a load balancer is not ready I cannot tell why.',
         });
         expect(request.body.spec.context.client).to.equal('portal');
         expect(request.body.spec.context.pageURL).to.be.a('string');
@@ -261,12 +377,25 @@ describe('feedback', () => {
       cy.contains('a', 'See your feedback').should('have.attr', 'href', '/feedback/mine');
     });
 
-    it('does not send without a summary and details', () => {
+    it('is an idea unless you say otherwise, and sends with Ctrl+Enter', () => {
+      cy.intercept('POST', '**/resourcesearchqueries*', { body: { status: { results: [] } } });
+      cy.intercept('POST', '**/submissions*', { statusCode: 201, body: { metadata: {} } }).as(
+        'submit'
+      );
+      open();
+      cy.contains('[role="radio"]', 'Idea').should('have.attr', 'aria-checked', 'true');
+      box().type('Wildcard hostnames would save me a lot of setup.{ctrl+enter}');
+      cy.wait('@submit').its('request.body.spec.kind').should('eq', 'idea');
+    });
+
+    it('does not send next to nothing', () => {
       cy.intercept('POST', '**/submissions*', cy.spy().as('submit'));
       open();
-      cy.contains('button', 'Send feedback').click();
-      cy.contains('Give it a one-line summary');
-      cy.contains('Tell us more');
+      cy.contains('button', 'Send').click();
+      cy.contains('Tell us a little more first');
+      box().type('short');
+      cy.contains('button', 'Send').click();
+      cy.contains('Tell us a little more first');
       cy.get('@submit').should('not.have.been.called');
     });
 
@@ -283,23 +412,24 @@ describe('feedback', () => {
       cy.intercept('POST', '**/votes*', { statusCode: 201, body: {} }).as('vote');
       cy.intercept('POST', '**/submissions*', cy.spy().as('submit'));
       open();
-      cy.get('input[name="title"]').type('Health probes');
-      cy.wait('@search').its('request.body.spec.query').should('eq', 'Health probes');
-      cy.contains('Is it one of these?');
+      box().type('Health probes for instances');
+      cy.wait('@search').its('request.body.spec.query').should('eq', 'Health probes for instances');
+      cy.contains('Already asked for?');
       cy.contains(PROBES.title);
       cy.contains('button', 'Vote instead').click();
       cy.wait('@vote').its('request.body.metadata.name').should('eq', `${PROBES.name}.u1`);
       cy.contains('Vote added');
+      cy.get('[data-e2e="feedback-form"]').should('not.exist');
       cy.get('@submit').should('not.have.been.called');
     });
 
     it('still lets you send when search is down', () => {
       cy.intercept('POST', '**/resourcesearchqueries*', { statusCode: 503, body: {} }).as('search');
       open();
-      cy.get('input[name="title"]').type('Health probes');
+      box().type('Health probes for instances');
       cy.wait('@search');
-      cy.contains('Is it one of these?').should('not.exist');
-      cy.contains('button', 'Send feedback').should('not.be.disabled');
+      cy.contains('Already asked for?').should('not.exist');
+      cy.contains('button', 'Send').should('not.be.disabled');
     });
 
     it('points security problems at the private form', () => {

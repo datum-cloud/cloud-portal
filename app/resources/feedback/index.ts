@@ -43,6 +43,8 @@ export {
   toSecurityReportPayload,
   ownedName,
   similarQuery,
+  deriveSubmissionTitle,
+  toExcerpt,
 } from './feedback.adapter';
 
 // Service exports

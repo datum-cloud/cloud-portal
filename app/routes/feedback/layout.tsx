@@ -1,9 +1,11 @@
 import { BackButton } from '@/components/back-button';
 import { type SubNavigationTab } from '@/components/sub-navigation';
+import { useFeedbackPanel } from '@/features/feedback';
 import { DashboardLayout, SubLayout } from '@/layouts';
 import { useApp } from '@/providers/app.provider';
 import { paths } from '@/utils/config/paths.config';
 import { env } from '@/utils/env/env.server';
+import { Button } from '@datum-cloud/datum-ui/button';
 import { useEffect } from 'react';
 import { Outlet, data } from 'react-router';
 
@@ -19,6 +21,7 @@ export const loader = () => {
 
 const navItems: SubNavigationTab[] = [
   { label: 'Roadmap', href: paths.feedback.root },
+  { label: 'Requests', href: paths.feedback.requests },
   { label: 'Your feedback', href: paths.feedback.mine },
   { label: 'Security reports', href: paths.feedback.security },
 ];
@@ -26,6 +29,7 @@ const navItems: SubNavigationTab[] = [
 export default function FeedbackLayout() {
   // Feedback belongs to the person, so no org or project is in play here.
   const { setOrganization, setProject } = useApp();
+  const { open } = useFeedbackPanel();
   useEffect(() => {
     setOrganization(undefined);
     setProject(undefined);
@@ -35,7 +39,14 @@ export default function FeedbackLayout() {
     <DashboardLayout navItems={[]} sidebarCollapsible="none" contentClassName="w-full">
       <div className="mx-auto flex w-full flex-col gap-4 md:max-w-[1200px]">
         <BackButton to={paths.home}>Back to Dashboard</BackButton>
-        <SubLayout title="Feedback" navItems={navItems}>
+        <SubLayout
+          title="Feedback"
+          navItems={navItems}
+          actions={
+            <Button type="primary" size="small" onClick={open}>
+              Send feedback
+            </Button>
+          }>
           <Outlet />
         </SubLayout>
       </div>

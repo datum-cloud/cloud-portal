@@ -1,6 +1,5 @@
-import { useFeedbackPanel } from './feedback-panel';
 import { SUBMISSION_KIND_LABELS, SUBMISSION_PHASE_LABELS } from './labels';
-import { DeliveryStageText, PostStateBadge } from './post-badges';
+import { PostStatus } from './post-badges';
 import { VoteButton } from './vote-button';
 import { DateTime } from '@/components/date-time';
 import {
@@ -16,7 +15,6 @@ import {
 import { paths } from '@/utils/config/paths.config';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { Badge } from '@datum-cloud/datum-ui/badge';
-import { Button } from '@datum-cloud/datum-ui/button';
 import { EmptyContent } from '@datum-cloud/datum-ui/empty-content';
 import { Skeleton } from '@datum-cloud/datum-ui/skeleton';
 import { Text } from '@datum-cloud/datum-ui/typography';
@@ -39,7 +37,6 @@ const MAX_FOLLOWED = 50;
  * follow with where each has got to.
  */
 export function MyFeedback() {
-  const { open } = useFeedbackPanel();
   const submissions = useFeedbackSubmissions();
   const follows = useFeedbackFollows();
   useVotedFeedbackPostNames();
@@ -62,14 +59,9 @@ export function MyFeedback() {
   return (
     <div className="flex flex-col gap-8">
       <section className="space-y-3" aria-labelledby="feedback-sent">
-        <div className="flex items-center justify-between gap-3">
-          <Text as="h2" size="base" weight="medium" id="feedback-sent">
-            Feedback you sent
-          </Text>
-          <Button type="primary" size="small" onClick={open}>
-            Send feedback
-          </Button>
-        </div>
+        <Text as="h2" id="feedback-sent" size="base" weight="medium">
+          Feedback you sent
+        </Text>
         {submissions.isLoading ? (
           <Skeleton className="h-24 w-full rounded-lg" aria-busy />
         ) : submissions.isError ? (
@@ -160,14 +152,13 @@ function FollowedRow({ post }: { post: FeedbackPost }) {
       <Link
         to={getPathWithParams(paths.feedback.post, { postName: post.name })}
         className="hover:bg-muted/40 flex items-center gap-4 px-4 py-3 transition-colors">
-        <VoteButton post={post} size="small" />
+        <VoteButton post={post} />
         <div className="min-w-0 flex-1 space-y-1">
           <Text as="p" size="sm" weight="medium">
             {post.title}
           </Text>
           <div className="flex flex-wrap items-center gap-2">
-            <PostStateBadge state={post.state} />
-            <DeliveryStageText stage={post.stage} />
+            <PostStatus state={post.state} stage={post.stage} />
             {changed && (
               <Text as="span" size="xs" textColor="muted">
                 Last change <DateTime date={changed} format="MMM do, yyyy" />

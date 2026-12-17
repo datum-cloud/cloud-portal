@@ -1,35 +1,45 @@
 import { DELIVERY_STAGE_LABELS, POST_STATE_LABELS } from './labels';
 import type { DeliveryStage, PostState } from '@/resources/feedback';
-import { Badge } from '@datum-cloud/datum-ui/badge';
 import { Text } from '@datum-cloud/datum-ui/typography';
+import { cn } from '@datum-cloud/datum-ui/utils';
 
-type BadgeProps = React.ComponentProps<typeof Badge>;
-
-const STATE_BADGE: Record<PostState, Pick<BadgeProps, 'type' | 'theme'>> = {
-  none: { type: 'quaternary', theme: 'outline' },
-  backlog: { type: 'quaternary', theme: 'outline' },
-  planning: { type: 'secondary', theme: 'light' },
-  'on-deck': { type: 'secondary', theme: 'light' },
-  'in-progress': { type: 'warning', theme: 'light' },
-  shipped: { type: 'primary', theme: 'light' },
-  closed: { type: 'quaternary', theme: 'outline' },
+const STATE_DOT: Record<PostState, string> = {
+  none: 'bg-muted-foreground/40',
+  backlog: 'bg-muted-foreground/40',
+  planning: 'bg-primary/60',
+  'on-deck': 'bg-primary/60',
+  'in-progress': 'bg-warning',
+  shipped: 'bg-success',
+  closed: 'bg-muted-foreground/40',
 };
 
-/** A post's public status. */
-export function PostStateBadge({ state }: { state: PostState }) {
+/** Posts nobody has picked up yet: their status says nothing a list needs. */
+export function isUnplanned(state: PostState) {
+  return state === 'none' || state === 'backlog';
+}
+
+/** A coloured dot for a post's status. */
+export function StatusDot({ state, className }: { state: PostState; className?: string }) {
   return (
-    <Badge {...STATE_BADGE[state]} className="rounded-full whitespace-nowrap">
-      {POST_STATE_LABELS[state]}
-    </Badge>
+    <span aria-hidden className={cn('size-2 shrink-0 rounded-full', STATE_DOT[state], className)} />
   );
 }
 
-/** Where the work behind a post has got to, when that says more than its status. */
-export function DeliveryStageText({ stage }: { stage?: DeliveryStage }) {
-  if (!stage || stage === 'requested') return null;
+/**
+ * A post's public status: a dot and a word. When the work behind it has got
+ * further than the status says, that is said instead.
+ */
+export function PostStatus({ state, stage }: { state: PostState; stage?: DeliveryStage }) {
+  const label =
+    stage === 'picked-up' || stage === 'released'
+      ? DELIVERY_STAGE_LABELS[stage]
+      : POST_STATE_LABELS[state];
   return (
-    <Text as="span" size="xs" textColor="muted">
-      {DELIVERY_STAGE_LABELS[stage]}
-    </Text>
+    <span data-e2e="feedback-post-status" className="inline-flex items-center gap-1.5">
+      <StatusDot state={state} />
+      <Text as="span" size="xs" textColor="muted" className="whitespace-nowrap">
+        {label}
+      </Text>
+    </span>
   );
 }

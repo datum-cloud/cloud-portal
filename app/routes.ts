@@ -38,6 +38,7 @@ export default [
     // Feedback: the roadmap, the person's own feedback and security reports
     route('feedback', 'routes/feedback/layout.tsx', [
       index('routes/feedback/index.tsx'),
+      route('requests', 'routes/feedback/requests.tsx'),
       route('posts/:postName', 'routes/feedback/post.tsx'),
       route('mine', 'routes/feedback/mine.tsx'),
       route('security', 'routes/feedback/security.tsx'),
