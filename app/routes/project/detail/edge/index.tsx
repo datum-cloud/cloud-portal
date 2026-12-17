@@ -26,7 +26,7 @@ import { useResourcePermissions, usePermission } from '@/modules/rbac';
 import { defineResourceRoute } from '@/modules/rbac/define-resource-route';
 import { runListLoader } from '@/modules/rbac/run-resource-loader';
 import { syncKey } from '@/modules/watch/sync-state';
-import { ControlPlaneStatus } from '@/resources/base';
+import { ControlPlaneStatus, type VersionedList } from '@/resources/base';
 import {
   type HttpProxy,
   createHttpProxyService,
@@ -59,36 +59,36 @@ import {
   useSearchParams,
 } from 'react-router';
 
-const route = defineResourceRoute<HttpProxy[]>({
+const route = defineResourceRoute<VersionedList<HttpProxy>>({
   type: 'list',
   resource: 'httpproxies',
   restrictedTitle: 'Access restricted',
   restrictedMessage: "You don't have permission to view Application Load Balancer.",
   metaTitle: 'Application Load Balancer',
   seedCache: ({ data, projectId }) =>
-    [[httpProxyKeys.list(projectId), data as HttpProxy[]]] as never,
+    [[httpProxyKeys.list(projectId), data as VersionedList<HttpProxy>]] as never,
 });
 
 export const loader = (args: LoaderFunctionArgs) =>
-  runListLoader<HttpProxy[]>(args, {
+  runListLoader<VersionedList<HttpProxy>>(args, {
     resource: 'httpproxies',
     group: 'networking.datumapis.com',
     scope: 'project',
-    fetch: ({ projectId }) => createHttpProxyService().list(projectId!),
+    fetch: ({ projectId }) => createHttpProxyService().listWithVersion(projectId!),
   });
 export const meta = route.meta;
 
 export const shouldRevalidate = skipRevalidateWithinSameProject;
 
-export const clientLoader = createProjectListClientLoaderFromQueryKey<HttpProxy[]>((projectId) =>
-  httpProxyKeys.list(projectId)
+export const clientLoader = createProjectListClientLoaderFromQueryKey<VersionedList<HttpProxy>>(
+  (projectId) => httpProxyKeys.list(projectId)
 );
 
 export default route.Page(({ data: initialProxies }) => (
   <HttpProxyInner initialProxies={initialProxies} />
 ));
 
-function HttpProxyInner({ initialProxies }: { initialProxies: HttpProxy[] }) {
+function HttpProxyInner({ initialProxies }: { initialProxies: VersionedList<HttpProxy> }) {
   const { projectId = '' } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -134,7 +134,7 @@ function HttpProxyInner({ initialProxies }: { initialProxies: HttpProxy[] }) {
 
   useHttpProxiesWatch(projectId);
 
-  const { data = initialProxies, isPending } = useHttpProxies(projectId, {
+  const { data = initialProxies.items, isPending } = useHttpProxies(projectId, {
     staleTime: QUERY_STALE_TIME,
     initialData: initialProxies,
   });

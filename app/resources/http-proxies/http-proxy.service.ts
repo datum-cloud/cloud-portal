@@ -22,6 +22,7 @@ import {
 import { logger } from '@/modules/logger';
 import type { ServiceOptions } from '@/resources/base/types';
 import { getProjectScopedBase } from '@/resources/base/utils';
+import { toVersionedList, type VersionedList } from '@/resources/base/versioned-list';
 import { createBasicAuthService } from '@/resources/security-policies/basic-auth.service';
 import { createSecurityPolicyService } from '@/resources/security-policies/security-policy.service';
 import { createServiceEntitlementService } from '@/resources/service-entitlements';
@@ -68,6 +69,14 @@ export function createHttpProxyService() {
       query?: ListNetworkingDatumapisComV1AlphaNamespacedHttpProxyData['query'],
       _options?: ServiceOptions
     ): Promise<HttpProxy[]> {
+      return (await this.listWithVersion(projectId, query)).items;
+    },
+
+    /** The proxies and the version the list was read at, for the client cache. */
+    async listWithVersion(
+      projectId: string,
+      query?: ListNetworkingDatumapisComV1AlphaNamespacedHttpProxyData['query']
+    ): Promise<VersionedList<HttpProxy>> {
       const startTime = Date.now();
 
       try {
@@ -88,7 +97,7 @@ export function createHttpProxyService() {
     async fetchList(
       projectId: string,
       query?: ListNetworkingDatumapisComV1AlphaNamespacedHttpProxyData['query']
-    ): Promise<HttpProxy[]> {
+    ): Promise<VersionedList<HttpProxy>> {
       const baseURL = getProjectScopedBase(projectId);
       const path = { namespace: 'default' as const };
 
@@ -118,9 +127,10 @@ export function createHttpProxyService() {
         }
       }
 
-      return toHttpProxyList(proxyData?.items ?? [], undefined, {
-        basicAuthByName,
-      }).items;
+      return toVersionedList(
+        toHttpProxyList(proxyData?.items ?? [], undefined, { basicAuthByName }).items,
+        proxyData?.metadata?.resourceVersion
+      );
     },
 
     /**

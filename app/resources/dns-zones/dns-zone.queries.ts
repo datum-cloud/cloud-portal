@@ -7,6 +7,7 @@ import {
 } from '@/modules/watch/define-resource-mutations';
 import { withAllowanceRefresh } from '@/resources/allowance-buckets';
 import type { PaginationParams } from '@/resources/base/base.schema';
+import { listItems, type VersionedList } from '@/resources/base/versioned-list';
 import {
   useQuery,
   useQueryClient,
@@ -14,14 +15,25 @@ import {
   type UseMutationOptions,
 } from '@tanstack/react-query';
 
+/** Caches the list with its version, so the watch starts from it; callers get the rows. */
+export function dnsZonesListQueryOptions(projectId: string, params?: PaginationParams) {
+  return {
+    queryKey: dnsZoneKeys.list(projectId, params),
+    queryFn: () => createDnsZoneService().listWithVersion(projectId, params),
+    select: listItems<DnsZone>,
+  };
+}
+
 export function useDnsZones(
   projectId: string,
   params?: PaginationParams,
-  options?: Omit<UseQueryOptions<DnsZone[]>, 'queryKey' | 'queryFn'>
+  options?: Omit<
+    UseQueryOptions<VersionedList<DnsZone>, Error, DnsZone[]>,
+    'queryKey' | 'queryFn' | 'select'
+  >
 ) {
   return useQuery({
-    queryKey: dnsZoneKeys.list(projectId, params),
-    queryFn: () => createDnsZoneService().list(projectId, params),
+    ...dnsZonesListQueryOptions(projectId, params),
     enabled: !!projectId,
     ...options,
   });

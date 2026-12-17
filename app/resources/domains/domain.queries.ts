@@ -6,6 +6,7 @@ import {
   withResourceHandlers,
 } from '@/modules/watch/define-resource-mutations';
 import { withAllowanceRefresh } from '@/resources/allowance-buckets';
+import { listItems, type VersionedList } from '@/resources/base/versioned-list';
 import { dnsZoneKeys } from '@/resources/dns-zones/dns-zone.service';
 import {
   useQuery,
@@ -14,13 +15,24 @@ import {
   type UseMutationOptions,
 } from '@tanstack/react-query';
 
+/** Caches the list with its version, so the watch starts from it; callers get the rows. */
+export function domainsListQueryOptions(projectId: string) {
+  return {
+    queryKey: domainKeys.list(projectId),
+    queryFn: () => createDomainService().listWithVersion(projectId),
+    select: listItems<Domain>,
+  };
+}
+
 export function useDomains(
   projectId: string,
-  options?: Omit<UseQueryOptions<Domain[]>, 'queryKey' | 'queryFn'>
+  options?: Omit<
+    UseQueryOptions<VersionedList<Domain>, Error, Domain[]>,
+    'queryKey' | 'queryFn' | 'select'
+  >
 ) {
   return useQuery({
-    queryKey: domainKeys.list(projectId),
-    queryFn: () => createDomainService().list(projectId),
+    ...domainsListQueryOptions(projectId),
     enabled: !!projectId,
     ...options,
   });

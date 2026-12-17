@@ -12,6 +12,7 @@ import { seedQueryCache } from '@/modules/rbac/prefer-fresher-query-data';
 import { AnalyticsAction, useAnalytics } from '@/modules/rybbit';
 import { useApp } from '@/providers/app.provider';
 import { useProjectContext } from '@/providers/project.provider';
+import type { VersionedList } from '@/resources/base';
 import { listProjectComputeWorkloads } from '@/resources/compute-workloads/compute-workload.queries';
 import { computeWorkloadKeys } from '@/resources/compute-workloads/compute-workload.service';
 import { createDomainService, domainKeys, type Domain } from '@/resources/domains';
@@ -85,8 +86,8 @@ type HomeSeeds = {
   networks?: Awaited<ReturnType<typeof listProjectNetworks>>;
   workloads?: Awaited<ReturnType<typeof listProjectComputeWorkloads>>;
   networkServices?: Awaited<ReturnType<typeof listProjectNetworkServices>>;
-  httpProxies?: HttpProxy[];
-  domains?: Domain[];
+  httpProxies?: VersionedList<HttpProxy>;
+  domains?: VersionedList<Domain>;
   activeServiceIds?: string[];
   plugins?: PublicPlugin[];
 };
@@ -110,8 +111,8 @@ export async function loader({ params }: LoaderFunctionArgs): Promise<HomeLoader
       listProjectNetworks(projectId),
       listProjectComputeWorkloads(projectId),
       listProjectNetworkServices(projectId),
-      createHttpProxyService().list(projectId),
-      createDomainService().list(projectId),
+      createHttpProxyService().listWithVersion(projectId),
+      createDomainService().listWithVersion(projectId),
       listActiveServiceEntitlementIds(projectId),
       listPublicPlugins(projectId),
     ]);

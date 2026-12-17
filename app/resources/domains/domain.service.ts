@@ -23,6 +23,7 @@ import type { IExtendedControlPlaneStatus } from '@/resources/base';
 import type { PaginationParams } from '@/resources/base/base.schema';
 import type { ServiceOptions } from '@/resources/base/types';
 import { getProjectScopedBase } from '@/resources/base/utils';
+import { toVersionedList, type VersionedList } from '@/resources/base/versioned-list';
 import { NotFoundError } from '@/utils/errors';
 import { mapApiError } from '@/utils/errors/error-mapper';
 import { transformControlPlaneStatus } from '@/utils/helpers/control-plane.helper';
@@ -98,6 +99,14 @@ export function createDomainService() {
       query?: ListNetworkingDatumapisComV1AlphaNamespacedDomainData['query'],
       _options?: ServiceOptions
     ): Promise<Domain[]> {
+      return (await this.listWithVersion(projectId, query)).items;
+    },
+
+    /** The domains and the version the list was read at, for the client cache. */
+    async listWithVersion(
+      projectId: string,
+      query?: ListNetworkingDatumapisComV1AlphaNamespacedDomainData['query']
+    ): Promise<VersionedList<Domain>> {
       const startTime = Date.now();
 
       try {
@@ -115,7 +124,7 @@ export function createDomainService() {
           duration: Date.now() - startTime,
         });
 
-        return result.items;
+        return toVersionedList(result.items, data?.metadata?.resourceVersion);
       } catch (error) {
         logger.error(`${SERVICE_NAME}.list failed`, error as Error);
         throw mapApiError(error);

@@ -43,6 +43,7 @@ export {
 
 // Query hook exports
 export {
+  domainsListQueryOptions,
   useDomains,
   useDomain,
   useCreateDomain,

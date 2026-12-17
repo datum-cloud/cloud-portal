@@ -3,6 +3,7 @@ import type { HttpProxy } from './http-proxy.schema';
 import { HTTP_PROXY_SYNC_KIND, httpProxyKeys } from './http-proxy.service';
 import type { ComDatumapisNetworkingV1AlphaHttpProxy } from '@/modules/control-plane/networking';
 import { useResourceWatch } from '@/modules/watch';
+import { mapListRows } from '@/modules/watch/resource-cache';
 import type { WatchCacheConfig } from '@/modules/watch/watch-cache-handler';
 import { waitForWatch } from '@/modules/watch/watch-wait.helper';
 import { ControlPlaneStatus } from '@/resources/base';
@@ -30,24 +31,20 @@ function mergeWatchedHttpProxy(oldData: HttpProxy | undefined, newItem: HttpProx
   };
 }
 
+/** Merges a watched proxy into the rows, or appends it when the list lacks it. */
+function upsertWatchedProxy(rows: HttpProxy[], proxy: HttpProxy): HttpProxy[] {
+  if (!rows.some((item) => item.name === proxy.name)) return [...rows, proxy];
+  return rows.map((item) => (item.name === proxy.name ? mergeWatchedHttpProxy(item, proxy) : item));
+}
+
 export const httpProxyListWatchCache = (projectId: string) =>
   ({
     queryKey: httpProxyKeys.list(projectId),
     getItemKey: (proxy) => proxy.name,
     syncKind: HTTP_PROXY_SYNC_KIND,
     syncScope: projectId,
-    updateListCache: (oldData, newItem) => {
-      if (Array.isArray(oldData)) {
-        const existingItem = oldData.find((item) => item.name === newItem.name);
-        if (existingItem) {
-          return oldData.map((item) =>
-            item.name === newItem.name ? mergeWatchedHttpProxy(item, newItem) : item
-          );
-        }
-        return [...oldData, newItem];
-      }
-      return oldData;
-    },
+    updateListCache: (oldData, newItem) =>
+      mapListRows(oldData, (rows) => upsertWatchedProxy(rows as HttpProxy[], newItem)),
   }) satisfies Omit<WatchCacheConfig<HttpProxy>, 'isDetail'>;
 
 /**
@@ -102,15 +99,9 @@ export function useHttpProxyWatch(
     onEvent: (event) => {
       if (event.type !== 'ADDED' && event.type !== 'MODIFIED') return;
       const proxy = event.object;
-      queryClient.setQueryData(httpProxyKeys.list(projectId), (old: unknown) => {
-        if (!Array.isArray(old)) return old;
-        const list = old as HttpProxy[];
-        const idx = list.findIndex((item) => item.name === proxy.name);
-        if (idx === -1) return [...list, proxy];
-        return list.map((item) =>
-          item.name === proxy.name ? mergeWatchedHttpProxy(item, proxy) : item
-        );
-      });
+      queryClient.setQueryData(httpProxyKeys.list(projectId), (old: unknown) =>
+        mapListRows(old, (rows) => upsertWatchedProxy(rows as HttpProxy[], proxy))
+      );
     },
   });
 }

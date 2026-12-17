@@ -1,4 +1,4 @@
-import { createDomainService, domainKeys, type Domain } from '@/resources/domains';
+import { domainsListQueryOptions, type Domain } from '@/resources/domains';
 import { useProjects, type Project } from '@/resources/projects';
 import { useQueries } from '@tanstack/react-query';
 import { useMemo } from 'react';
@@ -68,8 +68,7 @@ export function useOrganizationDomains(orgId: string) {
 
   const domainQueries = useQueries({
     queries: projects.map((project) => ({
-      queryKey: domainKeys.list(project.name),
-      queryFn: () => createDomainService().list(project.name),
+      ...domainsListQueryOptions(project.name),
       retry: false,
     })),
   });

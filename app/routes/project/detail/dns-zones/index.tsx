@@ -19,7 +19,11 @@ import { useResourcePermissions } from '@/modules/rbac';
 import { defineResourceRoute } from '@/modules/rbac/define-resource-route';
 import { runListLoader } from '@/modules/rbac/run-resource-loader';
 import { syncKey } from '@/modules/watch/sync-state';
-import { ControlPlaneStatus, IExtendedControlPlaneStatus } from '@/resources/base';
+import {
+  ControlPlaneStatus,
+  IExtendedControlPlaneStatus,
+  type VersionedList,
+} from '@/resources/base';
 import {
   type DnsZone,
   createDnsZoneService,
@@ -50,28 +54,29 @@ import { PlusIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { type LoaderFunctionArgs, useNavigate, useParams, useSearchParams } from 'react-router';
 
-const route = defineResourceRoute<DnsZone[]>({
+const route = defineResourceRoute<VersionedList<DnsZone>>({
   type: 'list',
   resource: 'dnszones',
   restrictedTitle: 'Access restricted',
   restrictedMessage: "You don't have permission to view DNS.",
   metaTitle: 'DNS',
-  seedCache: ({ data, projectId }) => [[dnsZoneKeys.list(projectId), data as DnsZone[]]] as never,
+  seedCache: ({ data, projectId }) =>
+    [[dnsZoneKeys.list(projectId), data as VersionedList<DnsZone>]] as never,
 });
 
 export const loader = (args: LoaderFunctionArgs) =>
-  runListLoader<DnsZone[]>(args, {
+  runListLoader<VersionedList<DnsZone>>(args, {
     resource: 'dnszones',
     group: 'dns.networking.miloapis.com',
     scope: 'project',
-    fetch: ({ projectId }) => createDnsZoneService().list(projectId!),
+    fetch: ({ projectId }) => createDnsZoneService().listWithVersion(projectId!),
   });
 export const meta = route.meta;
 
 export const shouldRevalidate = skipRevalidateWithinSameProject;
 
-export const clientLoader = createProjectListClientLoaderFromQueryKey<DnsZone[]>((projectId) =>
-  dnsZoneKeys.list(projectId)
+export const clientLoader = createProjectListClientLoaderFromQueryKey<VersionedList<DnsZone>>(
+  (projectId) => dnsZoneKeys.list(projectId)
 );
 
 interface DnsZoneWithComputed extends DnsZone {
@@ -91,7 +96,7 @@ export default route.Page(({ data: initialZones }) => (
   <DnsZonesInner initialZones={initialZones} />
 ));
 
-function DnsZonesInner({ initialZones }: { initialZones: DnsZone[] }) {
+function DnsZonesInner({ initialZones }: { initialZones: VersionedList<DnsZone> }) {
   const { projectId = '' } = useParams<{ projectId: string }>();
 
   const { canCreate, canDelete, canEditDomain } = useResourcePermissions({
@@ -126,7 +131,7 @@ function DnsZonesInner({ initialZones }: { initialZones: DnsZone[] }) {
   useDnsZonesWatch(projectId);
 
   // Read from React Query cache (seeded synchronously from SSR loader data)
-  const { data: zonesData = initialZones } = useDnsZones(projectId, undefined, {
+  const { data: zonesData = initialZones.items } = useDnsZones(projectId, undefined, {
     initialData: initialZones,
     initialDataUpdatedAt: Date.now(),
     staleTime: QUERY_STALE_TIME,

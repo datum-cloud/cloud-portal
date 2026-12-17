@@ -30,3 +30,5 @@ export {
 } from './metadata.schema';
 
 export { getUserScopedBase, getOrgScopedBase, getProjectScopedBase } from './utils';
+
+export { listItems, toVersionedList, type VersionedList } from './versioned-list';

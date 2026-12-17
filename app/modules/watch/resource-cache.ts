@@ -53,7 +53,8 @@ function isItemsList(data: unknown): data is ItemsList {
   return typeof data === 'object' && data !== null && Array.isArray((data as ItemsList).items);
 }
 
-function mapListRows(data: unknown, fn: (rows: unknown[]) => unknown[]): unknown {
+/** Applies `fn` to a cached list's rows, whether cached as an array or as `{ items }`. */
+export function mapListRows(data: unknown, fn: (rows: unknown[]) => unknown[]): unknown {
   if (Array.isArray(data)) return fn(data);
   if (isItemsList(data)) return { ...data, items: fn(data.items) };
   return data;

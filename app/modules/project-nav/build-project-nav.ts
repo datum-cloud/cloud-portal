@@ -123,7 +123,7 @@ export function buildProjectNavTree(
         ? () => {
             void queryClient.prefetchQuery({
               queryKey: domainKeys.list(projectId),
-              queryFn: () => createDomainService().list(projectId),
+              queryFn: () => createDomainService().listWithVersion(projectId),
             });
             void queryClient.prefetchQuery({
               queryKey: exportPolicyKeys.list(projectId),
@@ -147,7 +147,7 @@ export function buildProjectNavTree(
             ? () => {
                 void queryClient.prefetchQuery({
                   queryKey: domainKeys.list(projectId),
-                  queryFn: () => createDomainService().list(projectId),
+                  queryFn: () => createDomainService().listWithVersion(projectId),
                 });
               }
             : undefined,
@@ -163,7 +163,7 @@ export function buildProjectNavTree(
             ? () => {
                 void queryClient.prefetchQuery({
                   queryKey: dnsZoneKeys.list(projectId),
-                  queryFn: () => createDnsZoneService().list(projectId),
+                  queryFn: () => createDnsZoneService().listWithVersion(projectId),
                 });
               }
             : undefined,
@@ -179,7 +179,7 @@ export function buildProjectNavTree(
             ? () => {
                 void queryClient.prefetchQuery({
                   queryKey: httpProxyKeys.list(projectId),
-                  queryFn: () => createHttpProxyService().list(projectId),
+                  queryFn: () => createHttpProxyService().listWithVersion(projectId),
                 });
               }
             : undefined,

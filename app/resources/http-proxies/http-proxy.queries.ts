@@ -11,6 +11,7 @@ import {
 import { upsertResource } from '@/modules/watch/resource-cache';
 import { syncKey } from '@/modules/watch/sync-state';
 import { withAllowanceRefresh } from '@/resources/allowance-buckets';
+import { listItems, type VersionedList } from '@/resources/base/versioned-list';
 import { domainKeys } from '@/resources/domains/domain.service';
 import { locationKeys } from '@/resources/locations';
 import { serviceEntitlementKeys } from '@/resources/service-entitlements';
@@ -26,13 +27,24 @@ import {
   type UseMutationOptions,
 } from '@tanstack/react-query';
 
+/** Caches the list with its version, so the watch starts from it; callers get the rows. */
+export function httpProxiesListQueryOptions(projectId: string) {
+  return {
+    queryKey: httpProxyKeys.list(projectId),
+    queryFn: () => createHttpProxyService().listWithVersion(projectId),
+    select: listItems<HttpProxy>,
+  };
+}
+
 export function useHttpProxies(
   projectId: string,
-  options?: Omit<UseQueryOptions<HttpProxy[]>, 'queryKey' | 'queryFn'>
+  options?: Omit<
+    UseQueryOptions<VersionedList<HttpProxy>, Error, HttpProxy[]>,
+    'queryKey' | 'queryFn' | 'select'
+  >
 ) {
   return useQuery({
-    queryKey: httpProxyKeys.list(projectId),
-    queryFn: () => createHttpProxyService().list(projectId),
+    ...httpProxiesListQueryOptions(projectId),
     enabled: !!projectId,
     ...options,
   });
@@ -45,13 +57,15 @@ export function useHttpProxies(
 export function useHttpProxiesByConnector(
   projectId: string,
   connectorName: string | undefined,
-  options?: Omit<UseQueryOptions<HttpProxy[]>, 'queryKey' | 'queryFn' | 'select'>
+  options?: Omit<
+    UseQueryOptions<VersionedList<HttpProxy>, Error, HttpProxy[]>,
+    'queryKey' | 'queryFn' | 'select'
+  >
 ) {
   return useQuery({
-    queryKey: httpProxyKeys.list(projectId),
-    queryFn: () => createHttpProxyService().list(projectId),
-    select: (data) =>
-      connectorName ? data.filter((p) => p.connector?.name === connectorName) : [],
+    ...httpProxiesListQueryOptions(projectId),
+    select: (list: VersionedList<HttpProxy>) =>
+      connectorName ? list.items.filter((p) => p.connector?.name === connectorName) : [],
     enabled: !!projectId && !!connectorName,
     ...options,
   });
