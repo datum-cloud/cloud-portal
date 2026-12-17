@@ -1,0 +1,69 @@
+// Schema exports
+export {
+  POST_STATES,
+  DELIVERY_STAGES,
+  SUBMISSION_KINDS,
+  SUBMISSION_TITLE_MAX,
+  SUBMISSION_BODY_MAX,
+  ATTACHMENTS_MAX,
+  SECURITY_DESCRIPTION_MAX,
+  SECURITY_AFFECTED_MAX,
+  SECURITY_STEPS_MAX,
+  SECURITY_IMPACT_MAX,
+  createSubmissionSchema,
+  createSecurityReportSchema,
+  type PostState,
+  type DeliveryStage,
+  type DeliveryEvent,
+  type FeedbackPost,
+  type SubmissionKind,
+  type SubmissionPhase,
+  type FeedbackSubmission,
+  type FeedbackAttachment,
+  type FollowReason,
+  type FeedbackFollow,
+  type SecurityReportPhase,
+  type SecurityTimelineEntry,
+  type FeedbackSecurityReport,
+  type CreateSubmissionInput,
+  type SubmissionContext,
+  type CreateSecurityReportInput,
+} from './feedback.schema';
+
+// Adapter exports
+export {
+  toPost,
+  toSubmission,
+  toFollow,
+  toVotedPostNames,
+  toSecurityReport,
+  toVotePayload,
+  toFollowPayload,
+  toSubmissionPayload,
+  toSecurityReportPayload,
+  ownedName,
+  similarQuery,
+} from './feedback.adapter';
+
+// Service exports
+export {
+  createFeedbackService,
+  feedbackKeys,
+  type FeedbackService,
+  type PostScope,
+} from './feedback.service';
+
+// Query hook exports
+export {
+  useFeedbackPosts,
+  useFeedbackPost,
+  useSimilarFeedbackPosts,
+  useVotedFeedbackPostNames,
+  useFeedbackFollows,
+  useFeedbackSubmissions,
+  useFeedbackSecurityReports,
+  useSetFeedbackVote,
+  useSetFeedbackFollow,
+  useCreateFeedbackSubmission,
+  useCreateFeedbackSecurityReport,
+} from './feedback.queries';
