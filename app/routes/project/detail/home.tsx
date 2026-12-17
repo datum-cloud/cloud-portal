@@ -23,7 +23,6 @@ import { networkKeys } from '@/resources/networks/network.service';
 import { listActiveServiceEntitlementIds } from '@/resources/service-entitlements/service-entitlement.queries';
 import { serviceEntitlementKeys } from '@/resources/service-entitlements/service-entitlement.service';
 import NotFound from '@/routes/not-found';
-import { getValidCachedQueryData } from '@/utils/helpers/project-list-client-loader';
 import { Icon } from '@datum-cloud/datum-ui/icons';
 import { Skeleton } from '@datum-cloud/datum-ui/skeleton';
 import { Text, Title } from '@datum-cloud/datum-ui/typography';
@@ -31,12 +30,7 @@ import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { CalendarFold } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import {
-  useLoaderData,
-  useParams,
-  type ClientLoaderFunctionArgs,
-  type LoaderFunctionArgs,
-} from 'react-router';
+import { useLoaderData, useParams, type LoaderFunctionArgs } from 'react-router';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -136,18 +130,13 @@ export async function loader({ params }: LoaderFunctionArgs): Promise<HomeLoader
 }
 
 /**
- * Coming back to a project's home in the same session, the lists are already
- * cached and the page reads them itself, so the server round trip is skipped.
+ * React Router calls this only on client-side navigations (it has no
+ * `hydrate` flag), so the server read runs on document loads alone. A
+ * navigation to home switches at once and the page's queries fetch the
+ * lists, instead of waiting for the slowest of the seven reads.
  */
-export async function clientLoader({
-  params,
-  serverLoader,
-}: ClientLoaderFunctionArgs): Promise<HomeLoaderData> {
-  const projectId = params.projectId;
-  if (projectId && getValidCachedQueryData(networkKeys.list(projectId)) !== undefined) {
-    return { seeds: {} };
-  }
-  return serverLoader<typeof loader>();
+export function clientLoader(): HomeLoaderData {
+  return { seeds: {} };
 }
 
 function homeSeedEntries(projectId: string, seeds: HomeSeeds): Array<[QueryKey, unknown]> {

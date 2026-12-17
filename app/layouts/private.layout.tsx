@@ -133,12 +133,13 @@ function RybbitWrapper({ children }: { children: ReactNode }) {
 /**
  * Surfaces the current org/project from AppProvider into RbacProvider so every
  * authenticated component — including the dashboard header switchers — can call
- * useResourcePermissions without a per-feature provider mount. Org-/project-level
- * layouts no longer wrap their Outlet in RbacProvider; this single root mount
- * covers them. orgId/project updates flow from each layout via setOrganization/
- * setProject (see app.provider.tsx) on useEffect, so there's a brief window on
- * the very first project load where orgId is still undefined — permission checks
- * stay disabled until that resolves, which matches the prior gated behavior.
+ * useResourcePermissions without a per-feature provider mount. orgId/project
+ * updates flow from each layout via setOrganization/setProject (see
+ * app.provider.tsx) on useEffect, so on the very first project load orgId is
+ * briefly undefined here and permission checks stay disabled until it resolves.
+ * The project layout closes that gap for its own pages: it wraps its Outlet in
+ * an inner RbacProvider fed from its loader data, so project pages have the org
+ * and project on their first render.
  */
 function RbacAppWrapper({ children }: { children: ReactNode }) {
   const { orgId, project } = useApp();
