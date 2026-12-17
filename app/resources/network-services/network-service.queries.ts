@@ -10,19 +10,21 @@ type NetworkServiceQueryOptions<T> = Omit<UseQueryOptions<T>, 'queryKey' | 'quer
  * pattern as other related-resource reads) so viewers without permission never
  * surface an error on the ALB list.
  */
+export async function listProjectNetworkServices(
+  projectId: string
+): Promise<ComDatumapisNetworkingV1AlphaNetworkService[]> {
+  const result = await resolveRelatedResource(() => createNetworkServiceService().list(projectId));
+  if (result.state !== 'ok') return [];
+  return result.data ?? [];
+}
+
 export function useNetworkServices(
   projectId: string,
   options?: NetworkServiceQueryOptions<ComDatumapisNetworkingV1AlphaNetworkService[]>
 ) {
   return useQuery({
     queryKey: networkServiceKeys.list(projectId),
-    queryFn: async () => {
-      const result = await resolveRelatedResource(() =>
-        createNetworkServiceService().list(projectId)
-      );
-      if (result.state !== 'ok') return [];
-      return result.data ?? [];
-    },
+    queryFn: () => listProjectNetworkServices(projectId),
     retry: false,
     ...options,
     enabled: !!projectId && options?.enabled !== false,

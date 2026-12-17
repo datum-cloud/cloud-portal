@@ -69,25 +69,31 @@ export function useMissingComputeWorkloads(
 }
 
 /**
- * List compute Workloads in a project, leaving out any being deleted. 403/404 (including a project without
- * compute) degrade to an empty list, so the home page never shows an error
- * for a service the viewer can't see.
+ * Compute Workloads in a project, leaving out any being deleted. 403/404
+ * (including a project without compute) degrade to an empty list, so the home
+ * page never shows an error for a service the viewer can't see. Runs in
+ * loaders and in the browser.
  */
+export async function listProjectComputeWorkloads(
+  projectId: string
+): Promise<ComDatumapisComputeV1AlphaWorkload[]> {
+  const result = await resolveRelatedResource(
+    () => createComputeWorkloadService().list(projectId),
+    { onUnexpected: 'absorb' }
+  );
+  if (result.state !== 'ok') return [];
+  // One being deleted lingers while compute tears it down; it's already gone.
+  return (result.data ?? []).filter((workload) => !workload.metadata?.deletionTimestamp);
+}
+
+/** {@link listProjectComputeWorkloads} as a query. */
 export function useComputeWorkloads(
   projectId: string,
   options?: Omit<UseQueryOptions<ComDatumapisComputeV1AlphaWorkload[]>, 'queryKey' | 'queryFn'>
 ) {
   return useQuery({
     queryKey: computeWorkloadKeys.list(projectId),
-    queryFn: async () => {
-      const result = await resolveRelatedResource(
-        () => createComputeWorkloadService().list(projectId),
-        { onUnexpected: 'absorb' }
-      );
-      if (result.state !== 'ok') return [];
-      // One being deleted lingers while compute tears it down; it's already gone.
-      return (result.data ?? []).filter((workload) => !workload.metadata?.deletionTimestamp);
-    },
+    queryFn: () => listProjectComputeWorkloads(projectId),
     retry: false,
     ...options,
     enabled: !!projectId && options?.enabled !== false,

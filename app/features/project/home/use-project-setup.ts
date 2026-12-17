@@ -16,6 +16,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 const NETWORK_PENDING_POLL_MS = 5_000;
 /** Workloads, network services and networks have no watch; poll while first-run setup is under way. */
 const SETUP_POLL_MS = 15_000;
+/** A list read this recently, as by the home loader, is fresh enough to show on mount without a re-read. */
+const JUST_READ_MS = 10_000;
 
 // ---------------------------------------------------------------------------
 // Per-browser flags. Read after mount so the server render and the first
@@ -79,9 +81,11 @@ export function useProjectSetup(projectId: string): ProjectSetupState {
   // Re-read on every visit: these have no watch, and plugins change them
   // behind the portal's back (deleting a network on the VPC page clears the
   // plugin's cache, not this one), so a cached list can be minutes stale.
+  // A list the home loader has just seeded is not read again.
   const listOptions = {
     staleTime: QUERY_STALE_TIME,
-    refetchOnMount: 'always',
+    refetchOnMount: (query: { state: { dataUpdatedAt: number } }) =>
+      Date.now() - query.state.dataUpdatedAt > JUST_READ_MS ? 'always' : false,
     refetchInterval: pollMs,
   } as const;
   const networks = useNetworks(projectId, listOptions);

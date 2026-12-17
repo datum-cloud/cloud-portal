@@ -78,6 +78,16 @@ export interface PluginRoutesOptions {
   rateLimiter?: MiddlewareHandler<{ Variables: Variables }>;
 }
 
+/**
+ * The plugins a project's caller may see, sanitized for the browser. Served by
+ * `GET /api/plugins`, and read directly by loaders that seed the same list.
+ */
+export async function listPublicPlugins(projectId: string | undefined): Promise<PublicPlugin[]> {
+  return (await filterEntitledPlugins(projectId, getPlugins()))
+    .map(toPublicPlugin)
+    .filter((p): p is PublicPlugin => p !== null);
+}
+
 export function createPluginRoutes(options: PluginRoutesOptions = {}) {
   const routes = new Hono<{ Variables: Variables }>();
 
@@ -90,10 +100,7 @@ export function createPluginRoutes(options: PluginRoutesOptions = {}) {
     // Without a project there is no entitlement to check, so Required plugins
     // are treated as not entitled rather than shown to everyone.
     const projectId = c.req.query('projectId')?.trim() || undefined;
-    const plugins = (await filterEntitledPlugins(projectId, getPlugins()))
-      .map(toPublicPlugin)
-      .filter((p): p is PublicPlugin => p !== null);
-    return c.json(plugins);
+    return c.json(await listPublicPlugins(projectId));
   });
 
   // ── Asset proxy (session required; only known slugs) ─────────────────────
