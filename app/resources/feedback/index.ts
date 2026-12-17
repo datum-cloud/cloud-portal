@@ -43,6 +43,8 @@ export {
   toSecurityReportPayload,
   ownedName,
   similarQuery,
+  keywords,
+  looksSimilar,
   deriveSubmissionTitle,
   toExcerpt,
 } from './feedback.adapter';

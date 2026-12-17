@@ -1,5 +1,6 @@
 import {
   deriveSubmissionTitle,
+  looksSimilar,
   toExcerpt,
   ownedName,
   similarQuery,
@@ -248,11 +249,85 @@ describe('toSecurityReport', () => {
 });
 
 describe('similarQuery', () => {
-  it('joins the title with the start of the body on single spaces', () => {
-    expect(similarQuery(' Wildcard  hostnames ', 'on\nload   balancers')).toBe(
-      'Wildcard hostnames on load balancers'
+  it('searches for what the draft is about, not its filler words', () => {
+    expect(
+      similarQuery(
+        'Record Terms of Service acceptance at sign-up and ask again on new revisions',
+        ''
+      )
+    ).toBe('record term service acceptance sign-up ask revision');
+    expect(similarQuery('I would like wildcard hostnames', 'on my load   balancers please')).toBe(
+      'wildcard hostname load balancer'
     );
-    expect(similarQuery('T', 'x'.repeat(500))).toBe(`T ${'x'.repeat(200)}`);
+  });
+
+  it('uses only the start of a long body, and a few keywords', () => {
+    expect(similarQuery('Probes', `${'x'.repeat(250)} zebra`)).not.toContain('zebra');
+    const many = Array.from({ length: 30 }, (_, i) => `word${i}x`).join(' ');
+    expect(similarQuery(many, '').split(' ')).toHaveLength(12);
+  });
+
+  it('has nothing to search for when the draft says nothing yet', () => {
+    expect(similarQuery('I would like to', 'be able to')).toBe('');
+  });
+});
+
+describe('looksSimilar', () => {
+  const draft = 'Record Terms of Service acceptance at sign-up and ask again on new revisions';
+
+  it('refuses a post that shares one stray word, whatever search thought of it', () => {
+    // What search returned for this draft on staging, where no post covers it.
+    expect(looksSimilar(draft, 'Enable AI Edge from DNS Record')).toBe(false);
+    expect(looksSimilar(draft, 'Publish @datum-cloud/datum-ui Storybook')).toBe(false);
+    expect(looksSimilar(draft, 'Custom contracts and invoicing for business customers')).toBe(
+      false
+    );
+    expect(looksSimilar(draft, 'Global Server Load Balancing (GSLB) for Traffic Management')).toBe(
+      false
+    );
+  });
+
+  it('accepts a post about the same thing, however it is worded', () => {
+    expect(looksSimilar(draft, 'Record acceptance of the Terms of Service')).toBe(true);
+    expect(
+      looksSimilar(
+        'The load balancer status does not say what it is waiting for when it is not ready',
+        "Load balancer status doesn't say what it's waiting for"
+      )
+    ).toBe(true);
+    expect(
+      looksSimilar('wildcard hostnames on a load balancer', 'Wildcard hostnames on ALBs')
+    ).toBe(true);
+    expect(
+      looksSimilar(
+        'I would like custom contracts and invoices for my business',
+        'Custom contracts and invoicing for business customers'
+      )
+    ).toBe(true);
+    expect(
+      looksSimilar(
+        'Instance health and readiness probes so traffic only reaches ready instances',
+        'Instance health & readiness probes'
+      )
+    ).toBe(true);
+  });
+
+  it('refuses a neighbour that shares only the product name', () => {
+    expect(
+      looksSimilar('wildcard hostnames on a load balancer', 'Custom Hostnames on Gateways')
+    ).toBe(false);
+    expect(
+      looksSimilar(
+        'Load balancer status should say what it is waiting for',
+        'Instance health & readiness probes'
+      )
+    ).toBe(false);
+  });
+
+  it('matches a one-word draft on that word', () => {
+    expect(looksSimilar('Wildcards', 'Wildcard hostnames on ALBs')).toBe(true);
+    expect(looksSimilar('Wildcards', 'Custom hostnames')).toBe(false);
+    expect(looksSimilar('I would like to', 'Custom hostnames')).toBe(false);
   });
 });
 

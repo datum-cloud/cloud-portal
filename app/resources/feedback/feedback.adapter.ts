@@ -201,9 +201,59 @@ export function toSecurityReportPayload(
   };
 }
 
-/** What to search for to find posts like a draft: its title and the start of its body. */
+/**
+ * Words that say nothing about what a request is about. Search matches on
+ * keywords, so leaving these in a query ranks posts by "and" and "new".
+ */
+const FILLER = new Set(
+  (
+    'a an the and or but nor of to in on at for from with without by as into onto over under up out off ' +
+    'is are was were be been being am it its this that these those there here ' +
+    'i me my we us our you your they them their he she his her ' +
+    'do does did done have has had can could should would will shall may might must ' +
+    'not no yes if then than so too very just also again still only even ever never always ' +
+    'when what which who whom whose where why how ' +
+    'like want wants need needs please make makes let lets get gets add adds use uses able ' +
+    'new more some any all each every other another same such thing things way'
+  ).split(' ')
+);
+/** How many keywords a query carries. */
+const MAX_KEYWORDS = 12;
+
+/** A word as it is compared: lower case, without a plural s. */
+function stem(word: string): string {
+  return word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
+}
+
+/** The words of a text that say what it is about, in order, without repeats. */
+export function keywords(text: string): string[] {
+  const words = text.toLowerCase().match(/[a-z0-9][a-z0-9.+#-]*[a-z0-9+#]|[a-z0-9]/g) ?? [];
+  return [...new Set(words.filter((word) => word.length > 1 && !FILLER.has(word)).map(stem))];
+}
+
+/**
+ * What to search for to find posts like a draft: the keywords of its title
+ * and the start of its body.
+ */
 export function similarQuery(title: string, body: string): string {
-  return `${title} ${body.slice(0, SIMILAR_BODY_CHARS)}`.split(/\s+/).filter(Boolean).join(' ');
+  return keywords(`${title} ${body.slice(0, SIMILAR_BODY_CHARS)}`)
+    .slice(0, MAX_KEYWORDS)
+    .join(' ');
+}
+
+/**
+ * Whether a post search returned is about the same thing as a draft. Search
+ * always returns its best guesses, and its scores don't tell a real match
+ * from one shared word, so a post is only offered when its title shares at
+ * least two keywords with the draft, and at least half of the shorter side.
+ */
+export function looksSimilar(draft: string, postTitle: string): boolean {
+  const wanted = keywords(draft);
+  const offered = new Set(keywords(postTitle));
+  if (wanted.length === 0 || offered.size === 0) return false;
+  const shared = wanted.filter((word) => offered.has(word)).length;
+  const shorter = Math.min(wanted.length, offered.size);
+  return shared >= Math.min(2, shorter) && shared / shorter >= 0.5;
 }
 
 /** A derived title is cut here; the API allows 200. */

@@ -415,7 +415,8 @@ describe('feedback', () => {
       cy.intercept('POST', '**/submissions*', cy.spy().as('submit'));
       open();
       box().type('Health probes for instances');
-      cy.wait('@search').its('request.body.spec.query').should('eq', 'Health probes for instances');
+      // The draft's keywords are searched for, not its sentence.
+      cy.wait('@search').its('request.body.spec.query').should('eq', 'health probe instance');
       cy.contains('Already asked for?');
       cy.contains(PROBES.title);
       cy.contains('button', 'Vote instead').click();
@@ -423,6 +424,24 @@ describe('feedback', () => {
       cy.contains('Vote added');
       cy.get('[data-e2e="feedback-form"]').should('not.exist');
       cy.get('@submit').should('not.have.been.called');
+    });
+
+    it('offers nothing when search only finds posts that share a stray word', () => {
+      cy.intercept('POST', '**/resourcesearchqueries*', {
+        body: { status: { results: [{ resource: { metadata: { name: PROBES.name } } }] } },
+      }).as('search');
+      cy.intercept('GET', `**/posts/${PROBES.name}`, {
+        body: {
+          metadata: { name: PROBES.name },
+          status: { title: PROBES.title, state: 'planning', votes: { total: 40 } },
+        },
+      }).as('post');
+      open();
+      box().type('Record Terms of Service acceptance for every new instance');
+      cy.wait('@search');
+      cy.wait('@post');
+      cy.contains('Already asked for?').should('not.exist');
+      cy.contains(PROBES.title).should('not.exist');
     });
 
     it('still lets you send when search is down', () => {
