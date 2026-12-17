@@ -43,11 +43,19 @@ export {
   toSecurityReportPayload,
   ownedName,
   similarQuery,
-  keywords,
   looksSimilar,
   deriveSubmissionTitle,
   toExcerpt,
 } from './feedback.adapter';
+
+// Attachment exports
+export {
+  ATTACHMENT_ACCEPT,
+  ATTACHMENT_MAX_BYTES,
+  attachmentProblem,
+  uploadAttachments,
+  type AttachmentResource,
+} from './feedback.attachments';
 
 // Service exports
 export {

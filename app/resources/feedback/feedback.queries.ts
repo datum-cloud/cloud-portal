@@ -1,3 +1,4 @@
+import { uploadAttachments } from './feedback.attachments';
 import type {
   CreateSecurityReportInput,
   CreateSubmissionInput,
@@ -171,17 +172,22 @@ export function useSetFeedbackFollow(
 
 interface SubmissionVariables {
   input: CreateSubmissionInput;
+  /** Files to store first, and send with it. */
+  files?: File[];
   context?: SubmissionContext;
 }
 
-/** Sends feedback for staff review. */
+/** Stores the files and sends feedback with them for staff review. */
 export function useCreateFeedbackSubmission(
   options?: UseMutationOptions<FeedbackSubmission, Error, SubmissionVariables>
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ input, context }: SubmissionVariables) =>
-      createFeedbackService().createSubmission(input, context),
+    mutationFn: async ({ input, files = [], context }: SubmissionVariables) =>
+      createFeedbackService().createSubmission(
+        { ...input, attachments: await uploadAttachments('submissions', files) },
+        context
+      ),
     ...options,
     onSuccess: (...args) => {
       void queryClient.invalidateQueries({ queryKey: feedbackKeys.submissions() });
@@ -192,17 +198,22 @@ export function useCreateFeedbackSubmission(
 
 interface SecurityReportVariables {
   input: CreateSecurityReportInput;
+  /** Files to store first, and send with it. */
+  files?: File[];
   context?: Pick<SubmissionContext, 'organization' | 'clientVersion'>;
 }
 
-/** Files a private report with the Security Team. */
+/** Stores the files and files a private report with them with the Security Team. */
 export function useCreateFeedbackSecurityReport(
   options?: UseMutationOptions<FeedbackSecurityReport, Error, SecurityReportVariables>
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ input, context }: SecurityReportVariables) =>
-      createFeedbackService().createSecurityReport(input, context),
+    mutationFn: async ({ input, files = [], context }: SecurityReportVariables) =>
+      createFeedbackService().createSecurityReport(
+        { ...input, attachments: await uploadAttachments('securityreports', files) },
+        context
+      ),
     ...options,
     onSuccess: (...args) => {
       void queryClient.invalidateQueries({ queryKey: feedbackKeys.securityReports() });

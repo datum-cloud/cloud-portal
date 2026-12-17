@@ -188,7 +188,7 @@ describe('feedbackService', () => {
     );
     expect(similar.map((p) => p.name)).toEqual(['open.x.1', 'shipped.x.1', 'open.x.3']);
     // The query is the draft's keywords, not its sentence.
-    expect(sdk.search.mock.calls[0][0].body.spec.query).toBe('wildcard hostname load balancer');
+    expect(sdk.search.mock.calls[0][0].body.spec.query).toBe('wildcard hostnames load balancers');
   });
 
   it('does not search for a draft that says nothing yet', async () => {

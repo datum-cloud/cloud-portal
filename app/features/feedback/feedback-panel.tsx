@@ -1,3 +1,4 @@
+import { AttachmentField, pastedFiles, useAttachments } from './attachment-field';
 import { SUBMISSION_KIND_LABELS } from './labels';
 import { PostStatus } from './post-badges';
 import { toastApiError } from '@/components/error/toast-api-error';
@@ -145,6 +146,7 @@ const composerSchema = z.object({
 function Composer({ onSent, onClose }: { onSent: () => void; onClose: () => void }) {
   const { organization, project } = useApp();
   const [kind, setKind] = useState<SubmissionKind>('idea');
+  const attachments = useAttachments();
   const createSubmission = useCreateFeedbackSubmission({
     onSuccess: onSent,
     onError: (error) => toastApiError(error, { title: 'Feedback' }),
@@ -155,6 +157,7 @@ function Composer({ onSent, onClose }: { onSent: () => void; onClose: () => void
       // Staff write the public title when they accept feedback, so the form
       // doesn't ask for one.
       input: { kind, title: deriveSubmissionTitle(body), body },
+      files: attachments.files,
       context: {
         pageUrl: window.location.href.slice(0, 2048),
         organization: organization?.name,
@@ -193,6 +196,10 @@ function Composer({ onSent, onClose }: { onSent: () => void; onClose: () => void
             aria-label="Your feedback"
             placeholder={PLACEHOLDERS[kind]}
             className="min-h-28 resize-none"
+            onPaste={(event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+              const files = pastedFiles(event);
+              if (files.length) void attachments.add(files);
+            }}
             onKeyDown={(event: React.KeyboardEvent<HTMLTextAreaElement>) => {
               if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                 event.preventDefault();
@@ -201,6 +208,7 @@ function Composer({ onSent, onClose }: { onSent: () => void; onClose: () => void
             }}
           />
         </Form.Field>
+        <AttachmentField attachments={attachments} disabled={createSubmission.isPending} />
         <SimilarPosts onVoted={onClose} />
       </div>
       <div className="bg-muted/40 flex items-center justify-between gap-3 border-t px-4 py-2.5">

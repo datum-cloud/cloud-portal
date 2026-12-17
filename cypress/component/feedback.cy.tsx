@@ -418,7 +418,7 @@ describe('feedback', () => {
       open();
       box().type('Health probes for instances');
       // The draft's keywords are searched for, not its sentence.
-      cy.wait('@search').its('request.body.spec.query').should('eq', 'health probe instance');
+      cy.wait('@search').its('request.body.spec.query').should('eq', 'health probes instances');
       cy.contains('Already asked for?');
       cy.contains(PROBES.title);
       cy.contains('button', 'Vote instead').click();
@@ -453,6 +453,105 @@ describe('feedback', () => {
       cy.wait('@search');
       cy.contains('Already asked for?').should('not.exist');
       cy.contains('button', 'Send').should('not.be.disabled');
+    });
+
+    const FORM = '[data-e2e="feedback-form"]';
+    const picked = () => cy.get(`${FORM} [data-e2e="feedback-attachment"]`);
+    const pick = (...files: { name: string; text?: string; bytes?: number[] }[]) =>
+      cy.get(`${FORM} [data-e2e="feedback-attachment-input"]`).selectFile(
+        files.map(({ name, text = 'boom', bytes }) => ({
+          fileName: name,
+          contents: bytes ? Cypress.Buffer.from(bytes) : Cypress.Buffer.from(text),
+        })),
+        { force: true }
+      );
+    const stubUploads = () => {
+      let n = 0;
+      cy.intercept('POST', '**/resourcesearchqueries*', { body: { status: { results: [] } } });
+      cy.intercept('POST', '**/submissions*', { statusCode: 201, body: { metadata: {} } }).as(
+        'submit'
+      );
+      // Last, so it wins over the submissions route, which its path also matches.
+      cy.intercept('POST', '/api/feedback/uploads/**', (req) => {
+        req.reply({
+          statusCode: 201,
+          body: { uploadRef: `up-${++n}`, name: req.query.name, contentType: 'text/plain' },
+        });
+      }).as('upload');
+    };
+
+    it('sends the files you attach, and not one you take off again', () => {
+      stubUploads();
+      open();
+      box().type('The deploy failed and did not say why.');
+      pick({ name: 'deploy.log' }, { name: 'wrong.txt' });
+      picked().should('have.length', 2);
+      cy.get('[aria-label="Remove wrong.txt"]').click();
+      picked().should('have.length', 1).and('contain.text', 'deploy.log');
+      cy.screenshot('feedback-form-attachment', { capture: 'viewport' });
+      cy.contains(`${FORM} button`, 'Send').click();
+      cy.wait('@upload')
+        .its('request.url')
+        .should('include', '/api/feedback/uploads/submissions?name=deploy.log');
+      cy.wait('@submit')
+        .its('request.body.spec.attachments')
+        .should('deep.equal', [
+          { uploadRef: 'up-1', name: 'deploy.log', contentType: 'text/plain' },
+        ]);
+      cy.get('@upload.all').should('have.length', 1);
+    });
+
+    it('attaches a pasted screenshot, and leaves pasted text alone', () => {
+      stubUploads();
+      open();
+      const paste = (fill: (data: DataTransfer) => void) =>
+        box().then(($box) => {
+          const data = new DataTransfer();
+          fill(data);
+          $box[0].dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+          );
+        });
+      const image = new File([new Uint8Array([1, 2, 3])], 'image.png', { type: 'image/png' });
+      paste((data) => data.items.add(image));
+      picked().should('have.length', 1).and('contain.text', 'image.png');
+      // A document puts a picture of the text next to the text.
+      paste((data) => {
+        data.items.add(image);
+        data.setData('text/plain', 'copied words');
+      });
+      picked().should('have.length', 1);
+    });
+
+    it('says what is wrong with a file it cannot take, and stops at five', () => {
+      stubUploads();
+      open();
+      pick({ name: 'backup.zip', bytes: [0x50, 0x4b, 3, 4, 0, 0] });
+      cy.contains('[role="alert"]', "backup.zip can't be attached");
+      picked().should('not.exist');
+      pick(...['1', '2', '3', '4', '5', '6'].map((n) => ({ name: `${n}.log` })));
+      picked().should('have.length', 5);
+      cy.contains('[role="alert"]', 'You can attach up to 5 files.');
+      cy.contains(`${FORM} button`, 'Attach').should('not.exist');
+    });
+
+    it('keeps what you wrote when a file is refused, and sends once it is removed', () => {
+      stubUploads();
+      cy.intercept('POST', '/api/feedback/uploads/**', {
+        statusCode: 422,
+        body: { code: 'FILE_REFUSED', message: 'the file looks like malware' },
+      }).as('refused');
+      open();
+      box().type('The deploy failed and did not say why.');
+      pick({ name: 'bad.pdf.txt' });
+      cy.contains(`${FORM} button`, 'Send').click();
+      cy.wait('@refused');
+      cy.contains("Couldn't attach bad.pdf.txt: the file looks like malware");
+      box().should('have.value', 'The deploy failed and did not say why.');
+      cy.get('@submit.all').should('have.length', 0);
+      cy.get('[aria-label="Remove bad.pdf.txt"]').click();
+      cy.contains(`${FORM} button`, 'Send').click();
+      cy.wait('@submit').its('request.body.spec').should('not.have.property', 'attachments');
     });
 
     it('points security problems at the private form', () => {
@@ -600,7 +699,17 @@ describe('feedback', () => {
       cy.get('input[name="title"]').type('Session cookie readable from scripts');
       cy.get('textarea[name="description"]').type('The session cookie is missing HttpOnly.');
       cy.screenshot('feedback-security', { capture: 'viewport' });
+      cy.intercept('POST', '/api/feedback/uploads/**', {
+        statusCode: 201,
+        body: { uploadRef: 'up-9', name: 'poc.txt', contentType: 'text/plain' },
+      }).as('upload');
+      cy.get('[data-e2e="feedback-attachment-input"]').selectFile(
+        { fileName: 'poc.txt', contents: Cypress.Buffer.from('curl …') },
+        { force: true }
+      );
+      cy.contains('[data-e2e="feedback-attachment"]', 'poc.txt');
       cy.contains('button', 'File report').click();
+      cy.wait('@upload').its('request.url').should('include', '/uploads/securityreports?');
       cy.wait('@file').then(({ request }) => {
         expect(request.body.kind).to.equal('SecurityReport');
         expect(request.body.spec).to.include({
@@ -611,6 +720,7 @@ describe('feedback', () => {
         expect(request.body.spec.context).not.to.have.property('filedByAgent');
       });
       cy.contains('Report filed');
+      cy.get('[data-e2e="feedback-attachment"]').should('not.exist');
       cy.get('@search').should('not.have.been.called');
     });
   });

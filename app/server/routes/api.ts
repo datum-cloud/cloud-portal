@@ -1,4 +1,5 @@
 import { assistantChatRoutes } from './assistant-chat';
+import { feedbackUploadsRoutes } from './feedback-uploads';
 import { fraudStatusRoutes } from './fraud-status';
 import { grafanaRoutes } from './grafana';
 import { graphqlRoutes } from './graphql';
@@ -40,8 +41,8 @@ export function createApiApp() {
   // See datum-cloud/cloud-portal#1543.
   api.use('*', trafficClassLimiter());
 
-  // 413 above 1 MiB, or 3 MiB on the K8s passthrough (kube-apiserver's own
-  // cap). Bodies are buffered before forwarding, so this bounds memory too.
+  // 413 above 1 MiB, 3 MiB on the K8s passthrough (kube-apiserver's own cap)
+  // or 10 MiB for a feedback attachment. Bodies are buffered before forwarding, so this bounds memory too.
   api.use('*', apiBodyLimit());
 
   // Endpoints that authenticate with a key the PORTAL holds rather than the
@@ -54,6 +55,7 @@ export function createApiApp() {
 
   // Routes
   api.route('/assistant-chat', assistantChatRoutes);
+  api.route('/feedback', feedbackUploadsRoutes);
   api.route('/fraud-status', fraudStatusRoutes);
   api.route('/proxy', proxyRoutes);
   api.route('/graphql', graphqlRoutes);

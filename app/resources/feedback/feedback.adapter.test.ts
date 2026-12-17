@@ -255,9 +255,9 @@ describe('similarQuery', () => {
         'Record Terms of Service acceptance at sign-up and ask again on new revisions',
         ''
       )
-    ).toBe('record term service acceptance sign-up ask revision');
+    ).toBe('record terms service acceptance sign-up ask revisions');
     expect(similarQuery('I would like wildcard hostnames', 'on my load   balancers please')).toBe(
-      'wildcard hostname load balancer'
+      'wildcard hostnames load balancers'
     );
   });
 

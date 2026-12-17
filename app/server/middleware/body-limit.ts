@@ -19,7 +19,11 @@ export const JSON_BODY_LIMIT_BYTES = 1 * MiB;
  */
 export const PROXY_BODY_LIMIT_BYTES = 3 * MiB;
 
+/** One feedback attachment, at the size feedback-uploads takes. */
+export const UPLOAD_BODY_LIMIT_BYTES = 10 * MiB;
+
 const PROXY_PREFIX = '/api/proxy/';
+const UPLOAD_PREFIX = '/api/feedback/uploads/';
 
 function payloadTooLarge(c: Context) {
   return c.json({ code: 'PAYLOAD_TOO_LARGE', message: 'Request body too large', status: 413 }, 413);
@@ -46,8 +50,11 @@ function countsBody(raw: Request): boolean {
 export function apiBodyLimit(): MiddlewareHandler<{ Variables: Variables }> {
   const json = bodyLimit({ maxSize: JSON_BODY_LIMIT_BYTES, onError: payloadTooLarge });
   const proxy = bodyLimit({ maxSize: PROXY_BODY_LIMIT_BYTES, onError: payloadTooLarge });
+  const upload = bodyLimit({ maxSize: UPLOAD_BODY_LIMIT_BYTES, onError: payloadTooLarge });
   return (c, next) => {
     if (countsBody(c.req.raw)) c.req.raw = toNativeRequest(c.req.raw);
-    return (c.req.path.startsWith(PROXY_PREFIX) ? proxy : json)(c, next);
+    if (c.req.path.startsWith(PROXY_PREFIX)) return proxy(c, next);
+    if (c.req.path.startsWith(UPLOAD_PREFIX)) return upload(c, next);
+    return json(c, next);
   };
 }

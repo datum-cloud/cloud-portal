@@ -220,15 +220,28 @@ const FILLER = new Set(
 /** How many keywords a query carries. */
 const MAX_KEYWORDS = 12;
 
-/** A word as it is compared: lower case, without a plural s. */
+/**
+ * A word without a plural s, so "hostnames" and "hostname" compare equal. It
+ * isn't always a word ("statu"), so it is never searched for.
+ */
 function stem(word: string): string {
   return word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
 }
 
-/** The words of a text that say what it is about, in order, without repeats. */
-export function keywords(text: string): string[] {
-  const words = text.toLowerCase().match(/[a-z0-9][a-z0-9.+#-]*[a-z0-9+#]|[a-z0-9]/g) ?? [];
-  return [...new Set(words.filter((word) => word.length > 1 && !FILLER.has(word)).map(stem))];
+/**
+ * The words of a text that say what it is about, in order and without
+ * repeats, by the form each is compared by.
+ */
+function keywords(text: string): Map<string, string> {
+  const words =
+    text.toLowerCase().match(/[\p{L}\p{N}](?:[\p{L}\p{N}.+#-]*[\p{L}\p{N}+#])?/gu) ?? [];
+  const found = new Map<string, string>();
+  for (const word of words) {
+    if (word.length < 2 || FILLER.has(word)) continue;
+    const key = stem(word);
+    if (!found.has(key)) found.set(key, word);
+  }
+  return found;
 }
 
 /**
@@ -236,7 +249,7 @@ export function keywords(text: string): string[] {
  * and the start of its body.
  */
 export function similarQuery(title: string, body: string): string {
-  return keywords(`${title} ${body.slice(0, SIMILAR_BODY_CHARS)}`)
+  return [...keywords(`${title} ${body.slice(0, SIMILAR_BODY_CHARS)}`).values()]
     .slice(0, MAX_KEYWORDS)
     .join(' ');
 }
@@ -246,13 +259,14 @@ export function similarQuery(title: string, body: string): string {
  * always returns its best guesses, and its scores don't tell a real match
  * from one shared word, so a post is only offered when its title shares at
  * least two keywords with the draft, and at least half of the shorter side.
+ * datumctl and Patch use the same rules (milo-os/feedback, internal/similar).
  */
 export function looksSimilar(draft: string, postTitle: string): boolean {
   const wanted = keywords(draft);
-  const offered = new Set(keywords(postTitle));
-  if (wanted.length === 0 || offered.size === 0) return false;
-  const shared = wanted.filter((word) => offered.has(word)).length;
-  const shorter = Math.min(wanted.length, offered.size);
+  const offered = keywords(postTitle);
+  const shorter = Math.min(wanted.size, offered.size);
+  if (shorter === 0) return false;
+  const shared = [...wanted.keys()].filter((key) => offered.has(key)).length;
   return shared >= Math.min(2, shorter) && shared / shorter >= 0.5;
 }
 

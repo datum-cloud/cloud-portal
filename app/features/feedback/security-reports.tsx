@@ -1,3 +1,4 @@
+import { AttachmentField, useAttachments } from './attachment-field';
 import { SECURITY_PHASE_LABELS } from './labels';
 import { DateTime } from '@/components/date-time';
 import { toastApiError } from '@/components/error/toast-api-error';
@@ -55,12 +56,14 @@ function SecurityReportForm() {
   const { organization } = useApp();
   // Remounts the form, clearing it, after a report is filed.
   const [formKey, setFormKey] = useState(0);
+  const attachments = useAttachments();
   const createReport = useCreateFeedbackSecurityReport({
     onSuccess: () => {
       toast.success('Report filed', {
         description: 'It went straight to our Security Team. You can follow it on this page.',
       });
       setFormKey((key) => key + 1);
+      attachments.clear();
     },
     onError: (error) => toastApiError(error, { title: 'Security report' }),
   });
@@ -68,6 +71,7 @@ function SecurityReportForm() {
   const handleSubmit = (input: CreateSecurityReportInput) => {
     createReport.mutate({
       input,
+      files: attachments.files,
       context: {
         organization: organization?.name,
         clientVersion: env.public.version ? `cloud-portal@${env.public.version}` : undefined,
@@ -113,6 +117,7 @@ function SecurityReportForm() {
         <Form.Field name="impact" label="What could someone do with it?">
           <Form.Textarea rows={3} />
         </Form.Field>
+        <AttachmentField attachments={attachments} disabled={createReport.isPending} />
         <div className="flex justify-end">
           <Form.Submit loading={createReport.isPending} loadingText="Filing...">
             File report

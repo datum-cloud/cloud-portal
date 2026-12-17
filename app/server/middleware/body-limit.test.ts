@@ -1,4 +1,9 @@
-import { apiBodyLimit, JSON_BODY_LIMIT_BYTES, PROXY_BODY_LIMIT_BYTES } from './body-limit';
+import {
+  apiBodyLimit,
+  JSON_BODY_LIMIT_BYTES,
+  PROXY_BODY_LIMIT_BYTES,
+  UPLOAD_BODY_LIMIT_BYTES,
+} from './body-limit';
 import type { Variables } from '@/server/types';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
@@ -10,6 +15,9 @@ function appWithLimit() {
   const app = new Hono<{ Variables: Variables }>();
   app.use('/api/*', apiBodyLimit());
   app.post('/api/user', async (c) => c.json({ received: (await c.req.text()).length }));
+  app.post('/api/feedback/uploads/:resource', async (c) =>
+    c.json({ received: (await c.req.text()).length })
+  );
   app.put('/api/proxy/*', async (c) => c.json({ received: (await c.req.text()).length }));
   return app;
 }
@@ -34,6 +42,12 @@ const send = (method: string, path: string, size: number, chunked = false) => {
 };
 
 describe('apiBodyLimit', () => {
+  test('a feedback attachment may be bigger than any other body', async () => {
+    const path = '/api/feedback/uploads/submissions';
+    expect((await send('POST', path, UPLOAD_BODY_LIMIT_BYTES)).status).toBe(200);
+    expect((await send('POST', path, UPLOAD_BODY_LIMIT_BYTES + 1)).status).toBe(413);
+  });
+
   test('JSON routes accept exactly the limit and refuse one byte more', async () => {
     expect((await send('POST', '/api/user', JSON_BODY_LIMIT_BYTES)).status).toBe(200);
 
