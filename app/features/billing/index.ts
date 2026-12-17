@@ -9,5 +9,6 @@ export * from './credits';
 export * from './dialogs/add-payment-method-dialog';
 export * from './discounts';
 export * from './pricing';
+export * from './services';
 export * from './stale-invoices';
 export * from './types';

@@ -259,8 +259,22 @@ function usagePrice(price: StatusPrice): UsagePrice {
   };
 }
 
+/** What a fee is charged, as billing publishes it on a price or a service. */
+type Fee = Pick<
+  StatusPrice,
+  | 'name'
+  | 'displayName'
+  | 'chargeType'
+  | 'amount'
+  | 'currency'
+  | 'quantity'
+  | 'pricingUnit'
+  | 'interval'
+  | 'discountPercentage'
+>;
+
 /** A fee on the account's plan that isn't part of a contract. */
-function planFee(price: StatusPrice): FeePrice {
+export function planFee(price: Fee): FeePrice {
   const chargeType = price.chargeType === 'OneTime' ? 'OneTime' : 'Recurring';
   const quantity = price.quantity && price.quantity > 1 ? price.quantity : 1;
   const unit = Number(price.amount ?? 0);
