@@ -9,7 +9,9 @@ import type {
   SubmissionContext,
 } from './feedback.schema';
 import { createFeedbackService, feedbackKeys, type PostScope } from './feedback.service';
+import { addRecentVote, withRecentVotes } from './feedback.votes';
 import {
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
@@ -28,20 +30,29 @@ export function useFeedbackPosts(
 ) {
   return useQuery({
     queryKey: feedbackKeys.posts(scope),
-    queryFn: () => createFeedbackService().listPosts(scope),
+    queryFn: async ({ client }) => {
+      const readAt = Date.now();
+      return withRecentVotes(client, await createFeedbackService().listPosts(scope), readAt);
+    },
     staleTime: MINUTE,
     ...options,
   });
 }
 
-export function useFeedbackPost(name: string, options?: QueryOptions<FeedbackPost>) {
-  return useQuery({
+/** Reads one post, for a page that shows several at once. */
+export const feedbackPostQuery = (name: string) =>
+  queryOptions<FeedbackPost>({
     queryKey: feedbackKeys.post(name),
-    queryFn: () => createFeedbackService().getPost(name),
-    enabled: !!name,
+    queryFn: async ({ client }) => {
+      const readAt = Date.now();
+      const post = await createFeedbackService().getPost(name);
+      return withRecentVotes(client, [post], readAt)[0];
+    },
     staleTime: MINUTE,
-    ...options,
   });
+
+export function useFeedbackPost(name: string, options?: QueryOptions<FeedbackPost>) {
+  return useQuery({ ...feedbackPostQuery(name), enabled: !!name, ...options });
 }
 
 /**
@@ -56,7 +67,14 @@ export function useSimilarFeedbackPosts(
   const draft = `${title.trim()}\n${body.trim()}`;
   return useQuery({
     queryKey: feedbackKeys.similar(draft),
-    queryFn: () => createFeedbackService().similarPosts(title, body),
+    queryFn: async ({ client }) => {
+      const readAt = Date.now();
+      return withRecentVotes(
+        client,
+        await createFeedbackService().similarPosts(title, body),
+        readAt
+      );
+    },
     enabled: title.trim().length >= 3,
     staleTime: MINUTE,
     // Search being down shouldn't get in the way of sending feedback.
@@ -109,15 +127,19 @@ interface VoteVariables {
 }
 
 /**
- * Votes for a post or takes the vote off. The voted state changes at once
- * and goes back if the request fails; the post's total follows when the
- * service has counted it.
+ * Votes for a post or takes the vote off. The voted state and the post's
+ * total change at once, everywhere the post is shown, and go back if the
+ * request fails.
  */
 export function useSetFeedbackVote(
   userId: string,
-  options?: UseMutationOptions<void, Error, VoteVariables, { previous?: string[] }>
+  options?: UseMutationOptions<void, Error, VoteVariables, { undo: () => void }>
 ) {
   const queryClient = useQueryClient();
+  const setVoted = (postName: string, voted: boolean) =>
+    queryClient.setQueryData<string[]>(feedbackKeys.votes(), (names = []) =>
+      voted ? [...new Set([...names, postName])] : names.filter((name) => name !== postName)
+    );
   return useMutation({
     mutationFn: ({ postName, voted }: VoteVariables) =>
       voted
@@ -126,14 +148,21 @@ export function useSetFeedbackVote(
     ...options,
     onMutate: async ({ postName, voted }) => {
       await queryClient.cancelQueries({ queryKey: feedbackKeys.votes() });
-      const previous = queryClient.getQueryData<string[]>(feedbackKeys.votes());
-      queryClient.setQueryData<string[]>(feedbackKeys.votes(), (names = []) =>
-        voted ? [...new Set([...names, postName])] : names.filter((name) => name !== postName)
-      );
-      return { previous };
+      const hadVoted =
+        queryClient.getQueryData<string[]>(feedbackKeys.votes())?.includes(postName) ?? false;
+      // Asking for what is already so changes nothing.
+      if (hadVoted === voted) return { undo: () => {} };
+      setVoted(postName, voted);
+      const undoTotal = addRecentVote(queryClient, postName, voted ? 1 : -1);
+      return {
+        undo: () => {
+          setVoted(postName, hadVoted);
+          undoTotal();
+        },
+      };
     },
     onError: (error, variables, context, ...rest) => {
-      queryClient.setQueryData(feedbackKeys.votes(), context?.previous);
+      context?.undo();
       options?.onError?.(error, variables, context, ...rest);
     },
     onSettled: (data, error, variables, ...rest) => {
@@ -141,6 +170,8 @@ export function useSetFeedbackVote(
       // A vote follows the post, and the post's total changes.
       void queryClient.invalidateQueries({ queryKey: feedbackKeys.follows() });
       void queryClient.invalidateQueries({ queryKey: feedbackKeys.post(variables.postName) });
+      // Only an open post takes votes, so the long list of shipped ones can stay.
+      void queryClient.invalidateQueries({ queryKey: feedbackKeys.posts('open') });
       options?.onSettled?.(data, error, variables, ...rest);
     },
   });

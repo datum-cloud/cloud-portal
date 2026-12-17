@@ -36,7 +36,7 @@ export function SecurityReports() {
         </Text>
         {reports.isLoading ? (
           <Skeleton className="h-24 w-full rounded-lg" aria-busy />
-        ) : reports.isError ? (
+        ) : reports.isLoadingError ? (
           <EmptyContent title="couldn't load your reports" className="w-full" />
         ) : reports.data?.length ? (
           <ul className="space-y-2">

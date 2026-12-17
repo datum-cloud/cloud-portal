@@ -165,6 +165,19 @@ describe('feedback', () => {
         .should('have.attr', 'aria-pressed', 'true');
     });
 
+    it("says what didn't load instead of calling it empty", () => {
+      mountIn(
+        <RoadmapBoard />,
+        seeded((qc) => qc.removeQueries({ queryKey: feedbackKeys.posts('open') }))
+      );
+      for (const state of ['planning', 'in-progress']) {
+        column(state)
+          .should('contain.text', "Couldn't load these")
+          .and('not.contain.text', 'right now');
+      }
+      column('shipped').should('contain.text', CUSTOM_HOSTNAMES.title);
+    });
+
     it('says so when a column has nothing in it', () => {
       mountIn(
         <RoadmapBoard />,
@@ -247,6 +260,76 @@ describe('feedback', () => {
       rows().eq(0).find('[data-e2e="feedback-vote"]').should('have.attr', 'aria-pressed', 'true');
       // The click voted; it didn't follow the row's link to the post.
       rows().should('have.length', 3);
+    });
+
+    describe('the count after a vote', () => {
+      const VOTE = '[data-e2e="feedback-vote"]';
+      /** The service's own copy of the post, with the total it has counted. */
+      const served = (total: number, state = 'planning') => ({
+        metadata: { name: PROBES.name },
+        status: { title: PROBES.title, state, votes: { total } },
+      });
+
+      it('keeps your vote while the service still gives the old total', () => {
+        cy.intercept('POST', '**/votes*', { statusCode: 201, body: {} }).as('vote');
+        cy.intercept('GET', '**/posts?*', { body: { items: [served(40)] } }).as('list');
+        mountIn(<PostList />);
+        rows().eq(0).find(VOTE).should('contain.text', '40').click();
+        cy.wait('@vote');
+        cy.wait('@list');
+        // Only the served post is left, so the refetch is what is on screen.
+        rows().should('have.length', 1);
+        rows().eq(0).find(VOTE).should('have.text', '41');
+      });
+
+      it('does not add it twice once the service has counted it', () => {
+        cy.intercept('POST', '**/votes*', { statusCode: 201, body: {} });
+        cy.intercept('GET', '**/posts?*', { body: { items: [served(41)] } }).as('list');
+        mountIn(<PostList />);
+        rows().eq(0).find(VOTE).click();
+        cy.wait('@list');
+        rows().should('have.length', 1);
+        rows().eq(0).find(VOTE).should('have.text', '41');
+      });
+
+      it('holds on the roadmap and on the post page too', () => {
+        cy.intercept('POST', '**/votes*', { statusCode: 201, body: {} });
+        cy.intercept('GET', '**/posts?*', { body: { items: [served(40)] } }).as('list');
+        cy.intercept('GET', `**/posts/${PROBES.name}`, { body: served(40) }).as('post');
+        mountIn(
+          <>
+            <RoadmapBoard />
+            <PostDetail postName={PROBES.name} />
+          </>,
+          seeded((qc) => qc.setQueryData(feedbackKeys.post(PROBES.name), PROBES))
+        );
+        cy.get('article').parent().find(VOTE).should('contain.text', 'Vote · 40').click();
+        cy.wait('@list');
+        cy.wait('@post');
+        cy.contains(WILDCARDS.title).should('not.exist');
+        cy.get(`[data-e2e="feedback-column-planning"] ${VOTE}`).should('have.text', '41');
+        cy.get('article').parent().find(VOTE).should('contain.text', '· 41');
+      });
+
+      it('goes back when voting fails', () => {
+        cy.intercept('POST', '**/votes*', { statusCode: 403, body: {} }).as('vote');
+        mountIn(<PostList />);
+        rows().eq(0).find(VOTE).click();
+        cy.wait('@vote');
+        rows().eq(0).find(VOTE).should('have.text', '40');
+      });
+
+      it('leaves the row where it was', () => {
+        cy.intercept('POST', '**/votes*', { statusCode: 201, body: {} }).as('vote');
+        const tied = { ...LOOKING_GLASS, votes: 12, createdAt: new Date('2026-10-01T10:00:00Z') };
+        mountIn(
+          <PostList />,
+          seeded((qc) => qc.setQueryData(feedbackKeys.posts('open'), [tied, WILDCARDS, PROBES]))
+        );
+        rows().eq(2).should('contain.text', tied.title).find(VOTE).click();
+        cy.wait('@vote');
+        rows().eq(2).should('contain.text', tied.title).find(VOTE).should('have.text', '13');
+      });
     });
 
     it('takes a vote off', () => {
@@ -345,6 +428,12 @@ describe('feedback', () => {
       cy.intercept('GET', '**/posts/*', { statusCode: 404, body: { message: 'not found' } });
       mountIn(<PostDetail postName="datum-cloud.enhancements.1" />);
       cy.contains("we couldn't find that post");
+    });
+
+    it("says it didn't load when that is what happened", () => {
+      mountIn(<PostDetail postName="datum-cloud.enhancements.1" />);
+      cy.contains("couldn't load this post");
+      cy.contains('may have been removed').should('not.exist');
     });
   });
 
@@ -633,6 +722,18 @@ describe('feedback', () => {
         createdAt: new Date('2026-11-01T08:00:00Z'),
       },
     ];
+
+    it("doesn't say you follow nothing when the posts didn't load", () => {
+      mountIn(
+        <MyFeedback />,
+        seeded((qc) => {
+          qc.setQueryData(feedbackKeys.submissions(), submissions);
+          qc.removeQueries({ queryKey: feedbackKeys.details() });
+        })
+      );
+      cy.contains("couldn't load the posts you follow");
+      cy.contains("you don't follow any posts yet").should('not.exist');
+    });
 
     it('shows what you sent with where it is, and the posts you follow', () => {
       mountIn(

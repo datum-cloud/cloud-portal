@@ -3,8 +3,7 @@ import { PostStatus } from './post-badges';
 import { VoteButton } from './vote-button';
 import { DateTime } from '@/components/date-time';
 import {
-  createFeedbackService,
-  feedbackKeys,
+  feedbackPostQuery,
   useFeedbackFollows,
   useFeedbackSubmissions,
   useVotedFeedbackPostNames,
@@ -13,6 +12,7 @@ import {
   type SubmissionPhase,
 } from '@/resources/feedback';
 import { paths } from '@/utils/config/paths.config';
+import { NotFoundError } from '@/utils/errors';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { Badge } from '@datum-cloud/datum-ui/badge';
 import { EmptyContent } from '@datum-cloud/datum-ui/empty-content';
@@ -46,14 +46,15 @@ export function MyFeedback() {
     .slice(0, MAX_FOLLOWED);
   const posts = useQueries({
     queries: followed.map((follow) => ({
-      queryKey: feedbackKeys.post(follow.postName),
-      queryFn: () => createFeedbackService().getPost(follow.postName),
-      staleTime: 60 * 1000,
+      ...feedbackPostQuery(follow.postName),
       // A post that was hidden or removed is left out, not retried.
       retry: false,
     })),
   });
   const followedPosts = posts.flatMap((query) => (query.data ? [query.data] : []));
+  const failed = posts.some(
+    (query) => query.isLoadingError && !(query.error instanceof NotFoundError)
+  );
   const loadingPosts = follows.isLoading || posts.some((query) => query.isLoading);
 
   return (
@@ -64,7 +65,7 @@ export function MyFeedback() {
         </Text>
         {submissions.isLoading ? (
           <Skeleton className="h-24 w-full rounded-lg" aria-busy />
-        ) : submissions.isError ? (
+        ) : submissions.isLoadingError ? (
           <EmptyContent title="couldn't load your feedback" className="w-full" />
         ) : submissions.data?.length ? (
           <ul className="divide-border bg-background divide-y rounded-lg border">
@@ -87,7 +88,7 @@ export function MyFeedback() {
         </Text>
         {loadingPosts ? (
           <Skeleton className="h-24 w-full rounded-lg" aria-busy />
-        ) : follows.isError ? (
+        ) : follows.isLoadingError || (failed && !followedPosts.length) ? (
           <EmptyContent title="couldn't load the posts you follow" className="w-full" />
         ) : followedPosts.length ? (
           <ul className="divide-border bg-background divide-y rounded-lg border">

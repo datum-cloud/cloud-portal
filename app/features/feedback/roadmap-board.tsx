@@ -1,4 +1,5 @@
 import { StatusDot } from './post-badges';
+import { useAsLoaded } from './use-as-loaded';
 import { VoteButton } from './vote-button';
 import {
   useFeedbackPosts,
@@ -19,7 +20,7 @@ import { Link } from 'react-router';
 const COLUMN_PAGE = 8;
 
 const time = (date: Date | undefined) => date?.getTime() ?? 0;
-const byVotes = (a: FeedbackPost, b: FeedbackPost) =>
+const compareVotes = (a: FeedbackPost, b: FeedbackPost) =>
   b.votes - a.votes || time(b.createdAt) - time(a.createdAt);
 const byLatest = (a: FeedbackPost, b: FeedbackPost) => time(b.updatedAt) - time(a.updatedAt);
 
@@ -33,8 +34,9 @@ export function RoadmapBoard() {
   const shipped = useFeedbackPosts('shipped');
   // Loaded once here so every card's button knows its state.
   useVotedFeedbackPostNames();
+  const asLoaded = useAsLoaded(open.data);
 
-  if (open.isError && shipped.isError) {
+  if (open.isLoadingError && shipped.isLoadingError) {
     return (
       <EmptyContent
         title="couldn't load the roadmap"
@@ -45,6 +47,7 @@ export function RoadmapBoard() {
   }
 
   const openPosts = open.data ?? [];
+  const byVotes = (a: FeedbackPost, b: FeedbackPost) => compareVotes(asLoaded(a), asLoaded(b));
   const planned = openPosts
     .filter((post) => post.state === 'planning' || post.state === 'on-deck')
     .sort(byVotes);
@@ -60,6 +63,7 @@ export function RoadmapBoard() {
           state="planning"
           posts={planned}
           loading={open.isLoading}
+          failed={open.isLoadingError}
           empty="Nothing planned right now."
         />
         <Column
@@ -68,6 +72,7 @@ export function RoadmapBoard() {
           state="in-progress"
           posts={building}
           loading={open.isLoading}
+          failed={open.isLoadingError}
           empty="Nothing in progress right now."
         />
         <Column
@@ -76,6 +81,7 @@ export function RoadmapBoard() {
           state="shipped"
           posts={[...(shipped.data ?? [])].sort(byLatest)}
           loading={shipped.isLoading}
+          failed={shipped.isLoadingError}
           empty="Nothing has shipped yet."
         />
       </div>
@@ -111,6 +117,7 @@ function Column({
   state,
   posts,
   loading,
+  failed,
   empty,
 }: {
   title: string;
@@ -118,6 +125,7 @@ function Column({
   state: PostState;
   posts: FeedbackPost[];
   loading: boolean;
+  failed: boolean;
   empty: string;
 }) {
   const [all, setAll] = useState(false);
@@ -134,7 +142,7 @@ function Column({
         <Text as="h2" size="sm" weight="medium">
           {title}
         </Text>
-        {!loading && (
+        {!loading && !failed && (
           <Text as="span" size="xs" textColor="muted" className="tabular-nums">
             {posts.length}
           </Text>
@@ -150,7 +158,7 @@ function Column({
         </div>
       ) : posts.length === 0 ? (
         <Text as="p" size="xs" textColor="muted" className="px-1 py-6 text-center">
-          {empty}
+          {failed ? "Couldn't load these. Try again in a moment." : empty}
         </Text>
       ) : (
         <ul className="space-y-2">

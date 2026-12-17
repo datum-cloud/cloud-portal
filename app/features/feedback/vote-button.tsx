@@ -20,9 +20,8 @@ const SHAPE: Record<Variant, string> = {
 };
 
 /**
- * Votes for a post, or takes the vote off. The count moves with the click
- * and settles when the service has counted it. Shipped and closed posts
- * show their total without a button.
+ * Votes for a post, or takes the vote off. The count moves with the click.
+ * Shipped and closed posts show their total without a button.
  */
 export function VoteButton({
   post,
@@ -37,10 +36,8 @@ export function VoteButton({
     onError: (error) => toastApiError(error, { title: 'Vote' }),
   });
 
+  const { votes } = post;
   const voted = votedNames?.includes(post.name) ?? false;
-  // The post's total is a minute or so behind; show this person's own click now.
-  const pending = setVote.isPending ? (setVote.variables.voted ? 1 : -1) : 0;
-  const votes = Math.max(0, post.votes + pending);
   const closed = post.state === 'shipped' || post.state === 'closed' || !!post.mergedInto;
   const box = cn(
     'flex shrink-0 items-center justify-center border font-medium tabular-nums select-none',

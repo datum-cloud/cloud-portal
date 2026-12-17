@@ -1,5 +1,6 @@
 import { useFeedbackPanel } from './feedback-panel';
 import { PostStatus, isUnplanned } from './post-badges';
+import { useAsLoaded } from './use-as-loaded';
 import { VoteButton } from './vote-button';
 import {
   toExcerpt,
@@ -60,6 +61,7 @@ export function PostList() {
   const postsQuery = useFeedbackPosts('open');
   // Loaded once here so every row's button knows its state.
   useVotedFeedbackPostNames();
+  const asLoaded = useAsLoaded(postsQuery.data);
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -89,8 +91,8 @@ export function PostList() {
             text.toLowerCase().includes(q)
           )
       )
-      .sort(COMPARE[sort]);
-  }, [all, area, query, sort]);
+      .sort((a, b) => COMPARE[sort](asLoaded(a), asLoaded(b)));
+  }, [all, area, asLoaded, query, sort]);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_15rem]">
@@ -134,7 +136,7 @@ export function PostList() {
                 <Skeleton key={i} className="h-[4.5rem] w-full rounded-none" />
               ))}
             </div>
-          ) : postsQuery.isError ? (
+          ) : postsQuery.isLoadingError ? (
             <EmptyContent
               title="couldn't load the requests"
               subtitle="Something went wrong on our side. Try again in a moment."

@@ -13,6 +13,7 @@ import {
   type FeedbackPost,
 } from '@/resources/feedback';
 import { paths } from '@/utils/config/paths.config';
+import { NotFoundError } from '@/utils/errors';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { EmptyContent } from '@datum-cloud/datum-ui/empty-content';
 import { Skeleton } from '@datum-cloud/datum-ui/skeleton';
@@ -34,6 +35,15 @@ export function PostDetail({ postName }: { postName: string }) {
     );
   }
   if (!postQuery.data) {
+    if (!(postQuery.error instanceof NotFoundError)) {
+      return (
+        <EmptyContent
+          title="couldn't load this post"
+          subtitle="Something went wrong on our side. Try again in a moment."
+          className="w-full"
+        />
+      );
+    }
     return (
       <EmptyContent
         title="we couldn't find that post"

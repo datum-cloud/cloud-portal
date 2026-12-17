@@ -70,9 +70,12 @@ const SIMILAR_SEARCH = 10;
 
 export const feedbackKeys = {
   all: ['feedback'] as const,
-  posts: (scope: PostScope) => [...feedbackKeys.all, 'posts', scope] as const,
-  post: (name: string) => [...feedbackKeys.all, 'post', name] as const,
-  similar: (query: string) => [...feedbackKeys.all, 'similar', query] as const,
+  lists: () => [...feedbackKeys.all, 'posts'] as const,
+  posts: (scope: PostScope) => [...feedbackKeys.lists(), scope] as const,
+  details: () => [...feedbackKeys.all, 'post'] as const,
+  post: (name: string) => [...feedbackKeys.details(), name] as const,
+  similarTo: () => [...feedbackKeys.all, 'similar'] as const,
+  similar: (query: string) => [...feedbackKeys.similarTo(), query] as const,
   votes: () => [...feedbackKeys.all, 'votes'] as const,
   follows: () => [...feedbackKeys.all, 'follows'] as const,
   submissions: () => [...feedbackKeys.all, 'submissions'] as const,

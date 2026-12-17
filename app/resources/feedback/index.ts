@@ -69,6 +69,7 @@ export {
 export {
   useFeedbackPosts,
   useFeedbackPost,
+  feedbackPostQuery,
   useSimilarFeedbackPosts,
   useVotedFeedbackPostNames,
   useFeedbackFollows,
