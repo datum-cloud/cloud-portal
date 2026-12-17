@@ -1,10 +1,14 @@
+import { useConfirmationDialog } from '@/components/confirmation-dialog/confirmation-dialog.provider';
 import { DateTime } from '@/components/date-time';
 import { toastApiError } from '@/components/error/toast-api-error';
 import { type ColumnDef, createActionsColumn, Table } from '@/components/table';
 import { useApp } from '@/providers/app.provider';
 import {
+  describeSession,
+  otherSessionsSignOutCounts,
   UserActiveSession,
   useRevokeUserActiveSessionGql,
+  useSignOutOtherSessionsGql,
   useUserActiveSessionsGql,
 } from '@/resources/users';
 import { AuthService } from '@/utils/auth';
@@ -13,9 +17,11 @@ import { QUERY_STALE_TIME } from '@/utils/config/query.config';
 import { getIdTokenSession } from '@/utils/cookies';
 import { mergeMeta, metaObject } from '@/utils/helpers/meta.helper';
 import { Badge } from '@datum-cloud/datum-ui/badge';
+import { Button } from '@datum-cloud/datum-ui/button';
 import { Icon } from '@datum-cloud/datum-ui/icons';
+import { toast } from '@datum-cloud/datum-ui/toast';
 import { Text } from '@datum-cloud/datum-ui/typography';
-import { Trash2Icon } from 'lucide-react';
+import { LogOutIcon, Trash2Icon } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { LoaderFunctionArgs, MetaFunction, data, useLoaderData, useNavigate } from 'react-router';
 
@@ -39,15 +45,17 @@ export default function AccountActiveSessionsPage() {
   const { user } = useApp();
   const { currentSession } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
+  const { confirm } = useConfirmationDialog();
 
   const [selectedSession, setSelectedSession] = useState<UserActiveSession | null>(null);
 
   // Fetch sessions client-side via React Query.
-  const { data: queryData, isLoading } = useUserActiveSessionsGql(
-    user?.sub ?? 'me',
-    { staleTime: QUERY_STALE_TIME },
-    currentSession
-  );
+  const {
+    data: queryData,
+    isLoading,
+    isError,
+    refetch,
+  } = useUserActiveSessionsGql(user?.sub ?? 'me', { staleTime: QUERY_STALE_TIME }, currentSession);
 
   const revokeMutation = useRevokeUserActiveSessionGql(user?.sub ?? 'me', {
     onSuccess: () => {
@@ -58,6 +66,26 @@ export default function AccountActiveSessionsPage() {
     },
     onError: (error) => {
       toastApiError(error, { title: 'Session' });
+    },
+  });
+
+  const signOutOthersMutation = useSignOutOtherSessionsGql(user?.sub ?? 'me', {
+    // The gateway also ends expired sessions the list leaves out, so its
+    // count can be far above the rows the user saw. Don't show it.
+    onSuccess: () => {
+      toast.success('Sessions', {
+        description: 'Signed out of every other browser.',
+      });
+    },
+    onError: (error) => {
+      const counts = otherSessionsSignOutCounts(error);
+      if (counts) {
+        toast.error('Sessions', {
+          description: `${plural(counts.failed, 'session')} could not be signed out. Try again.`,
+        });
+        return;
+      }
+      toastApiError(error, { title: 'Sessions' });
     },
   });
 
@@ -74,12 +102,49 @@ export default function AccountActiveSessionsPage() {
   }, [queryData, currentSession]);
 
   const revokeSession = useCallback(
-    (session: UserActiveSession) => {
+    async (session: UserActiveSession) => {
+      const confirmed = await confirm({
+        title: 'Revoke session',
+        description: (
+          <span>
+            Sign out <strong>{describeSession(session)}</strong>? That browser will need to sign in
+            again.
+          </span>
+        ),
+        submitText: 'Revoke',
+        cancelText: 'Cancel',
+        variant: 'destructive',
+      });
+      if (!confirmed) return;
+
       setSelectedSession(session);
       revokeMutation.mutate(session.name);
     },
-    [revokeMutation]
+    [confirm, revokeMutation]
   );
+
+  const otherSessionCount = sessionsData.filter((s) => s.name !== currentSession).length;
+
+  const signOutOtherSessions = useCallback(async () => {
+    if (!currentSession) return;
+
+    const confirmed = await confirm({
+      title: 'Sign out other browsers',
+      description: (
+        <span>
+          Sign out of every browser except this one? Every other browser, including the{' '}
+          <strong>{plural(otherSessionCount, 'session')}</strong> listed here, will need to sign in
+          again.
+        </span>
+      ),
+      submitText: 'Sign out',
+      cancelText: 'Cancel',
+      variant: 'destructive',
+    });
+    if (!confirmed) return;
+
+    signOutOthersMutation.mutate(currentSession);
+  }, [confirm, currentSession, otherSessionCount, signOutOthersMutation]);
 
   const columns: ColumnDef<UserActiveSession>[] = useMemo(
     () => [
@@ -149,7 +214,7 @@ export default function AccountActiveSessionsPage() {
           disabled: (row) =>
             row.name === currentSession ||
             (revokeMutation.isPending && selectedSession?.name === row.name),
-          onClick: (row) => revokeSession(row),
+          onClick: (row) => void revokeSession(row),
           'data-e2e': 'revoke-session-button',
         },
       ]),
@@ -162,7 +227,35 @@ export default function AccountActiveSessionsPage() {
       columns={columns}
       data={sessionsData}
       loading={isLoading}
-      empty="no active sessions found"
+      empty={
+        isError
+          ? {
+              title: "Couldn't load your sessions",
+              description: 'Something went wrong while loading the list.',
+              actions: [{ label: 'Try again', type: 'button', onClick: () => void refetch() }],
+            }
+          : 'no active sessions found'
+      }
+      actions={[
+        <Button
+          key="sign-out-others"
+          htmlType="button"
+          type="quaternary"
+          theme="outline"
+          size="small"
+          className="w-full sm:w-auto"
+          disabled={!currentSession || otherSessionCount === 0 || signOutOthersMutation.isPending}
+          loading={signOutOthersMutation.isPending}
+          onClick={() => void signOutOtherSessions()}
+          data-e2e="sign-out-other-sessions-button">
+          <Icon icon={LogOutIcon} className="size-4" />
+          Sign out other browsers
+        </Button>,
+      ]}
     />
   );
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }

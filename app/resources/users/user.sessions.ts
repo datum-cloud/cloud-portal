@@ -30,3 +30,35 @@ export async function includeCurrentSession(
     return sessions;
   }
 }
+
+/**
+ * Name a session the way a user recognises it, for confirmation text:
+ * "Chrome (macOS) in Surabaya, Indonesia". Falls back to whichever half is
+ * known, then to "this session".
+ */
+export function describeSession(session: UserActiveSession): string {
+  const device = session.userAgent?.formatted;
+  const place = session.location?.formatted;
+  if (device && place) return `${device} in ${place}`;
+  return device ?? place ?? 'this session';
+}
+
+export type OtherSessionsSignOutCounts = { deleted: number; failed: number };
+
+/**
+ * Read the counts from a failed "sign out other browsers" call. The gateway
+ * keeps deleting after one delete fails, then fails the call with
+ * SESSION_DELETE_FAILED and both counts in the error extensions. Returns null
+ * for any other error, where nothing is known to have been deleted.
+ */
+export function otherSessionsSignOutCounts(error: unknown): OtherSessionsSignOutCounts | null {
+  if (!(error instanceof Error) || (error as { code?: unknown }).code !== 'SESSION_DELETE_FAILED') {
+    return null;
+  }
+  const cause = error.cause as { graphQLErrors?: { extensions?: Record<string, unknown> }[] };
+  const extensions = cause?.graphQLErrors?.[0]?.extensions;
+  const deleted = extensions?.deleted;
+  const failed = extensions?.failed;
+  if (typeof deleted !== 'number' || typeof failed !== 'number') return null;
+  return { deleted, failed };
+}
