@@ -48,6 +48,13 @@ export const paths = {
       activity: '/account/activity',
     },
   },
+  // Feedback belongs to the person, so it isn't under an org or a project.
+  feedback: {
+    root: '/feedback',
+    post: '/feedback/posts/[postName]',
+    mine: '/feedback/mine',
+    security: '/feedback/security',
+  },
   org: {
     root: '/org',
     detail: {

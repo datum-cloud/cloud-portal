@@ -1,5 +1,6 @@
 import { resolvePrivateLayoutFailureRedirect } from './private-layout-failure';
 import { ConfirmationDialogProvider } from '@/components/confirmation-dialog/confirmation-dialog.provider';
+import { FeedbackPanelProvider } from '@/features/feedback';
 import { useNonce } from '@/hooks/useNonce';
 import { getRequestContext } from '@/modules/axios/request-context';
 import { ROOT_FEATURE_FLAGS, type FeatureFlagMap } from '@/modules/feature-flags';
@@ -193,7 +194,9 @@ export default function PrivateLayout() {
           <TaskQueueProvider config={{ storageType: 'memory' }}>
             <ConfirmationDialogProvider>
               <RbacAppWrapper>
-                <Outlet />
+                <FeedbackPanelProvider>
+                  <Outlet />
+                </FeedbackPanelProvider>
               </RbacAppWrapper>
             </ConfirmationDialogProvider>
 
