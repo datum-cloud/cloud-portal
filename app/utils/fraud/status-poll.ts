@@ -9,6 +9,8 @@ interface StatusPollOptions {
   fetchStatus: (signal: AbortSignal) => Promise<FraudPollResult | null>;
   /** Called with every answer. Return true when the result is terminal and polling should end. */
   onResult: (result: FraudPollResult) => boolean;
+  /** Called once, and polling ends, when fetchStatus throws SignedOutError. */
+  onSignedOut?: () => void;
   /** Delay before the next tick, given how long the poll has been running. */
   delayMs: (elapsedMs: number) => number;
   now?: () => number;
@@ -25,6 +27,7 @@ interface StatusPollOptions {
 export function startStatusPoll({
   fetchStatus,
   onResult,
+  onSignedOut,
   delayMs,
   now = Date.now,
 }: StatusPollOptions): () => void {
@@ -39,7 +42,12 @@ export function startStatusPoll({
     let result: FraudPollResult | null = null;
     try {
       result = await fetchStatus(controller.signal);
-    } catch {
+    } catch (error) {
+      if (error instanceof SignedOutError && !stopped) {
+        stopped = true;
+        onSignedOut?.();
+        return;
+      }
       // Network error or abort: say nothing and let the next tick retry.
     }
 
@@ -61,12 +69,24 @@ export function startStatusPoll({
   };
 }
 
-/** GET the fraud status. A non-2xx response reads as "no answer yet". */
+/** The status endpoint answered 401: the browser is no longer signed in. */
+export class SignedOutError extends Error {
+  constructor() {
+    super('Signed out');
+    this.name = 'SignedOutError';
+  }
+}
+
+/**
+ * GET the fraud status. A 401 throws SignedOutError, since waiting will not
+ * sign the user back in. Any other non-2xx response reads as "no answer yet".
+ */
 export async function fetchFraudStatus(
   signal: AbortSignal,
   url: string = paths.fraud.statusApi
 ): Promise<FraudPollResult | null> {
   const response = await fetch(url, { credentials: 'include', signal });
+  if (response.status === 401) throw new SignedOutError();
   if (!response.ok) return null;
   return (await response.json()) as FraudPollResult;
 }

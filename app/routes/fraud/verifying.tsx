@@ -37,6 +37,9 @@ export default function VerifyingPage() {
       // stops once the evaluation completes, and aborts on unmount.
       startStatusPoll({
         fetchStatus: (signal) => fetchFraudStatus(signal, STATUS_URL),
+        // The session was ended elsewhere, so waiting cannot finish. Log out
+        // so the user lands on sign-in instead of a spinner.
+        onSignedOut: () => window.location.replace(paths.auth.logOut),
         onResult: (result) => {
           const destination = resolveVerifyingDestination(result);
           if (!destination) return false; // still pending, keep polling

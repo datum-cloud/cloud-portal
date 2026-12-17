@@ -4,8 +4,10 @@ import { env } from '@/utils/env/env.server';
 
 /**
  * - present: the session exists.
- * - gone: the API says, in so many words, that this session does not exist.
- * - unverifiable: the API answered but the portal cannot tell (401, 403, or a 404
+ * - gone: the API says this session does not exist, either with a NotFound for
+ *   it or by refusing the token (401). The token was just issued, and the API
+ *   refuses tokens whose sign-in session has ended.
+ * - unverifiable: the API answered but the portal cannot tell (403, or a 404
  *   that is not a NotFound for this session). Retrying will not help.
  * - unknown: no usable answer (timeout, network error, 5xx). Worth retrying later.
  */
@@ -48,7 +50,7 @@ async function isNotFoundStatusFor(response: Response, sid: string): Promise<boo
 /**
  * Asks the identity API whether the portal's own Zitadel session still exists.
  *
- * Only a 404 carrying the NotFound Status for this session reports 'gone'.
+ * A 401, or a 404 carrying the NotFound Status for this session, reports 'gone'.
  * This function never throws.
  */
 export async function checkOwnSession({
@@ -74,6 +76,12 @@ export async function checkOwnSession({
       return 'present';
     }
 
+    if (response.status === 401) {
+      discard(response);
+      logger.warn('[auth] Own-session check: the API refused the token');
+      return 'gone';
+    }
+
     if (response.status === 404) {
       if (await isNotFoundStatusFor(response, sid)) return 'gone';
     } else {
@@ -81,7 +89,7 @@ export async function checkOwnSession({
     }
 
     logger.warn('[auth] Own-session check was inconclusive', { status: response.status });
-    const answered = response.status === 401 || response.status === 403 || response.status === 404;
+    const answered = response.status === 403 || response.status === 404;
     return answered ? 'unverifiable' : 'unknown';
   } catch (error) {
     logger.warn('[auth] Own-session check failed', {

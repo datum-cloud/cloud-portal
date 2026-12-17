@@ -62,11 +62,15 @@ describe('checkOwnSession', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  test.each([401, 403])('reports unverifiable for a %i and logs the status', async (status) => {
-    await expect(check(respondWith(status))).resolves.toBe('unverifiable');
+  test('reports gone for a 401, since the API refuses tokens of ended sessions', async () => {
+    await expect(check(respondWith(401))).resolves.toBe('gone');
+  });
+
+  test('reports unverifiable for a 403 and logs the status', async () => {
+    await expect(check(respondWith(403))).resolves.toBe('unverifiable');
 
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(warn.mock.calls)).toContain(String(status));
+    expect(JSON.stringify(warn.mock.calls)).toContain('403');
     expect(JSON.stringify(warn.mock.calls)).not.toContain(ACCESS_TOKEN);
   });
 
