@@ -628,6 +628,130 @@ export type ComMiloapisBillingV1Alpha1BillingAccount = {
        */
       sku?: string;
     }>;
+    /**
+     * Services is what the account has, other than its usage: each Recurring
+     * or OneTime fee on its Offer, where it's supplied and when it renews, so
+     * customers can see it without reading the entitlement or the Offer. One
+     * taken off the Offer stays until the last period it's billed for ends.
+     * Cleared when the account has no published Offer.
+     */
+    services?: Array<{
+      /**
+       * Amount is the price of one, before discount, as a decimal string in
+       * currency (e.g. "2400.00"). The service is charged quantity times it,
+       * every interval for a Recurring one.
+       */
+      amount?: string;
+      /**
+       * BillingTiming is whether a Recurring service is billed at the start of
+       * each period or at its end. Empty for a OneTime one.
+       */
+      billingTiming?: 'InAdvance' | 'InArrears';
+      /**
+       * ChargeType is Recurring for a service charged every interval, or
+       * OneTime for one charged once.
+       */
+      chargeType: 'OneTime' | 'Recurring';
+      /**
+       * Currency is the ISO 4217 currency code of amount.
+       */
+      currency: string;
+      /**
+       * Description says what the service is for.
+       */
+      description?: string;
+      /**
+       * DiscountPercentage is the discount off amount, a whole number up to
+       * 100. Empty when it has none.
+       */
+      discountPercentage?: number;
+      /**
+       * DisplayName is what the service is called (e.g. "Colocation Rack"),
+       * without its location.
+       */
+      displayName?: string;
+      /**
+       * EndsAt is when the last period it's billed for ends, once it has an
+       * end.
+       */
+      endsAt?: string;
+      /**
+       * Interval is how often a Recurring service renews: monthly, quarterly
+       * or annual. Empty for a OneTime one.
+       */
+      interval?: 'monthly' | 'quarterly' | 'annual';
+      /**
+       * Key tells the service apart from the account's others. A changed
+       * service keeps it.
+       */
+      key: string;
+      /**
+       * LastBilledPeriod is the last period billed for it. Unset until its
+       * first invoice.
+       */
+      lastBilledPeriod?: {
+        /**
+         * End is when the next period starts.
+         */
+        end: string;
+        /**
+         * Start is when the period starts.
+         */
+        start: string;
+      };
+      /**
+       * Location is where the service is supplied. Unset for one that isn't
+       * at any one place.
+       */
+      location?: {
+        /**
+         * DisplayName is its city (e.g. "Dallas"), as invoices show it, or its
+         * name when it has none.
+         */
+        displayName: string;
+        /**
+         * Name is the metadata.name of the Milo Location (e.g. "us-central-1").
+         */
+        name: string;
+      };
+      /**
+       * NextRenewalAt is when its next period starts, or its first for one
+       * that hasn't started. Unset when it has no more.
+       */
+      nextRenewalAt?: string;
+      /**
+       * PricingUnit is what one of the quantity is (e.g. "rack"). Empty when
+       * the quantity is a count of the service.
+       */
+      pricingUnit?: string;
+      /**
+       * Quantity is how many of the service the account has.
+       */
+      quantity?: number;
+      /**
+       * ServicePeriod is when a OneTime service was, or will be, supplied,
+       * such as an install date. Unset when it's the day it's charged.
+       */
+      servicePeriod?: {
+        /**
+         * End is the last day of the period, as YYYY-MM-DD.
+         */
+        end: string;
+        /**
+         * Start is the first day of the period, as YYYY-MM-DD.
+         */
+        start: string;
+      };
+      /**
+       * ServiceRef is the platform service it belongs to (e.g.
+       * "colocation.datumapis.com"). Empty for one that isn't for any.
+       */
+      serviceRef?: string;
+      /**
+       * StartsAt is when the customer got a Recurring service, at midnight UTC.
+       */
+      startsAt?: string;
+    }>;
   };
 };
 

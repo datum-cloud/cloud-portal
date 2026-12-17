@@ -11,3 +11,4 @@ export { PastInvoicesCard } from './past-invoices-card';
 export { PaymentMethodsCard } from './payment-methods-card';
 export { PaymentTermsCard, PaymentTermsPrompt } from './payment-terms-card';
 export { PricingCard } from './pricing-card';
+export { ServicesCard } from './services-card';

@@ -1,4 +1,5 @@
 import type { ContractSummary, ScheduledCharge } from './contract';
+import { hasRenewingServices } from './services';
 import type { BillingAccount } from './types';
 import {
   buildBillingCycleWindows,
@@ -22,6 +23,8 @@ export interface NextInvoice {
    * say which: the account is invoiced on another day than they renew.
    */
   contractFees?: boolean;
+  /** Set when services are billed on it too. Billing works out which, and how much. */
+  services?: boolean;
 }
 
 /** The billing period the account is in and the invoice that ends it. */
@@ -45,6 +48,9 @@ export interface BillingPeriodSummary {
  * Once billing says when the account is invoiced, nothing goes out before
  * that date. A contract that renews on another day than the account is
  * invoiced on has no schedule of its own to show, only that its fees are due.
+ *
+ * An account with services renews each on its own date, so the invoice is said
+ * to have them and no more.
  */
 export function billingPeriodSummary(
   account: BillingAccount,
@@ -55,6 +61,20 @@ export function billingPeriodSummary(
   const terms = cycleTerms(account, at);
   const [current] = buildBillingCycleWindows(terms, at);
   const end = nextCycleStart(terms, at);
+
+  const start = new Date(current.startSec * 1000).toISOString();
+  if (account.status?.services?.length) {
+    return {
+      start,
+      end: end.toISOString(),
+      nextInvoice: {
+        date: end.toISOString(),
+        charges: [],
+        billsUsage: (account.status.prices ?? []).some((price) => price.chargeType === 'Usage'),
+        services: hasRenewingServices(account),
+      },
+    };
+  }
 
   const contractNext = contract?.upcomingInvoices[0];
   const scheduled = !!account.status?.invoiceSchedule;
@@ -71,7 +91,7 @@ export function billingPeriodSummary(
     Date.parse(contract.startsAt) < end.getTime();
 
   return {
-    start: new Date(current.startSec * 1000).toISOString(),
+    start,
     end: end.toISOString(),
     nextInvoice: useContract
       ? {

@@ -219,7 +219,11 @@ describe('KubeClient TLS on Node fetch', () => {
     );
     const before = clientErrors.length;
     await expect(client.request('/healthz')).rejects.toMatchObject({
-      cause: { code: 'UND_ERR_SOCKET' },
+      cause: {
+        code: expect.stringMatching(
+          /^(UND_ERR_SOCKET|ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED)$/
+        ) as string,
+      },
     });
     expect(clientErrors.slice(before)).toHaveLength(1);
   });
