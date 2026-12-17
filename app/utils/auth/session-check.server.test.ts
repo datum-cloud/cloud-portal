@@ -62,8 +62,8 @@ describe('checkOwnSession', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  test('reports gone for a 401, since the API refuses tokens of ended sessions', async () => {
-    await expect(check(respondWith(401))).resolves.toBe('gone');
+  test('reports refused for a 401, which the caller confirms before signing out', async () => {
+    await expect(check(respondWith(401))).resolves.toBe('refused');
   });
 
   test('reports unverifiable for a 403 and logs the status', async () => {

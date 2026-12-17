@@ -4,14 +4,15 @@ import { env } from '@/utils/env/env.server';
 
 /**
  * - present: the session exists.
- * - gone: the API says this session does not exist, either with a NotFound for
- *   it or by refusing the token (401). The token was just issued, and the API
- *   refuses tokens whose sign-in session has ended.
+ * - gone: the API says, in so many words, that this session does not exist.
+ * - refused: the API refused the token (401). It refuses tokens whose sign-in
+ *   session has ended, but also answers 401 when it cannot validate any token,
+ *   so the caller asks again before signing out.
  * - unverifiable: the API answered but the portal cannot tell (403, or a 404
  *   that is not a NotFound for this session). Retrying will not help.
  * - unknown: no usable answer (timeout, network error, 5xx). Worth retrying later.
  */
-export type OwnSessionState = 'present' | 'gone' | 'unverifiable' | 'unknown';
+export type OwnSessionState = 'present' | 'gone' | 'refused' | 'unverifiable' | 'unknown';
 
 export interface OwnSessionCheckInput {
   sub: string;
@@ -50,7 +51,8 @@ async function isNotFoundStatusFor(response: Response, sid: string): Promise<boo
 /**
  * Asks the identity API whether the portal's own Zitadel session still exists.
  *
- * A 401, or a 404 carrying the NotFound Status for this session, reports 'gone'.
+ * Only a 404 carrying the NotFound Status for this session reports 'gone'.
+ * A 401 reports 'refused'.
  * This function never throws.
  */
 export async function checkOwnSession({
@@ -79,7 +81,7 @@ export async function checkOwnSession({
     if (response.status === 401) {
       discard(response);
       logger.warn('[auth] Own-session check: the API refused the token');
-      return 'gone';
+      return 'refused';
     }
 
     if (response.status === 404) {

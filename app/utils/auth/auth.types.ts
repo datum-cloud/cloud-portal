@@ -35,6 +35,11 @@ export interface IAccessTokenSession {
   sidCheckPending?: boolean;
   /** Epoch ms before which an inconclusive check is not retried. Cleared with the mark. */
   sidCheckRetryAt?: number;
+  /**
+   * Set when the last check got a 401. A second 401 on the retry signs the
+   * user out; one alone may be the API failing to validate any token.
+   */
+  sidCheckRefused?: boolean;
 }
 
 /**

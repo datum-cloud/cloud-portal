@@ -21,7 +21,7 @@ vi.mock('@/modules/auth/strategies/zitadel.server', () => ({
 }));
 
 const checkOwnSession = vi.fn(
-  (_input: unknown): Promise<'present' | 'gone' | 'unknown' | 'unverifiable'> =>
+  (_input: unknown): Promise<'present' | 'gone' | 'refused' | 'unknown' | 'unverifiable'> =>
     Promise.resolve('present')
 );
 vi.mock('./session-check.server', () => ({
@@ -118,7 +118,7 @@ const validSession = (sidCheckPending = false) =>
 async function sessionIn(headers: Headers) {
   const raw = await sessionStorage.getSession(cookiePairs(headers));
   return raw.get(AUTH_COOKIE_KEYS.SESSION) as
-    { sidCheckPending?: boolean; sidCheckRetryAt?: number } | undefined;
+    { sidCheckPending?: boolean; sidCheckRetryAt?: number; sidCheckRefused?: boolean } | undefined;
 }
 
 function clearedCookieNames(headers: Headers): string[] {
@@ -252,6 +252,57 @@ describe('getValidSession own-session check after a refresh', () => {
       expect(late.session?.sidCheckPending).toBeFalsy();
       expect(late.session?.sidCheckRetryAt).toBeUndefined();
       expect((await sessionIn(late.headers))?.sidCheckRetryAt).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a refused token signs out only when the retry a minute later is refused too', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2030-01-01T00:00:00Z'));
+      checkOwnSession.mockResolvedValue('refused');
+      const cookie = [await expiredSession(), await refreshCookie('RT1', 'S1')].join('; ');
+
+      const first = await AuthService.getValidSession(cookie);
+
+      // One 401 can be the API failing to validate any token; keep the user.
+      expect(first.session).not.toBeNull();
+      expect(first.session?.sidCheckPending).toBe(true);
+      expect(first.session?.sidCheckRefused).toBe(true);
+      expect(first.session?.sidCheckRetryAt).toBe(Date.now() + 60_000);
+      expect(revokeToken).not.toHaveBeenCalled();
+
+      const nextCookie = [cookiePairs(first.headers), await refreshCookie('RT1', 'S1')].join('; ');
+      vi.setSystemTime(Date.now() + 61_000);
+      const second = await AuthService.getValidSession(nextCookie);
+
+      expect(checkOwnSession).toHaveBeenCalledTimes(2);
+      expect(second).toMatchObject({ session: null, signedOut: true });
+      expect(revokeToken).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a refused token followed by a found session clears both marks', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2030-01-01T00:00:00Z'));
+      checkOwnSession.mockResolvedValue('refused');
+      const cookie = [await expiredSession(), await refreshCookie('RT1', 'S1')].join('; ');
+      const first = await AuthService.getValidSession(cookie);
+
+      const nextCookie = [cookiePairs(first.headers), await refreshCookie('RT1', 'S1')].join('; ');
+      vi.setSystemTime(Date.now() + 61_000);
+      checkOwnSession.mockResolvedValue('present');
+      const second = await AuthService.getValidSession(nextCookie);
+
+      expect(second.session).not.toBeNull();
+      expect(second.session?.sidCheckPending).toBeFalsy();
+      expect(second.session?.sidCheckRefused).toBeUndefined();
+      expect((await sessionIn(second.headers))?.sidCheckRefused).toBeUndefined();
+      expect(revokeToken).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

@@ -697,6 +697,8 @@ export class AuthService {
    *
    * - present: clears the mark.
    * - unknown: keeps the user signed in and leaves the mark so it runs again.
+   * - refused (a 401): the first keeps the user and retries like unknown; a
+   *   second in a row signs out, since the API refuses tokens of ended sessions.
    * - gone (a definite 404): revokes the refresh token and clears the cookies.
    * - no sid known: nothing to check, result returned unchanged.
    */
@@ -727,8 +729,13 @@ export class AuthService {
           sub: session.sub,
         });
       }
-      if (!session.sidCheckPending) return unchanged;
-      const { sidCheckPending: _pending, sidCheckRetryAt: _retryAt, ...cleared } = session;
+      if (!session.sidCheckPending && !session.sidCheckRefused) return unchanged;
+      const {
+        sidCheckPending: _pending,
+        sidCheckRetryAt: _retryAt,
+        sidCheckRefused: _refused,
+        ...cleared
+      } = session;
       return {
         session: cleared,
         headers: await withSessionCookie(headers, cleared),
@@ -736,12 +743,15 @@ export class AuthService {
       };
     }
 
-    if (state === 'unknown') {
-      // No usable answer: keep the user, and ask again after a pause.
+    const firstRefusal = state === 'refused' && !session.sidCheckRefused;
+    if (state === 'unknown' || firstRefusal) {
+      // No usable answer, or a first 401 that a short API failure could also
+      // cause: keep the user, and ask again after a pause.
       const marked = {
         ...session,
         sidCheckPending: true,
         sidCheckRetryAt: Date.now() + OWN_SESSION_CHECK_RETRY_MS,
+        ...(firstRefusal ? { sidCheckRefused: true } : {}),
       };
       return {
         session: marked,
