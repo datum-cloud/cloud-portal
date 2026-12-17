@@ -3,6 +3,7 @@ import { toastApiError } from '@/components/error/toast-api-error';
 import { type ColumnDef, createActionsColumn, Table } from '@/components/table';
 import { useApp } from '@/providers/app.provider';
 import {
+  sessionExpiryStatus,
   UserActiveSession,
   useRevokeUserActiveSessionGql,
   useUserActiveSessionsGql,
@@ -34,6 +35,26 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     return data({ currentSession: null });
   }
 };
+
+/**
+ * What the Signed in until column shows for one session.
+ *
+ * `expiresAt` is when the device's sign-in ends: the identity provider reports
+ * the later of the session's own expiry and the end of its latest working
+ * refresh token. A session with no reported end shows "-".
+ */
+function SignedInUntilCell({ session }: { session: UserActiveSession }) {
+  const status = sessionExpiryStatus(session.expiresAt, new Date());
+  if (status.state === 'none') return <>-</>;
+  if (status.state === 'expired') {
+    return (
+      <Text size="xs" textColor="muted">
+        Expired
+      </Text>
+    );
+  }
+  return <DateTime date={status.at} />;
+}
 
 export default function AccountActiveSessionsPage() {
   const { user } = useApp();
@@ -134,6 +155,13 @@ export default function AccountActiveSessionsPage() {
         cell: ({ row }) => {
           return row.original.lastUpdatedAt ? <DateTime date={row.original.lastUpdatedAt} /> : '-';
         },
+      },
+      {
+        header: 'Signed in until',
+        id: 'expiresAt',
+        accessorKey: 'expiresAt',
+        meta: { className: 'min-w-[120px]' },
+        cell: ({ row }) => <SignedInUntilCell session={row.original} />,
       },
       createActionsColumn<UserActiveSession>([
         {
