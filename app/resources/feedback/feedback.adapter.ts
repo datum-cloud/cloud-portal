@@ -8,12 +8,8 @@ import {
   type FeedbackPost,
   type FeedbackSecurityReport,
   type FeedbackSubmission,
-  type FollowReason,
   type PostState,
-  type SecurityReportPhase,
   type SubmissionContext,
-  type SubmissionKind,
-  type SubmissionPhase,
 } from './feedback.schema';
 import type {
   ComMiloapisFeedbackV1Alpha1Post,
@@ -66,10 +62,10 @@ export function toPost(raw: ComMiloapisFeedbackV1Alpha1Post): FeedbackPost {
 export function toSubmission(raw: ComMiloapisFeedbackV1Alpha1Submission): FeedbackSubmission {
   return {
     name: raw.metadata?.name ?? '',
-    kind: (raw.spec?.kind as SubmissionKind | undefined) ?? 'other',
+    kind: raw.spec?.kind ?? 'other',
     title: raw.spec?.title ?? '',
     body: raw.spec?.body ?? '',
-    phase: (raw.status?.phase as SubmissionPhase | undefined) ?? 'PendingReview',
+    phase: raw.status?.phase ?? 'PendingReview',
     reason: raw.status?.reason || undefined,
     postName: raw.status?.postRef?.name || undefined,
     createdAt: date(raw.metadata?.creationTimestamp),
@@ -79,7 +75,7 @@ export function toSubmission(raw: ComMiloapisFeedbackV1Alpha1Submission): Feedba
 export function toFollow(raw: ComMiloapisFeedbackV1Alpha1Subscription): FeedbackFollow {
   return {
     postName: raw.spec?.postRef?.name ?? '',
-    reason: (raw.spec?.reason as FollowReason | undefined) || undefined,
+    reason: raw.spec?.reason || undefined,
     createdAt: date(raw.metadata?.creationTimestamp),
   };
 }
@@ -95,11 +91,11 @@ export function toSecurityReport(
   return {
     name: raw.metadata?.name ?? '',
     title: raw.spec?.title ?? '',
-    phase: (raw.status?.phase as SecurityReportPhase | undefined) ?? 'Received',
+    phase: raw.status?.phase ?? 'Received',
     severity: raw.status?.severity || undefined,
     reason: raw.status?.reason || undefined,
     timeline: (raw.status?.timeline ?? []).map((entry) => ({
-      phase: entry.phase as SecurityReportPhase,
+      phase: entry.phase,
       at: new Date(entry.at),
       note: entry.note || undefined,
     })),
