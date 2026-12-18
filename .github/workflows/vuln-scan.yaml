@@ -18,4 +18,4 @@ concurrency:
 
 jobs:
   vuln-scan:
-    uses: datum-cloud/actions/.github/workflows/vuln-scan.yaml@6233062db273e2d6143565d5c410ed4172ccb132 # v1.32.0
+    uses: datum-cloud/actions/.github/workflows/vuln-scan.yaml@a6e77ee138a9f856beb51e4377e1221d183c3586 # v1.34.0

@@ -402,7 +402,7 @@ jobs:
       contents: read
       packages: write
       attestations: write
-    uses: datum-cloud/actions/.github/workflows/publish-docker.yaml@6233062db273e2d6143565d5c410ed4172ccb132 # v1.32.0
+    uses: datum-cloud/actions/.github/workflows/publish-docker.yaml@a6e77ee138a9f856beb51e4377e1221d183c3586 # v1.34.0
     with:
       image-name: cloud-portal
     # The Sentry token goes in only as a BuildKit secret, which the Dockerfile
@@ -423,7 +423,7 @@ jobs:
       id-token: write
       contents: read
       packages: write
-    uses: datum-cloud/actions/.github/workflows/publish-kustomize-bundle.yaml@6233062db273e2d6143565d5c410ed4172ccb132 # v1.32.0
+    uses: datum-cloud/actions/.github/workflows/publish-kustomize-bundle.yaml@a6e77ee138a9f856beb51e4377e1221d183c3586 # v1.34.0
     with:
       bundle-name: ghcr.io/datum-cloud/cloud-portal-kustomize
       bundle-path: config
