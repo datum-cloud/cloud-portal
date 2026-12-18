@@ -270,12 +270,21 @@ describe('feedback', () => {
         status: { title: PROBES.title, state, votes: { total } },
       });
 
+      /** Reads the lists again, as happens once they go stale. */
+      const refetchLists = (qc: QueryClient) =>
+        cy.then(() => qc.invalidateQueries({ queryKey: feedbackKeys.lists() }));
+
       it('keeps your vote while the service still gives the old total', () => {
         cy.intercept('POST', '**/votes*', { statusCode: 201, body: {} }).as('vote');
         cy.intercept('GET', '**/posts?*', { body: { items: [served(40)] } }).as('list');
-        mountIn(<PostList />);
+        const qc = seeded();
+        mountIn(<PostList />, qc);
         rows().eq(0).find(VOTE).should('contain.text', '40').click();
         cy.wait('@vote');
+        rows().eq(0).find(VOTE).should('have.text', '41');
+        // The vote reads its own post again, not every post in the list.
+        cy.get('@list.all').should('have.length', 0);
+        refetchLists(qc);
         cy.wait('@list');
         // Only the served post is left, so the refetch is what is on screen.
         rows().should('have.length', 1);
@@ -285,8 +294,11 @@ describe('feedback', () => {
       it('does not add it twice once the service has counted it', () => {
         cy.intercept('POST', '**/votes*', { statusCode: 201, body: {} });
         cy.intercept('GET', '**/posts?*', { body: { items: [served(41)] } }).as('list');
-        mountIn(<PostList />);
+        const qc = seeded();
+        mountIn(<PostList />, qc);
         rows().eq(0).find(VOTE).click();
+        rows().eq(0).find(VOTE).should('have.text', '41');
+        refetchLists(qc);
         cy.wait('@list');
         rows().should('have.length', 1);
         rows().eq(0).find(VOTE).should('have.text', '41');
@@ -296,14 +308,16 @@ describe('feedback', () => {
         cy.intercept('POST', '**/votes*', { statusCode: 201, body: {} });
         cy.intercept('GET', '**/posts?*', { body: { items: [served(40)] } }).as('list');
         cy.intercept('GET', `**/posts/${PROBES.name}`, { body: served(40) }).as('post');
+        const qc = seeded((qc) => qc.setQueryData(feedbackKeys.post(PROBES.name), PROBES));
         mountIn(
           <>
             <RoadmapBoard />
             <PostDetail postName={PROBES.name} />
           </>,
-          seeded((qc) => qc.setQueryData(feedbackKeys.post(PROBES.name), PROBES))
+          qc
         );
         cy.get('article').parent().find(VOTE).should('contain.text', 'Vote · 40').click();
+        refetchLists(qc);
         cy.wait('@list');
         cy.wait('@post');
         cy.contains(WILDCARDS.title).should('not.exist');
@@ -542,6 +556,48 @@ describe('feedback', () => {
       cy.wait('@search');
       cy.contains('Already asked for?').should('not.exist');
       cy.contains('button', 'Send').should('not.be.disabled');
+    });
+
+    it('keeps what you wrote and attached when it is closed by accident', () => {
+      cy.intercept('POST', '**/resourcesearchqueries*', { body: { status: { results: [] } } });
+      open();
+      box().type('Wildcard hostnames would save me a lot of setup.');
+      cy.contains('[role="radio"]', 'Problem').click();
+      cy.get('[data-e2e="feedback-form"] [data-e2e="feedback-attachment-input"]').selectFile(
+        { fileName: 'notes.txt', contents: Cypress.Buffer.from('boom') },
+        { force: true }
+      );
+      cy.get('[data-e2e="feedback-form"] [data-e2e="feedback-attachment"]').should(
+        'have.length',
+        1
+      );
+      cy.get('body').type('{esc}');
+      cy.get('[data-e2e="feedback-form"]').should('not.exist');
+      cy.get('[data-e2e="feedback-open"]').click();
+      box().should('have.value', 'Wildcard hostnames would save me a lot of setup.');
+      cy.contains('[role="radio"]', 'Problem').should('have.attr', 'aria-checked', 'true');
+      cy.get('[data-e2e="feedback-form"] [data-e2e="feedback-attachment"]')
+        .should('have.length', 1)
+        .and('contain.text', 'notes.txt');
+    });
+
+    it('sends once when Ctrl+Enter is pressed again while it is sending', () => {
+      cy.intercept('POST', '**/resourcesearchqueries*', { body: { status: { results: [] } } });
+      cy.intercept('POST', '**/submissions*', {
+        statusCode: 201,
+        body: { metadata: { name: 'sub-1' } },
+        delay: 800,
+      }).as('submit');
+      open();
+      box().type('Wildcard hostnames would save me a lot of setup.{ctrl+enter}');
+      cy.get('[data-e2e="feedback-form"] button[type="submit"]').should('be.disabled');
+      box().type('{ctrl+enter}{ctrl+enter}');
+      cy.wait('@submit');
+      cy.contains("Thanks, we've got it");
+      cy.get('@submit.all').should('have.length', 1);
+      // Sent, so the next one starts blank.
+      cy.contains('button', 'Send another').click();
+      box().should('have.value', '');
     });
 
     const FORM = '[data-e2e="feedback-form"]';

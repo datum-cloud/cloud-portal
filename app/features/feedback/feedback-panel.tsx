@@ -27,7 +27,17 @@ import { Tooltip } from '@datum-cloud/datum-ui/tooltip';
 import { Text } from '@datum-cloud/datum-ui/typography';
 import { cn } from '@datum-cloud/datum-ui/utils';
 import { CircleCheck, MessageSquarePlus } from 'lucide-react';
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import { Link } from 'react-router';
 import { z } from 'zod';
 
@@ -70,7 +80,21 @@ export function FeedbackPanelProvider({ children }: { children: ReactNode }) {
 export function FeedbackHeaderButton() {
   const { isOpen, setOpen } = useFeedbackPanel();
   const [sent, setSent] = useState(false);
+  // The form goes when the popover closes; what was written stays here, so
+  // pressing Esc or clicking away doesn't lose it.
+  const [body, setBody] = useState('');
+  const [kind, setKind] = useState<SubmissionKind>('idea');
+  const files = useState<File[]>([]);
+  const setFiles = files[1];
   if (!env.public.feedbackEnabled) return null;
+
+  const draft: Draft = { body, setBody, kind, setKind, files };
+  const onSent = () => {
+    setSent(true);
+    setBody('');
+    setKind('idea');
+    setFiles([]);
+  };
 
   const close = () => setOpen(false);
   return (
@@ -102,7 +126,7 @@ export function FeedbackHeaderButton() {
         {sent ? (
           <SentMessage onClose={close} onAnother={() => setSent(false)} />
         ) : (
-          <Composer onSent={() => setSent(true)} onClose={close} />
+          <Composer draft={draft} onSent={onSent} onClose={close} />
         )}
       </PopoverContent>
     </Popover>
@@ -143,16 +167,43 @@ const composerSchema = z.object({
     .max(SUBMISSION_BODY_MAX, `Keep it under ${SUBMISSION_BODY_MAX} characters`),
 });
 
-function Composer({ onSent, onClose }: { onSent: () => void; onClose: () => void }) {
+/** What has been written so far, kept while the form is closed. */
+interface Draft {
+  body: string;
+  setBody: (body: string) => void;
+  kind: SubmissionKind;
+  setKind: (kind: SubmissionKind) => void;
+  files: [File[], Dispatch<SetStateAction<File[]>>];
+}
+
+/** Copies the box into the draft as it is typed. */
+function KeepDraft({ onChange }: { onChange: (body: string) => void }) {
+  const body = (Form.useWatch('body') as string | undefined) ?? '';
+  useEffect(() => onChange(body), [body, onChange]);
+  return null;
+}
+
+function Composer({
+  draft: { body: draftBody, setBody, kind, setKind, files },
+  onSent,
+  onClose,
+}: {
+  draft: Draft;
+  onSent: () => void;
+  onClose: () => void;
+}) {
   const { organization, project } = useApp();
-  const [kind, setKind] = useState<SubmissionKind>('idea');
-  const attachments = useAttachments();
+  const attachments = useAttachments(files);
+  // What the box held when the form opened; typing changes the draft, not this.
+  const [defaultValues] = useState(() => ({ body: draftBody }));
   const createSubmission = useCreateFeedbackSubmission({
     onSuccess: onSent,
     onError: (error) => toastApiError(error, { title: 'Feedback' }),
   });
 
   const handleSubmit = ({ body }: z.infer<typeof composerSchema>) => {
+    // Ctrl+Enter submits even while the Send button is disabled.
+    if (createSubmission.isPending) return;
     createSubmission.mutate({
       // Staff write the public title when they accept feedback, so the form
       // doesn't ask for one.
@@ -168,7 +219,12 @@ function Composer({ onSent, onClose }: { onSent: () => void; onClose: () => void
   };
 
   return (
-    <Form.Root schema={composerSchema} onSubmit={handleSubmit} className="flex flex-col">
+    <Form.Root
+      schema={composerSchema}
+      defaultValues={defaultValues}
+      onSubmit={handleSubmit}
+      className="flex flex-col">
+      <KeepDraft onChange={setBody} />
       <div className="space-y-3 p-4">
         <div role="radiogroup" aria-label="What is it?" className="flex gap-1.5">
           {SUBMISSION_KINDS.map((value) => (

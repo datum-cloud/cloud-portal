@@ -1,16 +1,20 @@
 import { ATTACHMENTS_MAX, ATTACHMENT_ACCEPT, attachmentProblem } from '@/resources/feedback';
 import { Text } from '@datum-cloud/datum-ui/typography';
 import { FileText, ImageIcon, Paperclip, X } from 'lucide-react';
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 const sizeLabel = (bytes: number) =>
   bytes < 1024 * 1024
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
-/** The files picked for one form, and why the last one picked was refused. */
-export function useAttachments() {
-  const [files, setFiles] = useState<File[]>([]);
+/**
+ * The files picked for one form, and why the last one picked was refused.
+ * Pass `store` to keep the files somewhere that outlives the form.
+ */
+export function useAttachments(store?: [File[], Dispatch<SetStateAction<File[]>>]) {
+  const own = useState<File[]>([]);
+  const [files, setFiles] = store ?? own;
   const [problem, setProblem] = useState<string>();
 
   const add = useCallback(
@@ -24,16 +28,19 @@ export function useAttachments() {
       );
       setFiles((current) => [...current, ...good].slice(0, ATTACHMENTS_MAX));
     },
-    [files.length]
+    [files.length, setFiles]
   );
-  const remove = useCallback((file: File) => {
-    setProblem(undefined);
-    setFiles((current) => current.filter((other) => other !== file));
-  }, []);
+  const remove = useCallback(
+    (file: File) => {
+      setProblem(undefined);
+      setFiles((current) => current.filter((other) => other !== file));
+    },
+    [setFiles]
+  );
   const clear = useCallback(() => {
     setProblem(undefined);
     setFiles([]);
-  }, []);
+  }, [setFiles]);
 
   return { files, problem, add, remove, clear };
 }

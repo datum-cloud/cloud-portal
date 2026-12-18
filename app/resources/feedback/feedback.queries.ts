@@ -169,9 +169,9 @@ export function useSetFeedbackVote(
       void queryClient.invalidateQueries({ queryKey: feedbackKeys.votes() });
       // A vote follows the post, and the post's total changes.
       void queryClient.invalidateQueries({ queryKey: feedbackKeys.follows() });
+      // The lists already have the new total, and reading one again means
+      // reading every post's body, so only the post itself is read again.
       void queryClient.invalidateQueries({ queryKey: feedbackKeys.post(variables.postName) });
-      // Only an open post takes votes, so the long list of shipped ones can stay.
-      void queryClient.invalidateQueries({ queryKey: feedbackKeys.posts('open') });
       options?.onSettled?.(data, error, variables, ...rest);
     },
   });
