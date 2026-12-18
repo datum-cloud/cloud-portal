@@ -6,7 +6,6 @@ import {
   CreditsCard,
   CurrentPeriodCard,
   billingPeriodSummary,
-  contractSummary,
   creditsSummary,
   type BillingDetailsValues,
   type CreditGrant,
@@ -71,11 +70,7 @@ export default function OrgBillingOverviewPage() {
     { group: 'billing.miloapis.com', namespace, scope: 'org' }
   );
 
-  const contract = useMemo(() => contractSummary(account, renderedAt), [account, renderedAt]);
-  const period = useMemo(
-    () => billingPeriodSummary(account, contract, renderedAt),
-    [account, contract, renderedAt]
-  );
+  const period = useMemo(() => billingPeriodSummary(account, renderedAt), [account, renderedAt]);
 
   const credits = useMemo(
     () => creditsSummary(creditGrants, accountName),

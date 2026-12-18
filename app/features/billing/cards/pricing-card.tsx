@@ -1,4 +1,3 @@
-import { DateTime } from '@/components/date-time';
 import { formatDiscountPercentage } from '@/features/billing/discounts';
 import type {
   FeePrice,
@@ -33,13 +32,6 @@ const HEADER_DIVIDERS = '[&_th:not(:last-child)]:border-r [&_th]:border-border';
 
 /** How many prices a long list shows before "Show all", with search above it. */
 const ITEMS_SHOWN = 8;
-
-/** A fee's end date. Contract dates are midnight UTC, so they're shown in UTC. */
-function UtcDate({ date }: { date: string }) {
-  return (
-    <DateTime date={date} variant="absolute" format="MMMM d, yyyy" timezone="UTC" tooltip={false} />
-  );
-}
 
 function Discount({ percentage }: { percentage: number }) {
   if (percentage <= 0) return <Text textColor="muted">—</Text>;
@@ -119,16 +111,8 @@ function FeeCells({ fee }: { fee: FeePrice }) {
       <TableCell className="py-3 align-top text-sm whitespace-normal">
         <div className="flex flex-col">
           <span>{fee.label}</span>
-          {fee.details.map((detail, index) => (
-            <Muted key={detail}>
-              {detail}
-              {/* The end date belongs with how long the fee runs. */}
-              {fee.endsAt && index === fee.details.length - 1 ? (
-                <>
-                  , until <UtcDate date={fee.endsAt} />
-                </>
-              ) : null}
-            </Muted>
+          {fee.details.map((detail) => (
+            <Muted key={detail}>{detail}</Muted>
           ))}
         </div>
       </TableCell>
@@ -177,7 +161,7 @@ export interface PricingCardProps {
 
 /**
  * Billing's "Pricing" section: one list of everything the account is charged
- * for, whether a contract fee, a plan fee or a usage rate, with each one's
+ * for, whether a fee or a usage rate, with each one's
  * discount. A long list can be searched and shows its first prices with the
  * rest a click away. Read-only; staff set prices.
  */
