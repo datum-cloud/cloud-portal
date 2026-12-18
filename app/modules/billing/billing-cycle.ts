@@ -18,20 +18,13 @@ export interface BillingCycleWindow {
 
 /**
  * What a billing account's cycles need from it: its payment terms, and the
- * invoice schedule and contract billing publishes on its status.
+ * invoice schedule billing publishes on its status.
  */
 export interface BillingCycleAccount {
   spec?: { paymentTerms?: PaymentTermsInput };
   status?: {
-    contract?: BillingCycleContract;
     invoiceSchedule?: { day: number; periodStart: string; nextInvoiceDate: string };
   };
-}
-
-interface BillingCycleContract {
-  startsAt: string;
-  billingDayOfMonth: number;
-  term?: { phase: string; endsAt: string; stopsAt?: string };
 }
 
 const FREQUENCY_MONTHS: Record<InvoiceFrequency, number> = {
@@ -40,23 +33,14 @@ const FREQUENCY_MONTHS: Record<InvoiceFrequency, number> = {
   Annual: 12,
 };
 
-/** When the contract stopped, or is set to; undefined for one that carries on. */
-export function contractStopsAt(contract: BillingCycleContract): number | undefined {
-  const { term } = contract;
-  const at = Date.parse((term?.phase === 'Stopped' ? term.endsAt : term?.stopsAt) ?? '');
-  return Number.isNaN(at) ? undefined : at;
-}
-
 /**
  * The terms an account's billing cycles follow. Once billing builds its
- * invoices, that's its invoice schedule. Until then it's its payment terms,
- * except that a contract bills monthly on its own day from its start until
- * it stops. Mirrors billing's `usagereport.AccountCycles`, so the portal, Patch and `datumctl
- * billing` agree on cycles.
+ * invoices, that's its invoice schedule. Until then it's its payment terms.
+ * Mirrors billing's `usagereport.AccountCycles`, so the portal, Patch and
+ * `datumctl billing` agree on cycles.
  */
 export function cycleTerms(
-  account: BillingCycleAccount | null | undefined,
-  now = new Date()
+  account: BillingCycleAccount | null | undefined
 ): PaymentTermsInput | undefined {
   const terms = account?.spec?.paymentTerms;
   const schedule = account?.status?.invoiceSchedule;
@@ -67,18 +51,12 @@ export function cycleTerms(
       period: { start: schedule.periodStart, end: schedule.nextInvoiceDate },
     };
   }
-  const contract = account?.status?.contract;
-  if (!contract) return terms;
-  const startsAt = Date.parse(contract.startsAt);
-  if (Number.isNaN(startsAt) || now.getTime() < startsAt) return terms;
-  const stopsAt = contractStopsAt(contract);
-  if (stopsAt !== undefined && now.getTime() >= stopsAt) return terms;
-  return { ...terms, invoiceFrequency: 'Monthly', invoiceDayOfMonth: contract.billingDayOfMonth };
+  return terms;
 }
 
 /**
- * The invoice day in a month, clamped to the month's length: payment terms
- * allow days 1–28, but a contract can bill on the 29th to 31st.
+ * The invoice day in a month, clamped to the month's length, for a day
+ * past the end of a shorter month.
  */
 function anchorDate(year: number, month: number, day: number): Date {
   const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();

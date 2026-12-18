@@ -4,8 +4,7 @@
  *
  * Customers can't read the account's BillingEntitlement or its Offer, so
  * billing copies each service onto `BillingAccount.status.services`, with
- * where it's supplied and its own dates. It takes the place of
- * `status.contract`, which is only read where billing doesn't list services.
+ * where it's supplied and its own dates.
  */
 import { planFee } from './pricing';
 import type { BillingAccount } from './types';

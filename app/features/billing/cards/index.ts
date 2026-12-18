@@ -3,7 +3,6 @@ export {
   billingDetailsSchema,
   type BillingDetailsValues,
 } from './billing-details-card';
-export { ContractCard } from './contract-card';
 export { CreditsCard } from './credits-card';
 export { CurrentPeriodCard } from './current-period-card';
 export { DiscountsCard } from './discounts-card';

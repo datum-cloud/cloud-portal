@@ -4,11 +4,9 @@
  * Customers can't read the account's Offer or its ServicePricings, so billing
  * copies every pricing in the Offer's published snapshot onto
  * `BillingAccount.status.prices`, as it copies discounts onto
- * `status.discounts` and the contract onto `status.contract`. The page lists
- * them together with the contract's fees, as one list of what the customer
+ * `status.discounts`. The page lists them as one list of what the customer
  * pays.
  */
-import type { ContractFee, ContractSummary } from './contract';
 import { formatCurrencyAmount } from './payment-terms';
 import type { BillingAccount } from './types';
 
@@ -44,7 +42,7 @@ export interface UsagePrice {
   discountPercentage: number;
 }
 
-/** A fixed fee, from the account's contract or its plan, ready to render. */
+/** A fixed fee on the account's plan, ready to render. */
 export interface FeePrice {
   kind: 'fee';
   name: string;
@@ -52,11 +50,9 @@ export interface FeePrice {
   chargeType: 'OneTime' | 'Recurring';
   /** What it charges: "$5,000" or "$1,000 / month". */
   amount: string;
-  /** How it's made up and how long it runs: "4 × $300 / port", "For 8 months". */
+  /** How it's made up: "4 × $300 / port". */
   details: string[];
-  /** When a fee with renewals stops, as billing published it. */
-  endsAt?: string;
-  /** "One-time", "Billed in advance" or "Billed in arrears"; unset when billing doesn't say. */
+  /** "One-time"; unset for a recurring fee. */
   timing?: string;
   discountPercentage: number;
 }
@@ -273,7 +269,7 @@ type Fee = Pick<
   | 'discountPercentage'
 >;
 
-/** A fee on the account's plan that isn't part of a contract. */
+/** A fee on the account's plan. */
 export function planFee(price: Fee): FeePrice {
   const chargeType = price.chargeType === 'OneTime' ? 'OneTime' : 'Recurring';
   const quantity = price.quantity && price.quantity > 1 ? price.quantity : 1;
@@ -298,46 +294,14 @@ export function planFee(price: Fee): FeePrice {
   };
 }
 
-/** A contract fee, with the details billing publishes on the contract. */
-function contractFee(fee: ContractFee, discountPercentage: number): FeePrice {
-  return {
-    kind: 'fee',
-    name: fee.name,
-    label: fee.label,
-    chargeType: fee.chargeType,
-    amount: fee.amount,
-    details: [fee.quantity, fee.renewals].filter((d): d is string => Boolean(d)),
-    ...(fee.endsAt ? { endsAt: fee.endsAt } : {}),
-    timing: fee.chargeType === 'OneTime' ? 'One-time' : fee.billing,
-    discountPercentage,
-  };
-}
-
 /**
- * Everything the account is charged for, in one list however it's billed:
- * the contract's fees first, in billing's order, then any other fees on the
- * plan, then the usage rates sorted by service and label so a service's
- * meters sit together. Undefined when there is nothing to list (no published
- * Offer and no contract).
- *
- * Fees and rates come from `status.prices` and the contract from
- * `status.contract`; a contract fee takes its discount from the matching
- * price.
+ * Everything the account is charged for: its fees, then the usage rates
+ * sorted by service and label so a service's meters sit together. Undefined
+ * when there is nothing to list (no published Offer).
  */
-export function priceList(
-  account: BillingAccount | undefined,
-  contract?: ContractSummary
-): PriceItem[] | undefined {
+export function priceList(account: BillingAccount | undefined): PriceItem[] | undefined {
   const prices = account?.status?.prices ?? [];
-  const discountByName = new Map(prices.map((p) => [p.name, p.discountPercentage ?? 0]));
-  const contractFees = (contract?.fees ?? []).map((fee) =>
-    contractFee(fee, discountByName.get(fee.name) ?? 0)
-  );
-  const inContract = new Set(contractFees.map((fee) => fee.name));
-
-  const planFees = prices
-    .filter((p) => p.chargeType !== 'Usage' && !inContract.has(p.name))
-    .map(planFee);
+  const fees = prices.filter((p) => p.chargeType !== 'Usage').map(planFee);
   const usage = prices
     .filter((p) => p.chargeType === 'Usage')
     .map(usagePrice)
@@ -346,6 +310,6 @@ export function priceList(
         (a.serviceRef ?? '').localeCompare(b.serviceRef ?? '') || a.label.localeCompare(b.label)
     );
 
-  const items: PriceItem[] = [...contractFees, ...planFees, ...usage];
+  const items: PriceItem[] = [...fees, ...usage];
   return items.length > 0 ? items : undefined;
 }

@@ -1,4 +1,3 @@
-import { contractSummary } from './contract';
 import { formatPricingUnit, priceList, type FeePrice, type UsagePrice } from './pricing';
 import type { BillingAccount } from './types';
 import { describe, expect, it } from 'vitest';
@@ -6,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 type Status = NonNullable<BillingAccount['status']>;
 type Prices = NonNullable<Status['prices']>;
 
-function account(prices: Prices | undefined, contract?: Status['contract']): BillingAccount {
-  return { status: { prices, ...(contract ? { contract } : {}) } };
+function account(prices: Prices | undefined): BillingAccount {
+  return { status: { prices } };
 }
 
 /** The list split by kind, for tests that look at one or the other. */
@@ -27,9 +26,9 @@ describe('priceList', () => {
     expect(priceList(account([]))).toBeUndefined();
   });
 
-  it("lists the contract's fees first, with their details and discounts, then plan fees and usage", () => {
-    const acct = account(
-      [
+  it('lists the fees first, then the usage rates', () => {
+    const items = priceList(
+      account([
         {
           name: 'alb-requests-v1',
           displayName: 'ALB Requests',
@@ -45,71 +44,8 @@ describe('priceList', () => {
           interval: 'monthly',
           currency: 'USD',
           amount: '500',
-        },
-        {
-          name: 'server-v1',
-          displayName: 'Dedicated server',
-          chargeType: 'Recurring',
-          interval: 'monthly',
-          currency: 'USD',
-          amount: '1000',
           discountPercentage: 10,
         },
-      ],
-      {
-        startsAt: '2026-11-12T00:00:00Z',
-        billingDayOfMonth: 12,
-        usageBilled: true,
-        fees: [
-          {
-            name: 'server-v1',
-            displayName: 'Dedicated server',
-            chargeType: 'Recurring',
-            interval: 'monthly',
-            currency: 'USD',
-            amount: '1000',
-            quantity: 1,
-            pricingUnit: 'server',
-            billingTiming: 'InArrears',
-            periods: 8,
-            endsAt: '2027-07-12T00:00:00Z',
-          },
-          {
-            name: 'setup-v1',
-            displayName: 'Setup',
-            chargeType: 'OneTime',
-            currency: 'USD',
-            amount: '2500',
-          },
-        ],
-      }
-    );
-    const items = priceList(acct, contractSummary(acct, Date.parse('2026-11-20T00:00:00Z')));
-    expect(items?.map((item) => item.label)).toEqual([
-      'Dedicated server',
-      'Setup',
-      'Support',
-      'ALB Requests',
-    ]);
-    expect(items?.[0]).toEqual({
-      kind: 'fee',
-      name: 'server-v1',
-      label: 'Dedicated server',
-      chargeType: 'Recurring',
-      amount: '$1,000 / month',
-      details: ['1 × $1,000 / server', 'For 8 months'],
-      endsAt: '2027-07-12T00:00:00Z',
-      timing: 'Billed in arrears',
-      discountPercentage: 10,
-    });
-    expect(items?.[1]).toMatchObject({ amount: '$2,500', timing: 'One-time', details: [] });
-  });
-
-  it("lists a contract's fees even before billing publishes prices", () => {
-    const acct = account(undefined, {
-      startsAt: '2026-11-12T00:00:00Z',
-      billingDayOfMonth: 12,
-      fees: [
         {
           name: 'setup-v1',
           displayName: 'Setup',
@@ -117,9 +53,11 @@ describe('priceList', () => {
           currency: 'USD',
           amount: '2500',
         },
-      ],
-    });
-    expect(priceList(acct, contractSummary(acct, 0))?.map((item) => item.label)).toEqual(['Setup']);
+      ])
+    );
+    expect(items?.map((item) => item.label)).toEqual(['Support', 'Setup', 'ALB Requests']);
+    expect(items?.[0]).toMatchObject({ amount: '$500 / month', discountPercentage: 10 });
+    expect(items?.[1]).toMatchObject({ amount: '$2,500', timing: 'One-time', details: [] });
   });
 
   // Formats follow the public pricing page (datum.net/pricing).

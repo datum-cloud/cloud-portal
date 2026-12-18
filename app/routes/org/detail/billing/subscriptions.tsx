@@ -1,12 +1,10 @@
 import type { OrgBillingContext } from './layout';
 import {
   BillingSection,
-  ContractCard,
   DiscountsCard,
   PricingCard,
   ServicesCard,
   accountDiscounts,
-  contractSummary,
   priceList,
   serviceGroups,
   summarizeDiscounts,
@@ -32,19 +30,13 @@ export default function OrgBillingSubscriptionsPage() {
   const { orgId, account, renderedAt } = useOutletContext<OrgBillingContext>();
 
   const services = useMemo(() => serviceGroups(account, renderedAt), [account, renderedAt]);
-  // Services say what the contract did, so it's only shown without them:
-  // billing that doesn't list services yet.
-  const contract = useMemo(
-    () => (services ? undefined : contractSummary(account, renderedAt)),
-    [services, account, renderedAt]
-  );
-  // One list of what the account pays: the contract's fees, any other plan
-  // fees and the usage rates. Services have their prices with them.
+  // One list of what the account pays. Services have their prices with
+  // them, so only usage rates are listed beside them.
   const prices = useMemo(() => {
-    const all = priceList(account, contract);
+    const all = priceList(account);
     const listed = services ? all?.filter((price) => price.kind === 'usage') : all;
     return listed?.length ? listed : undefined;
-  }, [services, account, contract]);
+  }, [services, account]);
   // Billing releases before `status.prices` only publish discounts.
   const pricesPublished = (account.status?.prices?.length ?? 0) > 0;
   const discounts = useMemo(() => accountDiscounts(account), [account]);
@@ -58,7 +50,7 @@ export default function OrgBillingSubscriptionsPage() {
     </Link>
   );
 
-  if (!services && !contract && !prices && !showDiscounts) {
+  if (!services && !prices && !showDiscounts) {
     return (
       <div data-e2e="billing-no-pricing">
         <EmptyContent
@@ -79,10 +71,6 @@ export default function OrgBillingSubscriptionsPage() {
           <ServicesCard groups={services} />
         </BillingSection>
       ) : null}
-
-      {/* The contract card carries its own title, so it needs no section
-          heading. */}
-      {contract ? <ContractCard contract={contract} /> : null}
 
       {prices ? (
         <BillingSection

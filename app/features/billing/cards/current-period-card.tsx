@@ -1,6 +1,5 @@
 import { DateTime } from '@/components/date-time';
 import type { BillingPeriodSummary } from '@/features/billing/billing-period';
-import { chargeNames } from '@/features/billing/contract';
 import { SpendValue } from '@/features/usage/components/spend-value';
 import type { UsageSpend } from '@/modules/billing/usage.types';
 import { Card, CardContent, CardFooter } from '@datum-cloud/datum-ui/card';
@@ -90,29 +89,8 @@ export const CurrentPeriodCard = ({
           <Text as="span" size="sm" weight="medium" className="tabular-nums">
             {nextInvoice.services
               ? `Your services${nextInvoice.billsUsage ? ' plus usage' : ''}`
-              : nextInvoice.contractFees
-                ? `Contract fees${nextInvoice.billsUsage ? ' plus usage' : ''}`
-                : nextInvoice.total
-                  ? `${nextInvoice.total}${nextInvoice.billsUsage ? ' plus usage' : ''}`
-                  : "This period's usage"}
+              : "This period's usage"}
           </Text>
-          {nextInvoice.charges.length > 0 ? (
-            // However many fees are on it, one line: the first two and how
-            // many more, with the full list on hover.
-            <Text
-              as="span"
-              size="xs"
-              textColor="muted"
-              className="truncate"
-              title={nextInvoice.charges.map((charge) => charge.label).join(', ')}>
-              {chargeNames(nextInvoice.charges)}
-            </Text>
-          ) : null}
-          {nextInvoice.dueDate ? (
-            <Text as="span" size="xs" textColor="muted">
-              Due <PeriodDate date={nextInvoice.dueDate} />
-            </Text>
-          ) : null}
         </div>
       </CardContent>
       <CardFooter bordered className="text-muted-foreground bg-background py-3 text-xs">

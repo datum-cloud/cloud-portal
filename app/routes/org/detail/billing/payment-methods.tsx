@@ -135,7 +135,7 @@ export default function OrgBillingPaymentMethodsPage() {
     stripeConfigsQuery.data?.[0]?.spec?.publishableKey ?? initialPublishableKey;
 
   const contactInfo = account.spec?.contactInfo;
-  const paymentTerms = paymentTermsSummary(account, renderedAt);
+  const paymentTerms = paymentTermsSummary(account);
   const paymentTermsApplication = useMemo(
     () => latestApplication(applications, accountName),
     [applications, accountName]
