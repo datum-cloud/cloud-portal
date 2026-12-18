@@ -1,4 +1,5 @@
 import {
+  looksSimilar,
   ownedName,
   similarQuery,
   toFollow,
@@ -69,9 +70,12 @@ const SIMILAR_SEARCH = 10;
 
 export const feedbackKeys = {
   all: ['feedback'] as const,
-  posts: (scope: PostScope) => [...feedbackKeys.all, 'posts', scope] as const,
-  post: (name: string) => [...feedbackKeys.all, 'post', name] as const,
-  similar: (query: string) => [...feedbackKeys.all, 'similar', query] as const,
+  lists: () => [...feedbackKeys.all, 'posts'] as const,
+  posts: (scope: PostScope) => [...feedbackKeys.lists(), scope] as const,
+  details: () => [...feedbackKeys.all, 'post'] as const,
+  post: (name: string) => [...feedbackKeys.details(), name] as const,
+  similarTo: () => [...feedbackKeys.all, 'similar'] as const,
+  similar: (query: string) => [...feedbackKeys.similarTo(), query] as const,
   votes: () => [...feedbackKeys.all, 'votes'] as const,
   follows: () => [...feedbackKeys.all, 'follows'] as const,
   submissions: () => [...feedbackKeys.all, 'submissions'] as const,
@@ -177,12 +181,15 @@ export function createFeedbackService() {
     },
 
     /**
-     * The posts that look like a draft, best first: the open ones, which the
-     * person could vote for instead, and any that already shipped. Closed
-     * posts are left out.
+     * The posts that are about the same thing as a draft, best first: the
+     * open ones, which the person could vote for instead, and any that
+     * already shipped. Closed posts are left out, and so is anything search
+     * returned that only shares a stray word with the draft.
      */
     async similarPosts(title: string, body: string): Promise<FeedbackPost[]> {
-      const names = await service.searchPostNames(similarQuery(title, body));
+      const query = similarQuery(title, body);
+      if (!query) return [];
+      const names = await service.searchPostNames(query);
       const found = await Promise.all(
         names.map((name) =>
           service.getPost(name).catch((error: unknown) => {
@@ -191,8 +198,10 @@ export function createFeedbackService() {
           })
         )
       );
+      const draft = `${title} ${body}`;
       return found
         .filter((post): post is FeedbackPost => post !== undefined && post.state !== 'closed')
+        .filter((post) => looksSimilar(draft, post.title))
         .slice(0, SIMILAR_LIMIT);
     },
 

@@ -1,4 +1,7 @@
 import {
+  deriveSubmissionTitle,
+  looksSimilar,
+  toExcerpt,
   ownedName,
   similarQuery,
   toFollow,
@@ -246,11 +249,85 @@ describe('toSecurityReport', () => {
 });
 
 describe('similarQuery', () => {
-  it('joins the title with the start of the body on single spaces', () => {
-    expect(similarQuery(' Wildcard  hostnames ', 'on\nload   balancers')).toBe(
-      'Wildcard hostnames on load balancers'
+  it('searches for what the draft is about, not its filler words', () => {
+    expect(
+      similarQuery(
+        'Record Terms of Service acceptance at sign-up and ask again on new revisions',
+        ''
+      )
+    ).toBe('record terms service acceptance sign-up ask revisions');
+    expect(similarQuery('I would like wildcard hostnames', 'on my load   balancers please')).toBe(
+      'wildcard hostnames load balancers'
     );
-    expect(similarQuery('T', 'x'.repeat(500))).toBe(`T ${'x'.repeat(200)}`);
+  });
+
+  it('uses only the start of a long body, and a few keywords', () => {
+    expect(similarQuery('Probes', `${'x'.repeat(250)} zebra`)).not.toContain('zebra');
+    const many = Array.from({ length: 30 }, (_, i) => `word${i}x`).join(' ');
+    expect(similarQuery(many, '').split(' ')).toHaveLength(12);
+  });
+
+  it('has nothing to search for when the draft says nothing yet', () => {
+    expect(similarQuery('I would like to', 'be able to')).toBe('');
+  });
+});
+
+describe('looksSimilar', () => {
+  const draft = 'Record Terms of Service acceptance at sign-up and ask again on new revisions';
+
+  it('refuses a post that shares one stray word, whatever search thought of it', () => {
+    // What search returned for this draft on staging, where no post covers it.
+    expect(looksSimilar(draft, 'Enable AI Edge from DNS Record')).toBe(false);
+    expect(looksSimilar(draft, 'Publish @datum-cloud/datum-ui Storybook')).toBe(false);
+    expect(looksSimilar(draft, 'Custom contracts and invoicing for business customers')).toBe(
+      false
+    );
+    expect(looksSimilar(draft, 'Global Server Load Balancing (GSLB) for Traffic Management')).toBe(
+      false
+    );
+  });
+
+  it('accepts a post about the same thing, however it is worded', () => {
+    expect(looksSimilar(draft, 'Record acceptance of the Terms of Service')).toBe(true);
+    expect(
+      looksSimilar(
+        'The load balancer status does not say what it is waiting for when it is not ready',
+        "Load balancer status doesn't say what it's waiting for"
+      )
+    ).toBe(true);
+    expect(
+      looksSimilar('wildcard hostnames on a load balancer', 'Wildcard hostnames on ALBs')
+    ).toBe(true);
+    expect(
+      looksSimilar(
+        'I would like custom contracts and invoices for my business',
+        'Custom contracts and invoicing for business customers'
+      )
+    ).toBe(true);
+    expect(
+      looksSimilar(
+        'Instance health and readiness probes so traffic only reaches ready instances',
+        'Instance health & readiness probes'
+      )
+    ).toBe(true);
+  });
+
+  it('refuses a neighbour that shares only the product name', () => {
+    expect(
+      looksSimilar('wildcard hostnames on a load balancer', 'Custom Hostnames on Gateways')
+    ).toBe(false);
+    expect(
+      looksSimilar(
+        'Load balancer status should say what it is waiting for',
+        'Instance health & readiness probes'
+      )
+    ).toBe(false);
+  });
+
+  it('matches a one-word draft on that word', () => {
+    expect(looksSimilar('Wildcards', 'Wildcard hostnames on ALBs')).toBe(true);
+    expect(looksSimilar('Wildcards', 'Custom hostnames')).toBe(false);
+    expect(looksSimilar('I would like to', 'Custom hostnames')).toBe(false);
   });
 });
 
@@ -278,5 +355,42 @@ describe('input schemas', () => {
     expect(
       createSecurityReportSchema.safeParse({ ...report, affected: 'x'.repeat(201) }).success
     ).toBe(false);
+  });
+});
+
+describe('deriveSubmissionTitle', () => {
+  it('uses the first line that says something', () => {
+    expect(deriveSubmissionTitle('\n  Status   is vague \nMore detail here.')).toBe(
+      'Status is vague'
+    );
+  });
+
+  it('cuts a long first line at a word', () => {
+    const title = deriveSubmissionTitle(`${'word '.repeat(40)}end`);
+    expect(title.length).toBeLessThanOrEqual(81);
+    expect(title.endsWith('word…')).toBe(true);
+  });
+
+  it('cuts one long word where it has to', () => {
+    expect(deriveSubmissionTitle('x'.repeat(300))).toBe(`${'x'.repeat(80)}…`);
+  });
+});
+
+describe('toExcerpt', () => {
+  it('drops the heading an issue template opens with', () => {
+    expect(toExcerpt('High-Level Summary This expands the platform.')).toBe(
+      'This expands the platform.'
+    );
+    expect(toExcerpt('User value: Traffic only reaches ready instances.')).toBe(
+      'Traffic only reaches ready instances.'
+    );
+    expect(toExcerpt('Summary\nOrdered egress picks the first shard.')).toBe(
+      'Ordered egress picks the first shard.'
+    );
+  });
+
+  it('leaves ordinary text alone', () => {
+    expect(toExcerpt('Summarize   my usage by region.')).toBe('Summarize my usage by region.');
+    expect(toExcerpt('')).toBe('');
   });
 });

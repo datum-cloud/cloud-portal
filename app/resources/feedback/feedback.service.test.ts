@@ -158,29 +158,42 @@ describe('feedbackService', () => {
     });
   });
 
-  it('offers similar posts best first, without closed or missing ones', async () => {
+  it('offers similar posts best first, without closed, missing or unrelated ones', async () => {
+    const titles: Record<string, string> = {
+      'closed.x.1': 'Wildcard hostnames, closed',
+      'open.x.1': 'Wildcard hostnames on load balancers',
+      'gone.x.1': 'Wildcard hostnames, gone',
+      'shipped.x.1': 'Wildcard hostnames on ALBs',
+      // Search returns its best guesses; this one shares a single word.
+      'open.x.2': 'Custom hostnames on gateways',
+      'open.x.3': 'Wildcard certificates for hostnames',
+    };
     sdk.search.mockResolvedValue({
       data: {
         status: {
-          results: [
-            'closed.x.1',
-            'open.x.1',
-            'gone.x.1',
-            'shipped.x.1',
-            'open.x.2',
-            'open.x.3',
-          ].map((name) => ({ resource: { metadata: { name } } })),
+          results: Object.keys(titles).map((name) => ({ resource: { metadata: { name } } })),
         },
       },
     });
     sdk.readPost.mockImplementation(({ path }: { path: { name: string } }) => {
       if (path.name.startsWith('gone')) return Promise.reject(new FakeNotFound());
       const state = path.name.split('.')[0] === 'open' ? 'planning' : path.name.split('.')[0];
-      return Promise.resolve(post(path.name, state));
+      return Promise.resolve({
+        data: { metadata: { name: path.name }, status: { title: titles[path.name], state } },
+      });
     });
-    const similar = await createFeedbackService().similarPosts('Wildcard hostnames', 'on LBs');
-    expect(similar.map((p) => p.name)).toEqual(['open.x.1', 'shipped.x.1', 'open.x.2']);
-    expect(sdk.search.mock.calls[0][0].body.spec.query).toBe('Wildcard hostnames on LBs');
+    const similar = await createFeedbackService().similarPosts(
+      'I would like wildcard hostnames',
+      'on my load balancers'
+    );
+    expect(similar.map((p) => p.name)).toEqual(['open.x.1', 'shipped.x.1', 'open.x.3']);
+    // The query is the draft's keywords, not its sentence.
+    expect(sdk.search.mock.calls[0][0].body.spec.query).toBe('wildcard hostnames load balancers');
+  });
+
+  it('does not search for a draft that says nothing yet', async () => {
+    expect(await createFeedbackService().similarPosts('I would like to', '')).toEqual([]);
+    expect(sdk.search).not.toHaveBeenCalled();
   });
 
   it('fails the similar posts when a post cannot be read for another reason', async () => {
@@ -188,7 +201,9 @@ describe('feedbackService', () => {
       data: { status: { results: [{ resource: { metadata: { name: 'a.b.1' } } }] } },
     });
     sdk.readPost.mockRejectedValue(new Error('boom'));
-    await expect(createFeedbackService().similarPosts('T', 'B')).rejects.toThrow('boom');
+    await expect(createFeedbackService().similarPosts('Wildcard hostnames', 'B')).rejects.toThrow(
+      'boom'
+    );
   });
 
   it('votes once: a second vote is not an error, any other failure is', async () => {

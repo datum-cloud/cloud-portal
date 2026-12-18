@@ -35,6 +35,15 @@ export default [
     // Invitation
     route('invitation/:invitationId/accept', 'routes/invitation/index.tsx'),
 
+    // Feedback: the roadmap, the person's own feedback and security reports
+    route('feedback', 'routes/feedback/layout.tsx', [
+      index('routes/feedback/index.tsx'),
+      route('requests', 'routes/feedback/requests.tsx'),
+      route('posts/:postName', 'routes/feedback/post.tsx'),
+      route('mine', 'routes/feedback/mine.tsx'),
+      route('security', 'routes/feedback/security.tsx'),
+    ]),
+
     // Account
     route('account', 'routes/account/layout.tsx', [
       index('routes/account/index.tsx'),

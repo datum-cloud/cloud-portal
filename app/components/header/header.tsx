@@ -5,6 +5,7 @@ import { LogoIcon } from '@/components/logo/logo-icon';
 import { MobileMenu } from '@/components/mobile-menu';
 import { NotificationDropdown } from '@/components/notification';
 import { WatchConnectionIndicator } from '@/components/watch-connection-indicator';
+import { FeedbackHeaderButton } from '@/features/feedback';
 import { helpScoutAPI } from '@/modules/helpscout';
 import type { Organization } from '@/resources/organizations';
 import type { Project } from '@/resources/projects';
@@ -81,6 +82,8 @@ export const Header = ({
                   <Icon icon={LifeBuoy} className="text-icon-header size-4" />
                 </Button>
               </Tooltip>
+
+              <FeedbackHeaderButton />
 
               <Tooltip message="Docs">
                 <Link
