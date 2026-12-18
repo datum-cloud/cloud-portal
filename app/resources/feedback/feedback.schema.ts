@@ -89,6 +89,12 @@ export interface FeedbackFollow {
   createdAt?: Date;
 }
 
+/** The person's feedback settings. */
+export interface FeedbackProfile {
+  /** The daily digest email. On unless they turned it off. */
+  digestEmails: boolean;
+}
+
 export type SecurityReportPhase =
   'Received' | 'Triaged' | 'Fixing' | 'Fixed' | 'Disclosed' | 'NotApplicable' | 'Duplicate';
 

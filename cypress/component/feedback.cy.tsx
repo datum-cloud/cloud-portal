@@ -2,6 +2,7 @@ import { UserDropdown } from '@/components/header/user-dropdown';
 import {
   FeedbackHeaderButton,
   FeedbackPanelProvider,
+  FeedbackSettings,
   MyFeedback,
   PostDetail,
   PostList,
@@ -746,6 +747,73 @@ describe('feedback', () => {
       cy.then(() => {
         (env.public as { feedbackEnabled: boolean }).feedbackEnabled = true;
       });
+    });
+  });
+
+  describe('FeedbackSettings', () => {
+    const profileUrl = '**/feedbackprofiles/u1';
+    const settings = (digestEmails = true) =>
+      seeded((qc) => qc.setQueryData(feedbackKeys.profile(), { digestEmails }));
+    const emails = () => cy.contains('[data-e2e="notification-settings-card"]', 'Feedback Emails');
+
+    it('turns the digest email off, changing nothing else on the profile', () => {
+      cy.intercept('PATCH', profileUrl, { body: { spec: { digestEmails: false } } }).as('patch');
+      mountIn(<FeedbackSettings />, settings());
+      emails().find('[role="checkbox"]').should('have.attr', 'aria-checked', 'true').click();
+      emails().contains('button', 'Save').click();
+      cy.wait('@patch').then(({ request }) => {
+        expect(request.headers['content-type']).to.contain('application/merge-patch+json');
+        expect(request.body).to.deep.equal({ spec: { digestEmails: false } });
+      });
+      cy.contains('Feedback emails saved');
+      emails().find('[role="checkbox"]').should('have.attr', 'aria-checked', 'false');
+      cy.screenshot('feedback-settings', { capture: 'viewport' });
+    });
+
+    it('makes the profile the first time someone saves', () => {
+      cy.intercept('PATCH', profileUrl, { statusCode: 404, body: {} }).as('patch');
+      cy.intercept('POST', '**/feedbackprofiles*', {
+        statusCode: 201,
+        body: { spec: { digestEmails: false } },
+      }).as('create');
+      mountIn(<FeedbackSettings />, settings());
+      emails().find('[role="checkbox"]').click();
+      emails().contains('button', 'Save').click();
+      cy.wait('@patch');
+      cy.wait('@create')
+        .its('request.body')
+        .should('deep.include', { kind: 'FeedbackProfile', metadata: { name: 'u1' } })
+        .its('spec')
+        .should('deep.equal', { digestEmails: false });
+      cy.contains('Feedback emails saved');
+    });
+
+    it('lists followed posts and lets you stop following one, with an undo', () => {
+      cy.intercept('DELETE', `**/subscriptions/${WILDCARDS.name}.u1`, { body: {} }).as('unfollow');
+      cy.intercept('GET', '**/subscriptions?*', { body: { items: [] } }).as('follows');
+      cy.intercept('POST', '**/subscriptions*', { statusCode: 201, body: {} }).as('follow');
+      mountIn(<FeedbackSettings />, settings());
+      cy.get('[data-e2e="feedback-followed-posts"]')
+        .contains('a', WILDCARDS.title)
+        .should('have.attr', 'href', `/feedback/posts/${WILDCARDS.name}`);
+      cy.get('[data-e2e="feedback-unfollow"]').click();
+      cy.wait('@unfollow');
+      cy.contains(`Unfollowed ${WILDCARDS.title}`);
+      cy.contains('Your vote stays.');
+      cy.contains('[data-sonner-toast] button', 'Undo').click();
+      cy.wait('@follow')
+        .its('request.body.spec')
+        .should('deep.equal', { postRef: { name: WILDCARDS.name }, reason: 'voted' });
+    });
+
+    it("says what didn't load instead of showing a setting", () => {
+      mountIn(
+        <FeedbackSettings />,
+        seeded((qc) => qc.removeQueries({ queryKey: feedbackKeys.follows() }))
+      );
+      cy.contains("Couldn't load your feedback email setting");
+      cy.contains("couldn't load the posts you follow");
+      cy.get('[role="checkbox"]').should('not.exist');
     });
   });
 

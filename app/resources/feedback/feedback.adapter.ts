@@ -6,12 +6,15 @@ import {
   type DeliveryStage,
   type FeedbackFollow,
   type FeedbackPost,
+  type FeedbackProfile,
   type FeedbackSecurityReport,
+  type FollowReason,
   type FeedbackSubmission,
   type PostState,
   type SubmissionContext,
 } from './feedback.schema';
 import type {
+  ComMiloapisFeedbackV1Alpha1FeedbackProfile,
   ComMiloapisFeedbackV1Alpha1Post,
   ComMiloapisFeedbackV1Alpha1SecurityReport,
   ComMiloapisFeedbackV1Alpha1Submission,
@@ -80,6 +83,11 @@ export function toFollow(raw: ComMiloapisFeedbackV1Alpha1Subscription): Feedback
   };
 }
 
+/** Settings from a profile; someone without one has the defaults. */
+export function toProfile(raw?: ComMiloapisFeedbackV1Alpha1FeedbackProfile): FeedbackProfile {
+  return { digestEmails: raw?.spec?.digestEmails !== false };
+}
+
 /** The names of the posts the person has voted for. */
 export function toVotedPostNames(votes: ComMiloapisFeedbackV1Alpha1Vote[]): string[] {
   return votes.map((vote) => vote.spec?.postRef?.name ?? '').filter(Boolean);
@@ -130,13 +138,30 @@ export function toVotePayload(
 
 export function toFollowPayload(
   postName: string,
-  userId: string
+  userId: string,
+  reason: FollowReason = 'manual'
 ): Unsaved<ComMiloapisFeedbackV1Alpha1Subscription> {
   return {
     apiVersion: API_VERSION,
     kind: 'Subscription',
     metadata: { name: ownedName(postName, userId) },
-    spec: { postRef: { name: postName }, reason: 'manual' },
+    spec: { postRef: { name: postName }, reason },
+  };
+}
+
+/**
+ * A new profile with the digest on or off. It is named after the person, and
+ * Milo sets who it belongs to.
+ */
+export function toProfilePayload(
+  userId: string,
+  digestEmails: boolean
+): Unsaved<ComMiloapisFeedbackV1Alpha1FeedbackProfile> {
+  return {
+    apiVersion: API_VERSION,
+    kind: 'FeedbackProfile',
+    metadata: { name: userId },
+    spec: { digestEmails },
   };
 }
 
