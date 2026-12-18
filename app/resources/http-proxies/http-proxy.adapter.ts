@@ -431,9 +431,15 @@ export async function generateHtpasswd(
 }
 
 /**
- * Build a SecurityPolicy body targeting the Gateway backing the HTTP proxy.
+ * Build a SecurityPolicy body targeting the HTTPRoute backing the HTTP proxy.
  * Policy name matches the proxy name for 1:1 lifecycle.
  * The basicAuth.users field references the Secret `{httpProxyName}-basic-auth`.
+ *
+ * The target is the route, never the Gateway: the certificate solver serves
+ * `/.well-known/acme-challenge/<token>` on that Gateway, and a Gateway-targeted
+ * policy answers the challenge with a 401, so the hostname certificate never
+ * issues. Every rule of the load balancer is on this route, so the password
+ * still guards the whole load balancer.
  */
 export function toSecurityPolicyPayload(httpProxyName: string): object {
   return {
@@ -446,7 +452,7 @@ export function toSecurityPolicyPayload(httpProxyName: string): object {
       targetRefs: [
         {
           group: 'gateway.networking.k8s.io',
-          kind: 'Gateway',
+          kind: 'HTTPRoute',
           name: httpProxyName,
         },
       ],
