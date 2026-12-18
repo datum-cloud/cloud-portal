@@ -32,6 +32,12 @@ export function createFraudStatusRoutes({
     const refreshBeforeRead = c.req.query('refresh') !== '0';
     const access = await loadUser(session.sub!, cookieHeader, { refreshBeforeRead });
 
+    if ('error' in access && access.error === 'unauthenticated') {
+      // The API refuses this session's token. The waiting pages sign out on a
+      // 401 instead of polling until the next token refresh.
+      return c.json({ error: 'unauthenticated' as const }, 401);
+    }
+
     if ('error' in access) {
       // Unreadable user (404/403 during propagation, or an upstream failure).
       // Deliberately NOT 'email-unverified': /verify-email would hold them here

@@ -99,7 +99,7 @@ describe('serviceGroups', () => {
 
 describe('the next invoice of an account with services', () => {
   const next = (services: Service[], usage?: boolean) =>
-    billingPeriodSummary(account(services, usage), undefined, NOW).nextInvoice;
+    billingPeriodSummary(account(services, usage), NOW).nextInvoice;
 
   it('has them, and usage when the account is billed for it', () => {
     expect(next([rack('a')])).toMatchObject({

@@ -55,7 +55,8 @@ function toUserActiveSession(node: ExtendedSession): UserActiveSession {
 /**
  * GraphQL-backed service for user active sessions.
  *
- * Uses the gateway's local `sessions` query and `deleteSession` mutation.
+ * Uses the gateway's local `sessions` query and its `deleteSession` and
+ * `deleteOtherSessions` mutations.
  * The user-scoped GqlScope tells the gateway which user-scoped milo path to
  * proxy through, so milo enforces session ownership.
  */
@@ -114,6 +115,42 @@ export function createUserGqlService() {
         });
       } catch (error) {
         logger.error(`${SERVICE_NAME}.revokeSession failed`, error as Error);
+        throw mapApiError(error);
+      }
+    },
+
+    /**
+     * Ends every session of the user except `keepSessionId` and returns how
+     * many ended. When some deletes fail the gateway still runs the rest and
+     * fails with SESSION_DELETE_FAILED; read the counts with
+     * otherSessionsSignOutCounts.
+     */
+    async deleteOtherSessions(userId: string, keepSessionId: string): Promise<number> {
+      const startTime = Date.now();
+
+      try {
+        const data = await runGqlMutation(
+          'DeleteOtherSessions',
+          { deleteOtherSessions: [{ keepSessionID: keepSessionId }] },
+          {
+            type: 'user',
+            userId,
+          }
+        );
+
+        const deleted = data?.deleteOtherSessions;
+        if (typeof deleted !== 'number') {
+          throw new Error('Failed to sign out other sessions');
+        }
+
+        logger.service(SERVICE_NAME, 'deleteOtherSessions', {
+          input: { userId, keepSessionId },
+          duration: Date.now() - startTime,
+        });
+
+        return deleted;
+      } catch (error) {
+        logger.error(`${SERVICE_NAME}.deleteOtherSessions failed`, error as Error);
         throw mapApiError(error);
       }
     },

@@ -1,6 +1,8 @@
 import {
   fetchFraudStatus,
   resolveVerifyingDestination,
+  SIGNED_OUT_AFTER_MS,
+  SignedOutError,
   startStatusPoll,
   VERIFYING_POLL_MS,
 } from './status-poll';
@@ -98,6 +100,67 @@ describe('startStatusPoll', () => {
     expect(onResult).toHaveBeenCalledTimes(1);
   });
 
+  it('reports a sign-out once 401s have lasted a minute, then stops', async () => {
+    const fetchStatus = vi
+      .fn<(signal: AbortSignal) => Promise<FraudPollResult | null>>()
+      .mockRejectedValue(new SignedOutError());
+    const onResult = vi.fn(() => true);
+    const onSignedOut = vi.fn();
+
+    startStatusPoll({ fetchStatus, onResult, onSignedOut, delayMs: () => 4_000 });
+    await vi.advanceTimersByTimeAsync(SIGNED_OUT_AFTER_MS - 4_000);
+    expect(onSignedOut).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(8_000);
+    const calls = fetchStatus.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(onSignedOut).toHaveBeenCalledTimes(1);
+    expect(fetchStatus).toHaveBeenCalledTimes(calls);
+    expect(onResult).not.toHaveBeenCalled();
+  });
+
+  it('rides out a short run of 401s', async () => {
+    const fetchStatus = vi
+      .fn<(signal: AbortSignal) => Promise<FraudPollResult | null>>()
+      .mockRejectedValueOnce(new SignedOutError())
+      .mockRejectedValueOnce(new SignedOutError())
+      .mockResolvedValue(PENDING);
+    const onSignedOut = vi.fn();
+
+    const stop = startStatusPoll({
+      fetchStatus,
+      onResult: () => false,
+      onSignedOut,
+      delayMs: () => 4_000,
+    });
+    await vi.advanceTimersByTimeAsync(SIGNED_OUT_AFTER_MS * 2);
+    stop();
+
+    expect(onSignedOut).not.toHaveBeenCalled();
+  });
+
+  it('starts the minute again after any other answer', async () => {
+    const refused = new SignedOutError();
+    const fetchStatus = vi
+      .fn<(signal: AbortSignal) => Promise<FraudPollResult | null>>()
+      .mockImplementation(() => Promise.reject(refused));
+    const onSignedOut = vi.fn();
+
+    const stop = startStatusPoll({
+      fetchStatus,
+      onResult: () => false,
+      onSignedOut,
+      delayMs: () => 4_000,
+    });
+    await vi.advanceTimersByTimeAsync(SIGNED_OUT_AFTER_MS - 8_000);
+    fetchStatus.mockResolvedValueOnce(null);
+    await vi.advanceTimersByTimeAsync(SIGNED_OUT_AFTER_MS - 8_000);
+    stop();
+
+    expect(onSignedOut).not.toHaveBeenCalled();
+  });
+
   it('on stop, aborts the in-flight request and neither reports nor reschedules', async () => {
     const { fetchStatus } = slowFetch(ACCEPTED, 10_000);
     const onResult = vi.fn(() => true);
@@ -151,6 +214,17 @@ describe('fetchFraudStatus', () => {
       credentials: 'include',
       signal,
     });
+  });
+
+  it('throws SignedOutError for a 401 so the poll stops', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('{}', { status: 401 })))
+    );
+
+    await expect(fetchFraudStatus(new AbortController().signal)).rejects.toBeInstanceOf(
+      SignedOutError
+    );
   });
 
   it('returns null for a non-2xx response so the poll retries', async () => {

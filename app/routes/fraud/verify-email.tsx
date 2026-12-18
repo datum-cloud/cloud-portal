@@ -67,6 +67,9 @@ export default function VerifyEmailPage() {
       // previous one has settled, so a slow response cannot stack requests.
       startStatusPoll({
         fetchStatus: (signal) => fetchFraudStatus(signal, STATUS_URL),
+        // The session was ended elsewhere, so waiting cannot finish. Log out
+        // so the user lands on sign-in instead of a spinner.
+        onSignedOut: () => window.location.replace(paths.auth.logOut),
         onResult: (result) => {
           // Anything other than "still waiting on the address" means it is
           // proven. Where to go next is deliberately NOT decided here:

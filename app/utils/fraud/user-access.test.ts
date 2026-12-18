@@ -2,7 +2,7 @@ import type { UserAccessDeps } from './user-access';
 import { getUserWithAccessRetry, loadUserOncePerRequest } from './user-access';
 import { getRequestContext, withRequestContext } from '@/modules/axios/request-context';
 import type { User } from '@/resources/users';
-import { AuthorizationError } from '@/utils/errors';
+import { AuthenticationError, AuthorizationError } from '@/utils/errors';
 import { describe, expect, it, vi } from 'vitest';
 
 /**
@@ -60,6 +60,19 @@ describe('getUserWithAccessRetry', () => {
     expect(result).toEqual({
       user: { sub: 'user-1', platformAccess: 'Approved', emailVerified: false },
     });
+  });
+});
+
+describe('getUserWithAccessRetry refused token', () => {
+  it('reports a 401 as unauthenticated without spending the refresh token', async () => {
+    const { spies, deps } = buildDeps({
+      getUser: vi.fn(() => Promise.reject(new AuthenticationError('Unauthorized'))),
+    });
+
+    const result = await getUserWithAccessRetry('user-1', 'cookie=value', { deps });
+
+    expect(result).toEqual({ error: 'unauthenticated' });
+    expect(spies.refreshTokens).not.toHaveBeenCalled();
   });
 });
 

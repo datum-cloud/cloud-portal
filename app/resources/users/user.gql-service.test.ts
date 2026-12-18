@@ -3,11 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const runGqlQuery =
   vi.fn<(name: string, request: { sessions: unknown[] }, scope: unknown) => Promise<unknown>>();
+const runGqlMutation =
+  vi.fn<(name: string, request: Record<string, unknown[]>, scope: unknown) => Promise<unknown>>();
 
 vi.mock('@/modules/graphql/client', () => ({
   runGqlQuery: (name: string, request: { sessions: unknown[] }, scope: unknown) =>
     runGqlQuery(name, request, scope),
-  runGqlMutation: vi.fn(),
+  runGqlMutation: (name: string, request: Record<string, unknown[]>, scope: unknown) =>
+    runGqlMutation(name, request, scope),
 }));
 
 vi.mock('@/utils/errors/error-mapper', () => ({
@@ -28,6 +31,7 @@ vi.mock('@/modules/logger', () => ({
 
 beforeEach(() => {
   runGqlQuery.mockReset();
+  runGqlMutation.mockReset();
 });
 
 describe('createUserGqlService().listSessions', () => {
@@ -61,5 +65,36 @@ describe('createUserGqlService().listSessions', () => {
 
     expect(session.name).toBe('123');
     expect(session.userAgent?.formatted).toBe('Chrome (macOS)');
+  });
+});
+
+describe('createUserGqlService().deleteOtherSessions', () => {
+  it('keeps the given session and returns how many ended', async () => {
+    runGqlMutation.mockResolvedValue({ deleteOtherSessions: 3 });
+
+    const deleted = await createUserGqlService().deleteOtherSessions('user-1', 'current');
+
+    const [name, request, scope] = runGqlMutation.mock.calls[0];
+    expect(name).toBe('DeleteOtherSessions');
+    expect(request.deleteOtherSessions).toEqual([{ keepSessionID: 'current' }]);
+    expect(scope).toEqual({ type: 'user', userId: 'user-1' });
+    expect(deleted).toBe(3);
+  });
+
+  it('treats an answer without a count as a failure', async () => {
+    runGqlMutation.mockResolvedValue(null);
+
+    await expect(createUserGqlService().deleteOtherSessions('user-1', 'current')).rejects.toThrow(
+      'Failed to sign out other sessions'
+    );
+  });
+
+  it('passes gateway errors on', async () => {
+    const failure = new Error('Failed to delete 1 of 3 sessions');
+    runGqlMutation.mockRejectedValue(failure);
+
+    await expect(createUserGqlService().deleteOtherSessions('user-1', 'current')).rejects.toBe(
+      failure
+    );
   });
 });

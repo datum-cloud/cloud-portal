@@ -42,6 +42,16 @@ export interface Query {
    * selector so milo returns only live sessions (not expired, not idle).
    * The default (false) returns every session, expired ones included, which
    * staff tooling relies on for audit.
+   *
+   * When recentOnly is true, the request adds a status.recent=true field
+   * selector so only sessions inside the identity provider's recent window
+   * are returned (14 days by default, measured from the session's creation
+   * date). It combines with userID and activeOnly. The default (false)
+   * applies no recency filter. Unlike the other modes, a failed upstream
+   * list with recentOnly is not hidden as an empty list: the query fails
+   * with SESSIONS_LIST_FAILED, carrying the upstream HTTP status in the
+   * error extensions when there is one (an older milo answers 400 for the
+   * unknown selector).
    */
   sessions: ExtendedSession[];
   __typename: 'Query';
@@ -156,6 +166,15 @@ export interface Mutation {
   /** partially update the specified Organization */
   patchResourcemanagerMiloapisComV1alpha1Organization?: com_miloapis_resourcemanager_v1alpha1_Organization;
   deleteSession: Scalars['Boolean'];
+  /**
+   * Deletes every session of the caller except keepSessionID and returns how
+   * many were deleted. keepSessionID must be one of the caller's own sessions;
+   * otherwise nothing is deleted and the call fails with BAD_USER_INPUT.
+   * Sessions created more than 90 days ago are left alone. If some deletes
+   * fail the rest still run, then the call fails with SESSION_DELETE_FAILED
+   * and the deleted and failed counts in the error extensions.
+   */
+  deleteOtherSessions: Scalars['Int'];
   __typename: 'Mutation';
 }
 
@@ -720,6 +739,8 @@ export interface ExtendedSession {
   fingerprintID?: Scalars['String'];
   createdAt: Scalars['String'];
   lastUpdatedAt?: Scalars['String'];
+  /** When the identity provider will end this session (RFC 3339). Null when the provider reports no expiry. */
+  expiresAt?: Scalars['String'];
   userAgent?: ParsedUserAgent;
   location?: GeoLocation;
   __typename: 'ExtendedSession';
@@ -838,10 +859,24 @@ export interface QueryRequest {
    * selector so milo returns only live sessions (not expired, not idle).
    * The default (false) returns every session, expired ones included, which
    * staff tooling relies on for audit.
+   *
+   * When recentOnly is true, the request adds a status.recent=true field
+   * selector so only sessions inside the identity provider's recent window
+   * are returned (14 days by default, measured from the session's creation
+   * date). It combines with userID and activeOnly. The default (false)
+   * applies no recency filter. Unlike the other modes, a failed upstream
+   * list with recentOnly is not hidden as an empty list: the query fails
+   * with SESSIONS_LIST_FAILED, carrying the upstream HTTP status in the
+   * error extensions when there is one (an older milo answers 400 for the
+   * unknown selector).
    */
   sessions?:
     | [
-        { userID?: Scalars['ID'] | null; activeOnly?: Scalars['Boolean'] | null },
+        {
+          userID?: Scalars['ID'] | null;
+          activeOnly?: Scalars['Boolean'] | null;
+          recentOnly?: Scalars['Boolean'] | null;
+        },
         ExtendedSessionRequest,
       ]
     | ExtendedSessionRequest;
@@ -1026,6 +1061,15 @@ export interface MutationRequest {
     com_miloapis_resourcemanager_v1alpha1_OrganizationRequest,
   ];
   deleteSession?: [{ id: Scalars['String'] }];
+  /**
+   * Deletes every session of the caller except keepSessionID and returns how
+   * many were deleted. keepSessionID must be one of the caller's own sessions;
+   * otherwise nothing is deleted and the call fails with BAD_USER_INPUT.
+   * Sessions created more than 90 days ago are left alone. If some deletes
+   * fail the rest still run, then the call fails with SESSION_DELETE_FAILED
+   * and the deleted and failed counts in the error extensions.
+   */
+  deleteOtherSessions?: [{ keepSessionID: Scalars['String'] }];
   __typename?: boolean | number;
   __scalar?: boolean | number;
   __alias?: {
@@ -1927,6 +1971,8 @@ export interface ExtendedSessionRequest {
   fingerprintID?: boolean | number;
   createdAt?: boolean | number;
   lastUpdatedAt?: boolean | number;
+  /** When the identity provider will end this session (RFC 3339). Null when the provider reports no expiry. */
+  expiresAt?: boolean | number;
   userAgent?: ParsedUserAgentRequest;
   location?: GeoLocationRequest;
   __typename?: boolean | number;

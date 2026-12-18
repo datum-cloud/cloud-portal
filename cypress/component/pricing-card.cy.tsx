@@ -1,5 +1,4 @@
 import { PricingCard } from '@/features/billing/cards/pricing-card';
-import { contractSummary } from '@/features/billing/contract';
 import { priceList } from '@/features/billing/pricing';
 import type { BillingAccount } from '@/features/billing/types';
 
@@ -33,56 +32,30 @@ const prices = [
   },
 ] as const;
 
-const contract = {
-  startsAt: '2026-11-12T00:00:00Z',
-  billingDayOfMonth: 12,
-  usageBilled: true,
-  fees: [
-    {
-      name: 'server-v1',
-      displayName: 'Dedicated server',
-      chargeType: 'Recurring',
-      interval: 'monthly',
-      currency: 'USD',
-      amount: '1000',
-      quantity: 1,
-      pricingUnit: 'server',
-      billingTiming: 'InArrears',
-      periods: 8,
-      endsAt: '2027-07-12T00:00:00Z',
-    },
-  ],
-} as const;
-
 function items(account: BillingAccount) {
-  return priceList(account, contractSummary(account, Date.parse('2026-11-20T00:00:00Z')))!;
+  return priceList(account)!;
 }
 
-const account = { status: { prices, contract } } as unknown as BillingAccount;
+const account = { status: { prices } } as unknown as BillingAccount;
 
 // Customers see one list of everything they pay, however it's billed.
 describe('PricingCard', () => {
-  it('lists contract fees and usage rates together, with each discount', () => {
+  it('lists fees and usage rates together, with each discount', () => {
     cy.mount(<PricingCard items={items(account)} />);
     cy.get('[data-e2e="pricing-list"]')
       .should('contain.text', 'Dedicated server')
-      .and('contain.text', '1 × $1,000 / server')
-      .and('contain.text', 'For 8 months, until July 12, 2027')
       .and('contain.text', '$1,000 / month')
-      .and('contain.text', 'Billed in arrears')
       .and('contain.text', 'ALB Requests')
       .and('contain.text', '$1.00 per million requests')
       .and('contain.text', '0 – 200 GB')
       .and('contain.text', '200 GB+')
       .and('contain.text', '10% off');
-    // The contract's fee isn't listed twice.
     cy.get('[data-e2e="pricing-list"] tbody tr').should('have.length', 3);
   });
 
   it('says a discount on everything once instead of on every row', () => {
     const discounted = {
       status: {
-        contract,
         prices: prices.map((price) => ({ ...price, discountPercentage: 100 })),
       },
     } as unknown as BillingAccount;

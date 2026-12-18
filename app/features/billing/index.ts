@@ -4,7 +4,6 @@ export * from './cards';
 export * from './components/billing-section';
 export * from './components/card-brand-icon';
 export * from './constants';
-export * from './contract';
 export * from './credits';
 export * from './dialogs/add-payment-method-dialog';
 export * from './discounts';

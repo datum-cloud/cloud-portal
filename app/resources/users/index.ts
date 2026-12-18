@@ -9,5 +9,11 @@ export { createUserGqlService, type UserGqlService } from './user.gql-service';
 export {
   useUserActiveSessionsGql,
   useRevokeUserActiveSessionGql,
+  useSignOutOtherSessionsGql,
   useHydrateUserActiveSessionsGql,
 } from './user.gql-queries';
+export {
+  describeSession,
+  otherSessionsSignOutCounts,
+  type OtherSessionsSignOutCounts,
+} from './user.sessions';
