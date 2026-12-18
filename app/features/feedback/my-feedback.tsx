@@ -1,10 +1,9 @@
 import { SUBMISSION_KIND_LABELS, SUBMISSION_PHASE_LABELS } from './labels';
 import { PostStatus } from './post-badges';
+import { useFollowedPosts } from './use-followed-posts';
 import { VoteButton } from './vote-button';
 import { DateTime } from '@/components/date-time';
 import {
-  feedbackPostQuery,
-  useFeedbackFollows,
   useFeedbackSubmissions,
   useVotedFeedbackPostNames,
   type FeedbackPost,
@@ -12,13 +11,11 @@ import {
   type SubmissionPhase,
 } from '@/resources/feedback';
 import { paths } from '@/utils/config/paths.config';
-import { NotFoundError } from '@/utils/errors';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
 import { Badge } from '@datum-cloud/datum-ui/badge';
 import { EmptyContent } from '@datum-cloud/datum-ui/empty-content';
 import { Skeleton } from '@datum-cloud/datum-ui/skeleton';
 import { Text } from '@datum-cloud/datum-ui/typography';
-import { useQueries } from '@tanstack/react-query';
 import { Link } from 'react-router';
 
 type BadgeProps = React.ComponentProps<typeof Badge>;
@@ -29,33 +26,15 @@ const PHASE_BADGE: Record<SubmissionPhase, Pick<BadgeProps, 'type' | 'theme'>> =
   Rejected: { type: 'quaternary', theme: 'outline' },
 };
 
-/** How many followed posts are read; someone following more sees the latest. */
-const MAX_FOLLOWED = 50;
-
 /**
  * What the person sent and where each one is in review, and the posts they
  * follow with where each has got to.
  */
 export function MyFeedback() {
   const submissions = useFeedbackSubmissions();
-  const follows = useFeedbackFollows();
+  const followed = useFollowedPosts();
   useVotedFeedbackPostNames();
-
-  const followed = [...(follows.data ?? [])]
-    .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0))
-    .slice(0, MAX_FOLLOWED);
-  const posts = useQueries({
-    queries: followed.map((follow) => ({
-      ...feedbackPostQuery(follow.postName),
-      // A post that was hidden or removed is left out, not retried.
-      retry: false,
-    })),
-  });
-  const followedPosts = posts.flatMap((query) => (query.data ? [query.data] : []));
-  const failed = posts.some(
-    (query) => query.isLoadingError && !(query.error instanceof NotFoundError)
-  );
-  const loadingPosts = follows.isLoading || posts.some((query) => query.isLoading);
+  const followedPosts = followed.items.map((item) => item.post);
 
   return (
     <div className="flex flex-col gap-8">
@@ -86,9 +65,9 @@ export function MyFeedback() {
         <Text as="h2" size="base" weight="medium" id="feedback-following">
           Posts you follow
         </Text>
-        {loadingPosts ? (
+        {followed.isLoading ? (
           <Skeleton className="h-24 w-full rounded-lg" aria-busy />
-        ) : follows.isLoadingError || (failed && !followedPosts.length) ? (
+        ) : followed.failed ? (
           <EmptyContent title="couldn't load the posts you follow" className="w-full" />
         ) : followedPosts.length ? (
           <ul className="divide-border bg-background divide-y rounded-lg border">

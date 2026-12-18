@@ -4,8 +4,10 @@ import type {
   CreateSubmissionInput,
   FeedbackFollow,
   FeedbackPost,
+  FeedbackProfile,
   FeedbackSecurityReport,
   FeedbackSubmission,
+  FollowReason,
   SubmissionContext,
 } from './feedback.schema';
 import { createFeedbackService, feedbackKeys, type PostScope } from './feedback.service';
@@ -181,6 +183,8 @@ interface FollowVariables {
   postName: string;
   /** True to follow, false to stop. */
   following: boolean;
+  /** Why they follow it, when a follow is put back. */
+  reason?: FollowReason;
 }
 
 export function useSetFeedbackFollow(
@@ -189,13 +193,44 @@ export function useSetFeedbackFollow(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ postName, following }: FollowVariables) =>
+    mutationFn: ({ postName, following, reason }: FollowVariables) =>
       following
-        ? createFeedbackService().follow(postName, userId)
+        ? createFeedbackService().follow(postName, userId, reason)
         : createFeedbackService().unfollow(postName, userId),
     ...options,
     onSettled: (...args) => {
       void queryClient.invalidateQueries({ queryKey: feedbackKeys.follows() });
+      options?.onSettled?.(...args);
+    },
+  });
+}
+
+/** The person's feedback settings. */
+export function useFeedbackProfile(userId: string, options?: QueryOptions<FeedbackProfile>) {
+  return useQuery({
+    queryKey: feedbackKeys.profile(),
+    queryFn: () => createFeedbackService().getProfile(userId),
+    enabled: !!userId,
+    ...options,
+  });
+}
+
+/** Turns the daily digest email on or off. */
+export function useSetFeedbackDigestEmails(
+  userId: string,
+  options?: UseMutationOptions<FeedbackProfile, Error, boolean>
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (digestEmails: boolean) =>
+      createFeedbackService().setDigestEmails(userId, digestEmails),
+    ...options,
+    onSuccess: (...args) => {
+      queryClient.setQueryData(feedbackKeys.profile(), args[0]);
+      options?.onSuccess?.(...args);
+    },
+    onSettled: (...args) => {
+      void queryClient.invalidateQueries({ queryKey: feedbackKeys.profile() });
       options?.onSettled?.(...args);
     },
   });

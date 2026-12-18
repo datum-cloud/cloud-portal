@@ -2,6 +2,8 @@ import { AccountDangerSettingsCard } from '@/features/account/cards/danger-card'
 import { AccountIdentitySettingsCard } from '@/features/account/cards/identity-card';
 import { AccountNotificationSettingsCard } from '@/features/account/cards/notification-card';
 import { AccountProfileSettingsCard } from '@/features/account/cards/profile-card';
+import { FeedbackSettings } from '@/features/feedback';
+import { env } from '@/utils/env';
 import { mergeMeta, metaObject } from '@/utils/helpers/meta.helper';
 import { Col, Row } from '@datum-cloud/datum-ui/grid';
 import { PageTitle } from '@datum-cloud/datum-ui/page-title';
@@ -28,6 +30,17 @@ export default function AccountGeneralSettingsPage() {
           <AccountNotificationSettingsCard />
         </Col>
       </Row>
+
+      {env.public.feedbackEnabled && (
+        <Row gutter={[0, 16]}>
+          <Col span={24}>
+            <PageTitle title="Feedback" titleClassName="text-base" />
+          </Col>
+          <Col span={24}>
+            <FeedbackSettings />
+          </Col>
+        </Row>
+      )}
 
       <Row gutter={[0, 16]}>
         <Col span={24}>

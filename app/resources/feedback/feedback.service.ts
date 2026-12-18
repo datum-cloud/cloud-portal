@@ -5,6 +5,8 @@ import {
   toFollow,
   toFollowPayload,
   toPost,
+  toProfile,
+  toProfilePayload,
   toSecurityReport,
   toSecurityReportPayload,
   toSubmission,
@@ -17,11 +19,14 @@ import type {
   CreateSubmissionInput,
   FeedbackFollow,
   FeedbackPost,
+  FeedbackProfile,
   FeedbackSecurityReport,
   FeedbackSubmission,
+  FollowReason,
   SubmissionContext,
 } from './feedback.schema';
 import {
+  createFeedbackMiloapisComV1Alpha1FeedbackProfile,
   createFeedbackMiloapisComV1Alpha1SecurityReport,
   createFeedbackMiloapisComV1Alpha1Submission,
   createFeedbackMiloapisComV1Alpha1Subscription,
@@ -33,7 +38,10 @@ import {
   listFeedbackMiloapisComV1Alpha1Submission,
   listFeedbackMiloapisComV1Alpha1Subscription,
   listFeedbackMiloapisComV1Alpha1Vote,
+  patchFeedbackMiloapisComV1Alpha1FeedbackProfile,
+  readFeedbackMiloapisComV1Alpha1FeedbackProfile,
   readFeedbackMiloapisComV1Alpha1Post,
+  type ComMiloapisFeedbackV1Alpha1FeedbackProfile,
   type ComMiloapisFeedbackV1Alpha1SecurityReport,
   type ComMiloapisFeedbackV1Alpha1Submission,
   type ComMiloapisFeedbackV1Alpha1Subscription,
@@ -78,6 +86,7 @@ export const feedbackKeys = {
   similar: (query: string) => [...feedbackKeys.similarTo(), query] as const,
   votes: () => [...feedbackKeys.all, 'votes'] as const,
   follows: () => [...feedbackKeys.all, 'follows'] as const,
+  profile: () => [...feedbackKeys.all, 'profile'] as const,
   submissions: () => [...feedbackKeys.all, 'submissions'] as const,
   securityReports: () => [...feedbackKeys.all, 'security-reports'] as const,
 };
@@ -262,13 +271,18 @@ export function createFeedbackService() {
       });
     },
 
-    follow(postName: string, userId: string): Promise<void> {
+    /** Follows a post. `reason` is kept when a follow is put back. */
+    follow(postName: string, userId: string, reason?: FollowReason): Promise<void> {
       return run('follow', async () => {
         try {
           await createFeedbackMiloapisComV1Alpha1Subscription({
             baseURL,
             headers: JSON_HEADERS,
-            body: toFollowPayload(postName, userId) as ComMiloapisFeedbackV1Alpha1Subscription,
+            body: toFollowPayload(
+              postName,
+              userId,
+              reason
+            ) as ComMiloapisFeedbackV1Alpha1Subscription,
           });
         } catch (error) {
           if (!(mapApiError(error) instanceof ConflictError)) throw error;
@@ -286,6 +300,51 @@ export function createFeedbackService() {
         } catch (error) {
           if (!(mapApiError(error) instanceof NotFoundError)) throw error;
         }
+      });
+    },
+
+    /** The person's settings, or the defaults when they've never saved any. */
+    getProfile(userId: string): Promise<FeedbackProfile> {
+      return run('getProfile', async () => {
+        try {
+          const response = await readFeedbackMiloapisComV1Alpha1FeedbackProfile({
+            baseURL,
+            path: { name: userId },
+          });
+          return toProfile(response.data);
+        } catch (error) {
+          if (mapApiError(error) instanceof NotFoundError) return toProfile();
+          throw error;
+        }
+      });
+    },
+
+    /**
+     * Turns the digest email on or off, leaving their other settings alone.
+     * The profile is made the first time.
+     */
+    setDigestEmails(userId: string, digestEmails: boolean): Promise<FeedbackProfile> {
+      return run('setDigestEmails', async () => {
+        try {
+          const response = await patchFeedbackMiloapisComV1Alpha1FeedbackProfile({
+            baseURL,
+            path: { name: userId },
+            headers: { 'Content-Type': 'application/merge-patch+json' },
+            body: { spec: { digestEmails } },
+          });
+          return toProfile(response.data);
+        } catch (error) {
+          if (!(mapApiError(error) instanceof NotFoundError)) throw error;
+        }
+        const response = await createFeedbackMiloapisComV1Alpha1FeedbackProfile({
+          baseURL,
+          headers: JSON_HEADERS,
+          body: toProfilePayload(
+            userId,
+            digestEmails
+          ) as ComMiloapisFeedbackV1Alpha1FeedbackProfile,
+        });
+        return toProfile(response.data);
       });
     },
 

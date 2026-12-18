@@ -15,6 +15,9 @@ const sdk = {
   listSecurityReports: vi.fn(),
   createSecurityReport: vi.fn(),
   search: vi.fn(),
+  readProfile: vi.fn(),
+  patchProfile: vi.fn(),
+  createProfile: vi.fn(),
 };
 
 vi.mock('@/modules/control-plane/feedback', () => ({
@@ -31,6 +34,9 @@ vi.mock('@/modules/control-plane/feedback', () => ({
   listFeedbackMiloapisComV1Alpha1SecurityReport: (...a: unknown[]) => sdk.listSecurityReports(...a),
   createFeedbackMiloapisComV1Alpha1SecurityReport: (...a: unknown[]) =>
     sdk.createSecurityReport(...a),
+  readFeedbackMiloapisComV1Alpha1FeedbackProfile: (...a: unknown[]) => sdk.readProfile(...a),
+  patchFeedbackMiloapisComV1Alpha1FeedbackProfile: (...a: unknown[]) => sdk.patchProfile(...a),
+  createFeedbackMiloapisComV1Alpha1FeedbackProfile: (...a: unknown[]) => sdk.createProfile(...a),
 }));
 
 vi.mock('@/modules/control-plane/search', () => ({
@@ -90,6 +96,9 @@ describe('feedbackService', () => {
     sdk.deleteSubscription.mockResolvedValue({});
     sdk.createSubmission.mockResolvedValue({ data: { metadata: { name: 'sub-1' } } });
     sdk.createSecurityReport.mockResolvedValue({ data: { metadata: { name: 'sec-1' } } });
+    sdk.readProfile.mockResolvedValue({ data: { spec: {} } });
+    sdk.patchProfile.mockRejectedValue(new FakeNotFound());
+    sdk.createProfile.mockResolvedValue({ data: { spec: { digestEmails: false } } });
 
     await svc.listPosts();
     await svc.getPost('a.b.1');
@@ -104,6 +113,8 @@ describe('feedbackService', () => {
     await svc.createSubmission({ kind: 'idea', title: 'T', body: 'B' });
     await svc.listSecurityReports();
     await svc.createSecurityReport({ title: 'T', description: 'D' });
+    await svc.getProfile('u1');
+    await svc.setDigestEmails('u1', false);
 
     for (const [name, spy] of Object.entries(sdk)) {
       expect(spy, name).toHaveBeenCalledTimes(1);
@@ -248,6 +259,62 @@ describe('feedbackService', () => {
     sdk.deleteSubscription.mockRejectedValueOnce(new FakeNotFound());
     await expect(svc.unfollow('a.b.1', 'u1')).resolves.toBeUndefined();
     expect(sdk.deleteSubscription.mock.calls[0][0].path).toEqual({ name: 'a.b.1.u1' });
+  });
+
+  it('puts a follow back with the reason it had', async () => {
+    const svc = createFeedbackService();
+    sdk.createSubscription.mockResolvedValue({});
+    await svc.follow('p1', 'u1', 'voted');
+    expect(sdk.createSubscription.mock.calls[0][0].body.spec).toEqual({
+      postRef: { name: 'p1' },
+      reason: 'voted',
+    });
+  });
+
+  it('reads the digest setting, on for someone who never saved one or left it unset', async () => {
+    const svc = createFeedbackService();
+    sdk.readProfile.mockResolvedValueOnce({ data: { spec: { digestEmails: false } } });
+    await expect(svc.getProfile('u1')).resolves.toEqual({ digestEmails: false });
+    expect(sdk.readProfile.mock.calls[0][0]).toMatchObject({
+      baseURL: USER_BASE,
+      path: { name: 'u1' },
+    });
+
+    sdk.readProfile.mockResolvedValueOnce({ data: { spec: { showPublicVotes: true } } });
+    await expect(svc.getProfile('u1')).resolves.toEqual({ digestEmails: true });
+
+    sdk.readProfile.mockRejectedValueOnce(new FakeNotFound());
+    await expect(svc.getProfile('u1')).resolves.toEqual({ digestEmails: true });
+
+    sdk.readProfile.mockRejectedValueOnce(new Error('boom'));
+    await expect(svc.getProfile('u1')).rejects.toThrow('boom');
+  });
+
+  it('changes only the digest setting, and makes the profile the first time', async () => {
+    const svc = createFeedbackService();
+    sdk.patchProfile.mockResolvedValueOnce({ data: { spec: { digestEmails: false } } });
+    await expect(svc.setDigestEmails('u1', false)).resolves.toEqual({ digestEmails: false });
+    expect(sdk.patchProfile.mock.calls[0][0]).toMatchObject({
+      baseURL: USER_BASE,
+      path: { name: 'u1' },
+      headers: { 'Content-Type': 'application/merge-patch+json' },
+      body: { spec: { digestEmails: false } },
+    });
+    expect(sdk.createProfile).not.toHaveBeenCalled();
+
+    sdk.patchProfile.mockRejectedValueOnce(new FakeNotFound());
+    sdk.createProfile.mockResolvedValueOnce({ data: { spec: { digestEmails: false } } });
+    await expect(svc.setDigestEmails('u1', false)).resolves.toEqual({ digestEmails: false });
+    expect(sdk.createProfile.mock.calls[0][0].body).toEqual({
+      apiVersion: 'feedback.miloapis.com/v1alpha1',
+      kind: 'FeedbackProfile',
+      metadata: { name: 'u1' },
+      spec: { digestEmails: false },
+    });
+
+    sdk.patchProfile.mockRejectedValueOnce(new Error('boom'));
+    await expect(svc.setDigestEmails('u1', true)).rejects.toThrow('boom');
+    expect(sdk.createProfile).toHaveBeenCalledTimes(1);
   });
 
   it('lists what the person sent, the latest first', async () => {
