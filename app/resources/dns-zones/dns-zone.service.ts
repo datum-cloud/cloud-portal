@@ -22,6 +22,7 @@ import { logger } from '@/modules/logger';
 import type { PaginationParams } from '@/resources/base/base.schema';
 import type { ServiceOptions } from '@/resources/base/types';
 import { getProjectScopedBase } from '@/resources/base/utils';
+import { toVersionedList, type VersionedList } from '@/resources/base/versioned-list';
 import { NotFoundError } from '@/utils/errors';
 import { parseOrThrow } from '@/utils/errors/error-formatter';
 import { mapApiError } from '@/utils/errors/error-mapper';
@@ -49,6 +50,14 @@ export function createDnsZoneService() {
       params?: PaginationParams,
       _options?: ServiceOptions
     ): Promise<DnsZone[]> {
+      return (await this.listWithVersion(projectId, params)).items;
+    },
+
+    /** The zones and the version the list was read at, for the client cache. */
+    async listWithVersion(
+      projectId: string,
+      params?: PaginationParams
+    ): Promise<VersionedList<DnsZone>> {
       const startTime = Date.now();
 
       try {
@@ -66,7 +75,7 @@ export function createDnsZoneService() {
       }
     },
 
-    async fetchList(projectId: string, params?: PaginationParams): Promise<DnsZone[]> {
+    async fetchList(projectId: string, params?: PaginationParams): Promise<VersionedList<DnsZone>> {
       const response = await listDnsNetworkingMiloapisComV1Alpha1NamespacedDnsZone({
         baseURL: getProjectScopedBase(projectId),
         path: { namespace: 'default' },
@@ -77,7 +86,10 @@ export function createDnsZoneService() {
       });
 
       const data = response.data as ComMiloapisNetworkingDnsV1Alpha1DnsZoneList;
-      return toDnsZoneList(data?.items ?? [], data?.metadata?.continue)?.items ?? [];
+      return toVersionedList(
+        toDnsZoneList(data?.items ?? [], data?.metadata?.continue)?.items ?? [],
+        data?.metadata?.resourceVersion
+      );
     },
 
     async get(projectId: string, name: string, _options?: ServiceOptions): Promise<DnsZone> {

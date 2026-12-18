@@ -21,6 +21,7 @@ import { runListLoader } from '@/modules/rbac/run-resource-loader';
 import { getQueryClient } from '@/modules/tanstack/query';
 import { syncKey } from '@/modules/watch/sync-state';
 import { useApp } from '@/providers/app.provider';
+import { toVersionedList, type VersionedList } from '@/resources/base';
 import {
   createDnsZoneService,
   dnsZoneKeys,
@@ -97,10 +98,10 @@ export const loader = (args: LoaderFunctionArgs) =>
     scope: 'project',
     fetch: async ({ projectId }) => {
       const [domains, dnsZones] = await Promise.all([
-        createDomainService().list(projectId!),
+        createDomainService().listWithVersion(projectId!),
         createDnsZoneService()
-          .list(projectId!)
-          .catch(() => [] as DnsZone[]),
+          .listWithVersion(projectId!)
+          .catch(() => toVersionedList<DnsZone>([])),
       ]);
       return { domains, dnsZones };
     },
@@ -122,8 +123,8 @@ function DomainsInner({
   initialDomains,
   initialDnsZones,
 }: {
-  initialDomains: Domain[];
-  initialDnsZones: DnsZone[];
+  initialDomains: VersionedList<Domain>;
+  initialDnsZones: VersionedList<DnsZone>;
 }) {
   const { projectId } = useParams();
   const navigate = useNavigate();
@@ -183,8 +184,8 @@ function DomainsInner({
   });
 
   // Use React Query data, fallback to SSR data
-  const domains = domainsData ?? initialDomains;
-  const dnsZones = dnsZonesData ?? initialDnsZones;
+  const domains = domainsData ?? initialDomains.items;
+  const dnsZones = dnsZonesData ?? initialDnsZones.items;
 
   // Build O(1) lookup map for DNS zones by domain name
   const dnsZoneMap = useMemo(() => {

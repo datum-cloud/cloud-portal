@@ -393,9 +393,9 @@ export default function DnsRecordsPage() {
     const endpoint = isIpOrigin ? `http://${backendHost}` : `https://${backendHost}`;
 
     try {
-      const proxies = await queryClient.fetchQuery({
+      const { items: proxies } = await queryClient.fetchQuery({
         queryKey: httpProxyKeys.list(projectId),
-        queryFn: () => createHttpProxyService().list(projectId),
+        queryFn: () => createHttpProxyService().listWithVersion(projectId),
       });
       const existingProxy = findProxyByEndpoint(proxies, endpoint);
 

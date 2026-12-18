@@ -26,6 +26,7 @@ export {
 } from './dns-zone.service';
 
 export {
+  dnsZonesListQueryOptions,
   useDnsZones,
   useDnsZone,
   useDnsZonesByDomainRef,

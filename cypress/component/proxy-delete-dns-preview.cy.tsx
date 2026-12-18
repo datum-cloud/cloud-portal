@@ -57,7 +57,8 @@ function mountPreview({
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
-  qc.setQueryData(dnsZoneKeys.list(PROJECT, undefined), zones ?? []);
+  // The zone list cache holds the list with its resourceVersion, not a bare array.
+  qc.setQueryData(dnsZoneKeys.list(PROJECT, undefined), { items: zones ?? [] });
   // The records cache holds a whole-zone listing, not a bare array — see
   // `DnsRecordListResult`. Seeding the wrong shape reads back as no records.
   if (records) {

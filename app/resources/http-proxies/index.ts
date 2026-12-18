@@ -68,6 +68,7 @@ export {
 
 // Query hooks exports
 export {
+  httpProxiesListQueryOptions,
   useHttpProxies,
   useHttpProxiesByConnector,
   useHttpProxy,
