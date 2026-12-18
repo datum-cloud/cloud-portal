@@ -62,4 +62,32 @@ describe('createUserGqlService().listSessions', () => {
     expect(session.name).toBe('123');
     expect(session.userAgent?.formatted).toBe('Chrome (macOS)');
   });
+
+  it('asks the gateway for each session expiry', async () => {
+    runGqlQuery.mockResolvedValue({ sessions: [] });
+
+    await createUserGqlService().listSessions('user-1');
+
+    expect(runGqlQuery.mock.calls[0][1].sessions[1]).toMatchObject({ expiresAt: true });
+  });
+
+  it('maps the gateway expiry, and a missing one to null', async () => {
+    runGqlQuery.mockResolvedValue({
+      sessions: [
+        {
+          id: 'a',
+          userUID: 'u',
+          provider: 'zitadel',
+          createdAt: '2026-12-16T08:00:00Z',
+          expiresAt: '2026-12-16T20:00:00Z',
+        },
+        { id: 'b', userUID: 'u', provider: 'zitadel', createdAt: '2026-12-16T08:00:00Z' },
+      ],
+    });
+
+    const [withExpiry, withoutExpiry] = await createUserGqlService().listSessions('user-1');
+
+    expect(withExpiry.expiresAt).toBe('2026-12-16T20:00:00Z');
+    expect(withoutExpiry.expiresAt).toBeNull();
+  });
 });

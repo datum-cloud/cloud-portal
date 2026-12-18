@@ -11,3 +11,4 @@ export {
   useRevokeUserActiveSessionGql,
   useHydrateUserActiveSessionsGql,
 } from './user.gql-queries';
+export { sessionExpiryStatus, type SessionExpiryStatus } from './user.sessions';

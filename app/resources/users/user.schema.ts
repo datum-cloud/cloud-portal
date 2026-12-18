@@ -150,6 +150,8 @@ export const userActiveSessionSchema = z.object({
   name: z.string(),
   createdAt: z.string().optional(),
   lastUpdatedAt: z.string().nullable().optional(),
+  // When the identity provider ends this session (RFC 3339); null when it reports none.
+  expiresAt: z.string().nullable().optional(),
   fingerprintID: z.string().nullable().optional(),
   ip: z.string().nullable().optional(),
   provider: z.string().optional(),
