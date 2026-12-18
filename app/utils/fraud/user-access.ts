@@ -3,11 +3,12 @@ import { getRequestContext, oncePerRequest } from '@/modules/axios/request-conte
 import { createUserService } from '@/resources/users';
 import type { User } from '@/resources/users';
 import { AuthService } from '@/utils/auth';
-import { AuthorizationError, NotFoundError } from '@/utils/errors';
+import { AuthenticationError, AuthorizationError, NotFoundError } from '@/utils/errors';
 import { requestCacheKeys } from '@/utils/request-cache-keys';
 
 export type UserAccessResult =
-  { user: User; refreshedHeaders?: Headers } | { error: 'not_found' | 'forbidden' | 'other' };
+  | { user: User; refreshedHeaders?: Headers }
+  | { error: 'not_found' | 'forbidden' | 'unauthenticated' | 'other' };
 
 /**
  * A service-account principal (e.g. the plugin e2e suite's dev token
@@ -77,6 +78,13 @@ export async function getUserWithAccessRetry(
         return { user: buildDevStubUser(userId) };
       }
       return { error: 'not_found' };
+    }
+
+    // The session middleware renews an expired access token before this runs,
+    // so a 401 here is the API refusing the token: its sign-in session ended.
+    // A refresh would only spend the refresh token on another refused token.
+    if (error instanceof AuthenticationError) {
+      return { error: 'unauthenticated' };
     }
 
     if (error instanceof AuthorizationError) {

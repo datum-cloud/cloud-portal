@@ -46,6 +46,13 @@ describe('fraud-status', () => {
     expect(res.headers.getSetCookie()).toHaveLength(0);
   });
 
+  it('answers 401 when the API refuses the session, so the page signs out', async () => {
+    // A token whose sign-in session was ended is refused on every read; as
+    // "pending" the waiting pages would spin until the next token refresh.
+    const res = await appWith({ error: 'unauthenticated' }).request('/');
+    expect(res.status).toBe(401);
+  });
+
   it('reports an unreadable user as fraud-review, not email-unverified', async () => {
     // Holding someone on /verify-email for an upstream failure that has nothing
     // to do with their address is the bug this guards.

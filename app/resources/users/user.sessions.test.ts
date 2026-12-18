@@ -1,5 +1,12 @@
 import type { UserActiveSession } from './user.schema';
-import { includeCurrentSession } from './user.sessions';
+import {
+  describeSession,
+  includeCurrentSession,
+  otherSessionsSignOutCounts,
+} from './user.sessions';
+import { AppError } from '@/utils/errors/app-error';
+import { mapApiError } from '@/utils/errors/error-mapper';
+import { CombinedError } from '@urql/core';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/modules/logger', () => ({
@@ -61,5 +68,85 @@ describe('includeCurrentSession', () => {
     expect(await includeCurrentSession(sessions, null, fetchSession)).toBe(sessions);
     expect(await includeCurrentSession([], undefined, fetchSession)).toEqual([]);
     expect(fetchSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('describeSession', () => {
+  it('names the device and the place', () => {
+    expect(
+      describeSession({
+        ...session('s'),
+        userAgent: { browser: 'Chrome', os: 'macOS', formatted: 'Chrome (macOS)' },
+        location: {
+          city: 'Surabaya',
+          country: 'Indonesia',
+          countryCode: 'ID',
+          formatted: 'Surabaya, Indonesia',
+        },
+      })
+    ).toBe('Chrome (macOS) in Surabaya, Indonesia');
+  });
+
+  it('uses whichever half is known', () => {
+    expect(
+      describeSession({
+        ...session('s'),
+        userAgent: { browser: 'Safari', os: 'iOS', formatted: 'Safari (iOS)' },
+      })
+    ).toBe('Safari (iOS)');
+    expect(
+      describeSession({
+        ...session('s'),
+        location: {
+          city: null,
+          country: 'United States',
+          countryCode: 'US',
+          formatted: 'United States',
+        },
+      })
+    ).toBe('United States');
+  });
+
+  it('falls back to a generic name', () => {
+    expect(describeSession(session('s'))).toBe('this session');
+  });
+});
+
+describe('otherSessionsSignOutCounts', () => {
+  const gatewayError = (extensions: Record<string, unknown>) =>
+    new CombinedError({
+      graphQLErrors: [{ message: 'Failed to delete 1 of 3 sessions', extensions }],
+    });
+
+  it('reads both counts from a partial failure', () => {
+    const error = mapApiError(
+      gatewayError({ code: 'SESSION_DELETE_FAILED', deleted: 2, failed: 1 })
+    );
+
+    expect(otherSessionsSignOutCounts(error)).toEqual({ deleted: 2, failed: 1 });
+  });
+
+  it('returns null for other errors', () => {
+    const error = new AppError('Failed to list sessions', {
+      code: 'SESSIONS_LIST_FAILED',
+      status: 500,
+      captureToSentry: false,
+      cause: gatewayError({ code: 'SESSIONS_LIST_FAILED' }),
+    });
+
+    expect(otherSessionsSignOutCounts(error)).toBeNull();
+    expect(otherSessionsSignOutCounts(new Error('network'))).toBeNull();
+    expect(otherSessionsSignOutCounts('nope')).toBeNull();
+  });
+
+  it('returns null when the counts are missing', () => {
+    const error = new AppError('Failed', {
+      code: 'SESSION_DELETE_FAILED',
+      status: 500,
+      captureToSentry: false,
+      cause: gatewayError({ code: 'SESSION_DELETE_FAILED' }),
+    });
+
+    expect(otherSessionsSignOutCounts(error)).toBeNull();
   });
 });

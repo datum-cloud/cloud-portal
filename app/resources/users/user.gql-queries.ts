@@ -64,6 +64,30 @@ export function useRevokeUserActiveSessionGql(
 }
 
 /**
+ * Hook to end every session except the one passed in (the current device's).
+ * Resolves with how many sessions ended. Refetches the list on settle, since a
+ * partial failure still ends some sessions.
+ */
+export function useSignOutOtherSessionsGql(
+  userId: string,
+  options?: UseMutationOptions<number, Error, string>
+) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (keepSessionId: string) =>
+      createUserGqlService().deleteOtherSessions(userId, keepSessionId),
+    onSettled: () => {
+      void queryClient.refetchQueries({
+        queryKey: userKeys.activeSessions(userId),
+        type: 'active',
+      });
+    },
+    ...options,
+  });
+}
+
+/**
  * Hydrate the GraphQL-backed sessions query from SSR-prefetched data so the
  * first CSR render is a cache hit. Idempotent — only runs once per mount.
  */

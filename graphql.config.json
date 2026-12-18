@@ -9,6 +9,7 @@
     "createResourcemanagerMiloapisComV1alpha1Organization",
     "patchResourcemanagerMiloapisComV1alpha1Organization",
     "deleteResourcemanagerMiloapisComV1alpha1Organization",
-    "deleteSession"
+    "deleteSession",
+    "deleteOtherSessions"
   ]
 }
