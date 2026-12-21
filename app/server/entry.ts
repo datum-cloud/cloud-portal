@@ -12,6 +12,7 @@ import { loggerMiddleware } from './middleware/logger';
 import { requestContextMiddleware } from './middleware/request-context';
 import { secureHeadersMiddleware } from './middleware/secure-headers';
 import { serverTimingMiddleware } from './middleware/server-timing';
+import { mountStaticAssets } from './middleware/static-assets';
 import { nativeRequestMiddleware } from './native-request';
 import { ensureRuntimeMetrics } from './observability/runtime-metrics';
 import { createApiApp } from './routes/api';
@@ -35,7 +36,6 @@ import { sentryTracingMiddleware } from '@/modules/sentry';
 import { watchHub, watchRelay } from '@/server/watch';
 import { sessionManager } from '@/utils/auth';
 import { env } from '@/utils/env/env.server';
-import { serveStatic } from '@hono/node-server/serve-static';
 import { prometheus } from '@hono/prometheus';
 import { Hono } from 'hono';
 import { requestId } from 'hono/request-id';
@@ -152,26 +152,11 @@ checkRedisHealth()
 
 const app = new Hono<{ Variables: Variables }>();
 
-// Hashed build assets, answered before any other middleware. Without this they
-// reach the adapter's static handler only after metrics, Sentry, logging, the
-// session lookup and CSP nonce generation, which a cold load pays roughly 200
-// times. They never change, so they also skip revalidation for a year.
-// Serves the .br/.gz copies scripts/precompress-assets.ts writes at build time;
-// Envoy's compressor skips fonts and only compresses lightly.
+// Hashed build assets, answered before any other middleware.
 if (process.env.NODE_ENV === 'production') {
-  app.use(
-    '/assets/*',
-    async (c, next) => {
-      await next();
-      if (!c.res.ok) return;
-      c.header('Cache-Control', 'public, max-age=31536000, immutable');
-      c.header('X-Content-Type-Options', 'nosniff');
-      c.header('Cross-Origin-Resource-Policy', 'same-origin');
-    },
-    serveStatic({
-      root: `${import.meta.env.REACT_ROUTER_HONO_SERVER_BUILD_DIRECTORY ?? 'build'}/client`,
-      precompressed: true,
-    })
+  mountStaticAssets(
+    app,
+    `${import.meta.env.REACT_ROUTER_HONO_SERVER_BUILD_DIRECTORY ?? 'build'}/client`
   );
 }
 
