@@ -143,6 +143,10 @@ export const UserDropdown = ({ className }: { className?: string }) => {
             data-e2e="user-menu-logout"
             className="data-[variant=destructive]:*:[svg]:!text-destructive cursor-pointer rounded-lg px-3 py-2 font-normal"
             onClick={() => {
+              // Rybbit keeps the identified user ID until it is cleared. Clear it
+              // only on an explicit log out, so analytics stay attributed to a
+              // returning user whose session merely expired.
+              window.rybbit?.clearUserId();
               void navigate(paths.auth.logOut, { replace: true, preventScrollReset: true });
             }}>
             <div className="flex items-center gap-2">
