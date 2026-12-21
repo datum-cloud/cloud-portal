@@ -48,14 +48,31 @@ async function isNotFoundStatusFor(response: Response, sid: string): Promise<boo
   }
 }
 
+/** Lookups that have not answered yet, so requests arriving together share one. */
+const pendingLookups = new Map<string, Promise<OwnSessionState>>();
+
 /**
  * Asks the identity API whether the portal's own Zitadel session still exists.
  *
  * Only a 404 carrying the NotFound Status for this session reports 'gone'.
  * A 401 reports 'refused'.
  * This function never throws.
+ *
+ * A page load sends many requests at once, and each one carries the same
+ * pending check. They share the lookup already running for their token. A
+ * finished answer is never reused.
  */
-export async function checkOwnSession({
+export function checkOwnSession(input: OwnSessionCheckInput): Promise<OwnSessionState> {
+  const key = JSON.stringify([input.sub, input.sid, input.accessToken]);
+  const pending = pendingLookups.get(key);
+  if (pending) return pending;
+
+  const lookup = lookUpOwnSession(input).finally(() => pendingLookups.delete(key));
+  pendingLookups.set(key, lookup);
+  return lookup;
+}
+
+async function lookUpOwnSession({
   sub,
   sid,
   accessToken,
