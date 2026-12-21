@@ -138,4 +138,38 @@ describe('checkOwnSession', () => {
   test('defaults the timeout to two seconds', () => {
     expect(OWN_SESSION_CHECK_TIMEOUT_MS).toBe(2000);
   });
+
+  test('checks running at the same time for one token share a single lookup', async () => {
+    const fetchImpl = respondWith(200);
+
+    const states = await Promise.all([check(fetchImpl), check(fetchImpl), check(fetchImpl)]);
+
+    expect(states).toEqual(['present', 'present', 'present']);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  test('a check after the lookup has finished asks the API again', async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(notFoundStatus(), { status: 404 }));
+
+    await expect(check(fetchImpl)).resolves.toBe('present');
+    await expect(check(fetchImpl)).resolves.toBe('gone');
+  });
+
+  test.each([
+    ['another token', { accessToken: 'newer-access-token' }],
+    ['another session', { sid: 'session/789' }],
+    ['another user', { sub: 'user-999' }],
+  ])('does not share a lookup with %s', async (_label, overrides) => {
+    const fetchImpl = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response(null, { status: 200 }))
+    );
+    const input = { sub: SUB, sid: SID, accessToken: ACCESS_TOKEN, fetchImpl };
+
+    await Promise.all([checkOwnSession(input), checkOwnSession({ ...input, ...overrides })]);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
 });
