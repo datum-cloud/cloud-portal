@@ -191,7 +191,8 @@ export function toSubmissionPayload(
         pageURL: context.pageUrl,
         organization: context.organization,
         project: context.project,
-        requestIDs: context.requestIds?.slice(0, 20),
+        // The API takes at most 20; keep the newest.
+        requestIDs: context.requestIds?.length ? context.requestIds.slice(-20) : undefined,
         clientVersion: context.clientVersion,
       }),
     }),

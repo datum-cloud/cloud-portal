@@ -9,6 +9,7 @@ import {
   RoadmapBoard,
   SecurityReports,
 } from '@/features/feedback';
+import { httpClient } from '@/modules/axios/axios.client';
 import { AppProvider } from '@/providers/app.provider';
 import {
   feedbackKeys,
@@ -483,6 +484,24 @@ describe('feedback', () => {
       });
       cy.contains("Thanks, we've got it");
       cy.contains('a', 'See your feedback').should('have.attr', 'href', '/feedback/mine');
+    });
+
+    it('sends the request IDs of calls that failed before it', () => {
+      cy.intercept('GET', '**/api/proxy/broken*', {
+        statusCode: 500,
+        headers: { 'x-request-id': 'req-failed-1' },
+        body: { kind: 'Status', status: 'Failure', code: 500, message: 'boom' },
+      });
+      cy.intercept('POST', '**/resourcesearchqueries*', { body: { status: { results: [] } } });
+      cy.intercept('POST', '**/submissions*', { statusCode: 201, body: { metadata: {} } }).as(
+        'submit'
+      );
+      cy.then(() => httpClient.get('/broken').catch(() => undefined));
+      open();
+      box().type('The page broke when I saved.{ctrl+enter}');
+      cy.wait('@submit')
+        .its('request.body.spec.context.requestIDs')
+        .should('deep.equal', ['req-failed-1']);
     });
 
     it('is an idea unless you say otherwise, and sends with Ctrl+Enter', () => {

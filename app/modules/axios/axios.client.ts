@@ -1,4 +1,5 @@
 import { type K8sStatus, isK8sStatus, parseK8sStatusError } from './k8s-error';
+import { rememberFailedRequest } from './recent-request-ids';
 import { alreadyHandled, retryRefusedReads } from './retry-on-429';
 import { gateAxiosRequest, rateLimitErrorFromAxios } from '@/modules/rate-limit/axios-gate';
 import {
@@ -105,6 +106,14 @@ function getErrorMessage(error: AxiosError): { message: string; requestId?: stri
   };
 }
 
+/** The request ID from the error body, or else the proxy's response header. */
+function requestIdOf(error: AxiosError): string | undefined {
+  const fromBody = getErrorMessage(error).requestId;
+  if (typeof fromBody === 'string' && fromBody) return fromBody;
+  const header: unknown = error.response?.headers?.['x-request-id'];
+  return typeof header === 'string' ? header : undefined;
+}
+
 function isSerializedAppError(data: unknown): data is SerializedError {
   if (typeof data !== 'object' || data === null) return false;
   const obj = data as Record<string, unknown>;
@@ -162,6 +171,9 @@ function appErrorFromRaw(error: AxiosError, httpStatus: number): AppError {
 const onResponseError = (error: AxiosError): Promise<never> => {
   // Already handled: a retried request's own chain, or the rate limit gate.
   if (error instanceof AppError) return Promise.reject(error);
+
+  // Kept for feedback, so staff can find the failed call.
+  rememberFailedRequest(requestIdOf(error));
 
   const rateLimited = rateLimitErrorFromAxios(error, getErrorMessage(error).requestId);
   if (rateLimited) return Promise.reject(rateLimited);

@@ -3,6 +3,7 @@ import { SUBMISSION_KIND_LABELS } from './labels';
 import { PostStatus } from './post-badges';
 import { toastApiError } from '@/components/error/toast-api-error';
 import { useDebounce } from '@/hooks/useDebounce';
+import { recentRequestIds } from '@/modules/axios/recent-request-ids';
 import { useApp } from '@/providers/app.provider';
 import {
   SUBMISSION_BODY_MAX,
@@ -214,6 +215,7 @@ function Composer({
         organization: organization?.name,
         project: project?.name,
         clientVersion: env.public.version ? `cloud-portal@${env.public.version}` : undefined,
+        requestIds: recentRequestIds(),
       },
     });
   };

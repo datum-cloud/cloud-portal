@@ -169,6 +169,7 @@ describe('toSubmissionPayload', () => {
       },
     });
     expect((payload.spec.context as { requestIDs: string[] }).requestIDs).toHaveLength(20);
+    expect((payload.spec.context as { requestIDs: string[] }).requestIDs[0]).toBe('req-5');
     expect(payload.spec).not.toHaveProperty('userRef');
     expect(payload.spec).not.toHaveProperty('attachments');
   });
