@@ -50,7 +50,7 @@ import {
 import { createSearchMiloapisComV1Alpha1ResourceSearchQuery } from '@/modules/control-plane/search';
 import { logger } from '@/modules/logger';
 import { getUserScopedBase } from '@/resources/base/utils';
-import { ConflictError, NotFoundError } from '@/utils/errors';
+import { NotFoundError } from '@/utils/errors';
 import { mapApiError } from '@/utils/errors/error-mapper';
 
 const SERVICE_NAME = 'FeedbackService';
@@ -110,6 +110,20 @@ async function walk<T>(fetchPage: (cursor?: string) => Promise<Page<T> | undefin
 }
 
 /** Runs one service call, logging how long it took and mapping what it throws. */
+/**
+ * Whether a call failed with 404. Checked by status, not by error class: in
+ * the browser the API client has already turned the response into a plain
+ * AppError, so a 404 is never a NotFoundError there.
+ */
+export function isNotFound(error: unknown): boolean {
+  return mapApiError(error).status === 404;
+}
+
+/** Whether a call failed with 409. Checked by status, as for isNotFound. */
+function isConflict(error: unknown): boolean {
+  return mapApiError(error).status === 409;
+}
+
 async function run<T>(operation: string, call: () => Promise<T>): Promise<T> {
   const startTime = Date.now();
   try {
@@ -202,7 +216,7 @@ export function createFeedbackService() {
       const found = await Promise.all(
         names.map((name) =>
           service.getPost(name).catch((error: unknown) => {
-            if (error instanceof NotFoundError) return undefined;
+            if (isNotFound(error)) return undefined;
             throw error;
           })
         )
@@ -238,7 +252,7 @@ export function createFeedbackService() {
             body: toVotePayload(postName, userId) as ComMiloapisFeedbackV1Alpha1Vote,
           });
         } catch (error) {
-          if (!(mapApiError(error) instanceof ConflictError)) throw error;
+          if (!isConflict(error)) throw error;
         }
       });
     },
@@ -252,7 +266,7 @@ export function createFeedbackService() {
             path: { name: ownedName(postName, userId) },
           });
         } catch (error) {
-          if (!(mapApiError(error) instanceof NotFoundError)) throw error;
+          if (!isNotFound(error)) throw error;
         }
       });
     },
@@ -285,7 +299,7 @@ export function createFeedbackService() {
             ) as ComMiloapisFeedbackV1Alpha1Subscription,
           });
         } catch (error) {
-          if (!(mapApiError(error) instanceof ConflictError)) throw error;
+          if (!isConflict(error)) throw error;
         }
       });
     },
@@ -298,7 +312,7 @@ export function createFeedbackService() {
             path: { name: ownedName(postName, userId) },
           });
         } catch (error) {
-          if (!(mapApiError(error) instanceof NotFoundError)) throw error;
+          if (!isNotFound(error)) throw error;
         }
       });
     },
@@ -313,7 +327,7 @@ export function createFeedbackService() {
           });
           return toProfile(response.data);
         } catch (error) {
-          if (mapApiError(error) instanceof NotFoundError) return toProfile();
+          if (isNotFound(error)) return toProfile();
           throw error;
         }
       });
@@ -334,7 +348,7 @@ export function createFeedbackService() {
           });
           return toProfile(response.data);
         } catch (error) {
-          if (!(mapApiError(error) instanceof NotFoundError)) throw error;
+          if (!isNotFound(error)) throw error;
         }
         const response = await createFeedbackMiloapisComV1Alpha1FeedbackProfile({
           baseURL,
