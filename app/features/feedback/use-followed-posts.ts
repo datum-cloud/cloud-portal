@@ -1,10 +1,10 @@
 import {
   feedbackPostQuery,
+  isNotFound,
   useFeedbackFollows,
   type FeedbackFollow,
   type FeedbackPost,
 } from '@/resources/feedback';
-import { NotFoundError } from '@/utils/errors';
 import { useQueries } from '@tanstack/react-query';
 
 /** How many followed posts are read; someone following more sees the latest. */
@@ -33,9 +33,7 @@ export function useFollowedPosts() {
   const items: FollowedPost[] = posts.flatMap((query, i) =>
     query.data ? [{ post: query.data, follow: followed[i] }] : []
   );
-  const someFailed = posts.some(
-    (query) => query.isLoadingError && !(query.error instanceof NotFoundError)
-  );
+  const someFailed = posts.some((query) => query.isLoadingError && !isNotFound(query.error));
   return {
     items,
     isLoading: follows.isLoading || posts.some((query) => query.isLoading),

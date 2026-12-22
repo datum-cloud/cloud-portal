@@ -10,6 +10,7 @@ import {
   SecurityReports,
 } from '@/features/feedback';
 import { httpClient } from '@/modules/axios/axios.client';
+import { configureBrowserClient } from '@/modules/control-plane/setup.client';
 import { AppProvider } from '@/providers/app.provider';
 import {
   feedbackKeys,
@@ -112,6 +113,10 @@ function mountIn(ui: ReactNode, qc: QueryClient = seeded(), url = '/') {
 const rows = () => cy.get('ul.divide-y > li');
 
 describe('feedback', () => {
+  // As in the app: API calls go through the browser client, which turns
+  // failed responses into AppErrors before the feedback service sees them.
+  before(() => configureBrowserClient());
+
   before(() => {
     // The built app reads this from window.ENV; a component test has none.
     (env.public as { feedbackEnabled: boolean }).feedbackEnabled = true;
@@ -774,6 +779,25 @@ describe('feedback', () => {
     const settings = (digestEmails = true) =>
       seeded((qc) => qc.setQueryData(feedbackKeys.profile(), { digestEmails }));
     const emails = () => cy.contains('[data-e2e="notification-settings-card"]', 'Feedback Emails');
+
+    it('shows emails on for someone who has never saved a setting', () => {
+      cy.intercept('GET', profileUrl, {
+        statusCode: 404,
+        body: {
+          kind: 'Status',
+          apiVersion: 'v1',
+          status: 'Failure',
+          reason: 'NotFound',
+          code: 404,
+          message: 'feedbackprofiles.feedback.miloapis.com "u1" not found',
+          details: { name: 'u1', group: 'feedback.miloapis.com', kind: 'feedbackprofiles' },
+        },
+      }).as('read');
+      mountIn(<FeedbackSettings />);
+      cy.wait('@read');
+      emails().find('[role="checkbox"]').should('have.attr', 'aria-checked', 'true');
+      cy.contains("Couldn't load your feedback email setting").should('not.exist');
+    });
 
     it('turns the digest email off, changing nothing else on the profile', () => {
       cy.intercept('PATCH', profileUrl, { body: { spec: { digestEmails: false } } }).as('patch');

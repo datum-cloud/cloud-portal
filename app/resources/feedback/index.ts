@@ -64,6 +64,7 @@ export {
 export {
   createFeedbackService,
   feedbackKeys,
+  isNotFound,
   type FeedbackService,
   type PostScope,
 } from './feedback.service';

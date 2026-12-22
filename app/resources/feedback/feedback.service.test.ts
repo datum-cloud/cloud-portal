@@ -1,4 +1,5 @@
 import { createFeedbackService } from './feedback.service';
+import { AppError } from '@/utils/errors';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sdk = {
@@ -48,17 +49,10 @@ vi.mock('@/modules/control-plane/search', () => ({
 const USER_BASE = '/apis/iam.miloapis.com/v1alpha1/users/me/control-plane';
 vi.mock('@/resources/base/utils', () => ({ getUserScopedBase: () => USER_BASE }));
 
-class FakeNotFound extends Error {}
-class FakeConflict extends Error {}
-vi.mock('@/utils/errors', () => ({
-  get NotFoundError() {
-    return FakeNotFound;
-  },
-  get ConflictError() {
-    return FakeConflict;
-  },
-}));
-vi.mock('@/utils/errors/error-mapper', () => ({ mapApiError: (e: unknown) => e }));
+// Errors as the browser client hands them over: a plain AppError carrying the
+// status, never a NotFoundError or ConflictError.
+const notFound = () => new AppError('not found', { code: 'NOT_FOUND', status: 404 });
+const conflict = () => new AppError('already exists', { code: 'CONFLICT', status: 409 });
 
 vi.mock('@/modules/logger', () => ({
   logger: {
@@ -97,7 +91,7 @@ describe('feedbackService', () => {
     sdk.createSubmission.mockResolvedValue({ data: { metadata: { name: 'sub-1' } } });
     sdk.createSecurityReport.mockResolvedValue({ data: { metadata: { name: 'sec-1' } } });
     sdk.readProfile.mockResolvedValue({ data: { spec: {} } });
-    sdk.patchProfile.mockRejectedValue(new FakeNotFound());
+    sdk.patchProfile.mockRejectedValue(notFound());
     sdk.createProfile.mockResolvedValue({ data: { spec: { digestEmails: false } } });
 
     await svc.listPosts();
@@ -187,7 +181,7 @@ describe('feedbackService', () => {
       },
     });
     sdk.readPost.mockImplementation(({ path }: { path: { name: string } }) => {
-      if (path.name.startsWith('gone')) return Promise.reject(new FakeNotFound());
+      if (path.name.startsWith('gone')) return Promise.reject(notFound());
       const state = path.name.split('.')[0] === 'open' ? 'planning' : path.name.split('.')[0];
       return Promise.resolve({
         data: { metadata: { name: path.name }, status: { title: titles[path.name], state } },
@@ -227,7 +221,7 @@ describe('feedbackService', () => {
       spec: { postRef: { name: 'a.b.1' }, source: 'portal' },
     });
 
-    sdk.createVote.mockRejectedValueOnce(new FakeConflict());
+    sdk.createVote.mockRejectedValueOnce(conflict());
     await expect(svc.vote('a.b.1', 'u1')).resolves.toBeUndefined();
 
     sdk.createVote.mockRejectedValueOnce(new Error('closed posts cannot be voted for'));
@@ -240,7 +234,7 @@ describe('feedbackService', () => {
     await svc.unvote('a.b.1', 'u1');
     expect(sdk.deleteVote.mock.calls[0][0].path).toEqual({ name: 'a.b.1.u1' });
 
-    sdk.deleteVote.mockRejectedValueOnce(new FakeNotFound());
+    sdk.deleteVote.mockRejectedValueOnce(notFound());
     await expect(svc.unvote('a.b.1', 'u1')).resolves.toBeUndefined();
 
     sdk.deleteVote.mockRejectedValueOnce(new Error('boom'));
@@ -249,14 +243,14 @@ describe('feedbackService', () => {
 
   it('follows and unfollows the same way', async () => {
     const svc = createFeedbackService();
-    sdk.createSubscription.mockRejectedValueOnce(new FakeConflict());
+    sdk.createSubscription.mockRejectedValueOnce(conflict());
     await expect(svc.follow('a.b.1', 'u1')).resolves.toBeUndefined();
     expect(sdk.createSubscription.mock.calls[0][0].body).toMatchObject({
       kind: 'Subscription',
       metadata: { name: 'a.b.1.u1' },
       spec: { reason: 'manual' },
     });
-    sdk.deleteSubscription.mockRejectedValueOnce(new FakeNotFound());
+    sdk.deleteSubscription.mockRejectedValueOnce(notFound());
     await expect(svc.unfollow('a.b.1', 'u1')).resolves.toBeUndefined();
     expect(sdk.deleteSubscription.mock.calls[0][0].path).toEqual({ name: 'a.b.1.u1' });
   });
@@ -283,7 +277,7 @@ describe('feedbackService', () => {
     sdk.readProfile.mockResolvedValueOnce({ data: { spec: { showPublicVotes: true } } });
     await expect(svc.getProfile('u1')).resolves.toEqual({ digestEmails: true });
 
-    sdk.readProfile.mockRejectedValueOnce(new FakeNotFound());
+    sdk.readProfile.mockRejectedValueOnce(notFound());
     await expect(svc.getProfile('u1')).resolves.toEqual({ digestEmails: true });
 
     sdk.readProfile.mockRejectedValueOnce(new Error('boom'));
@@ -302,7 +296,7 @@ describe('feedbackService', () => {
     });
     expect(sdk.createProfile).not.toHaveBeenCalled();
 
-    sdk.patchProfile.mockRejectedValueOnce(new FakeNotFound());
+    sdk.patchProfile.mockRejectedValueOnce(notFound());
     sdk.createProfile.mockResolvedValueOnce({ data: { spec: { digestEmails: false } } });
     await expect(svc.setDigestEmails('u1', false)).resolves.toEqual({ digestEmails: false });
     expect(sdk.createProfile.mock.calls[0][0].body).toEqual({
