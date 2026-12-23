@@ -90,13 +90,13 @@ describe('toUser', () => {
 });
 
 describe('toUpdateUserPayload', () => {
-  it('maps first/last name to given/family name', () => {
+  it('maps first/last name to given/family name and never sends an email', () => {
     expect(
       toUpdateUserPayload({ firstName: 'Ada', lastName: 'Lovelace', email: 'a@b.com' } as never)
     ).toEqual({
       apiVersion: 'iam.miloapis.com/v1alpha1',
       kind: 'User',
-      spec: { familyName: 'Lovelace', givenName: 'Ada', email: 'a@b.com' },
+      spec: { familyName: 'Lovelace', givenName: 'Ada' },
     });
   });
 });

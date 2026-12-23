@@ -10,6 +10,7 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 
 const accountProfileSettingsSchema = userSchema.extend({
+  email: z.string().optional(),
   country: z.string().optional(),
 });
 
@@ -59,11 +60,10 @@ export const AccountProfileSettingsCard = () => {
           country: countryLabel ?? '',
         }}
         isSubmitting={updateMutation.isPending}
-        onSubmit={({ firstName, lastName, email }) => {
+        onSubmit={({ firstName, lastName }) => {
           updateMutation.mutate({
             firstName,
             lastName,
-            email,
           });
         }}
         className="flex flex-col space-y-0">
@@ -82,12 +82,14 @@ export const AccountProfileSettingsCard = () => {
                 <Form.Field
                   name="email"
                   label="Primary email"
-                  required
                   className="sm:w-1/2 sm:pr-2"
                   description="Your primary email is used for account notifications">
-                  <Form.Select placeholder="Select an email">
-                    <Form.SelectItem value={user?.email ?? ''}>{user?.email}</Form.SelectItem>
-                  </Form.Select>
+                  <Form.Input
+                    readOnly
+                    tabIndex={-1}
+                    aria-readonly="true"
+                    value={user?.email ?? ''}
+                  />
                 </Form.Field>
                 {countryLabel && (
                   <Form.Field

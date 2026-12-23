@@ -55,7 +55,6 @@ export type User = z.infer<typeof userResourceSchema>;
 export type UpdateUserInput = {
   firstName: string;
   lastName: string;
-  email: string;
 };
 
 export type UpdateUserPreferencesInput = {
@@ -93,7 +92,6 @@ export const userSchema = z
   .object({
     firstName: personNameField('First name'),
     lastName: personNameField('Last name'),
-    email: z.string({ error: 'Email is required.' }).email(),
   })
   // milo flags identical names for review, so saving one would loop back to this form.
   .refine((data) => data.firstName.toLowerCase() !== data.lastName.toLowerCase(), {
