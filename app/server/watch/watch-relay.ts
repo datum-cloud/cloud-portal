@@ -6,7 +6,7 @@ import {
   type WatchSubscribeRequest,
 } from './watch-hub.types';
 import { logger } from '@/modules/logger';
-import { relayRetryDelay } from '@/modules/redis/retry';
+import { reconnectDelay } from '@/modules/redis/retry';
 import { z } from 'zod';
 
 /**
@@ -108,7 +108,7 @@ function errorMessage(error: unknown): string {
 }
 
 export function createWatchRelay(deps: WatchRelayDeps): WatchRelay {
-  const { redis, subscriber, podId, hub, enabled, retryDelayMs = relayRetryDelay } = deps;
+  const { redis, subscriber, podId, hub, enabled, retryDelayMs = reconnectDelay } = deps;
   const ownerValue = (userId: string) => JSON.stringify({ podId, userId });
   const stopping = new AbortController();
   const releasing = new Set<Promise<void>>();

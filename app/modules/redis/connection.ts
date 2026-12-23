@@ -1,5 +1,5 @@
 import { redisConfig } from './config';
-import { relayRetryDelay } from './retry';
+import { reconnectDelay } from './retry';
 import { logger } from '@/modules/logger';
 import Redis, { type RedisOptions } from 'ioredis';
 
@@ -28,20 +28,9 @@ export const redisClient: Redis | null = redisConfig.enabled
       enableReadyCheck: true, // Wait for Redis to be ready
 
       retryStrategy(times) {
-        if (times > redisConfig.maxRetries) {
-          logger.error('[redis] Max retries reached, giving up', {
-            times,
-            maxRetries: redisConfig.maxRetries,
-          });
-          return null; // Stop retrying
-        }
-        const delay = Math.min(times * 50, 2000);
-        logger.warn('[redis] Retrying connection', {
-          attempt: times,
-          maxRetries: redisConfig.maxRetries,
-          delayMs: delay,
-        });
-        return delay;
+        const delayMs = reconnectDelay(times);
+        logger.warn('[redis] Retrying connection', { attempt: times, delayMs });
+        return delayMs;
       },
     })
   : null;
@@ -93,13 +82,13 @@ function logRelayErrors(connection: Redis, label: string): Redis {
 }
 
 /**
- * Relay command connection. The shared client stays ended after
- * `REDIS_MAX_RETRIES`, so the relay gets its own that never stops reconnecting.
+ * Relay command connection, separate from the shared client so it can connect
+ * eagerly and fail a command after one reconnect.
  */
 export function createRelayClient(): Redis | null {
   if (!redisClient) return null;
   const client: Redis = redisClient.duplicate<Partial<RedisOptions>>({
-    retryStrategy: relayRetryDelay,
+    retryStrategy: reconnectDelay,
     maxRetriesPerRequest: 1,
     // The relay waits for `ready` before sending, so it must connect eagerly.
     lazyConnect: false,
@@ -111,7 +100,7 @@ export function createRelayClient(): Redis | null {
 export function createSubscriber(): Redis | null {
   if (!redisClient) return null;
   const subscriber: Redis = redisClient.duplicate<Partial<RedisOptions>>({
-    retryStrategy: relayRetryDelay,
+    retryStrategy: reconnectDelay,
     maxRetriesPerRequest: null,
     commandTimeout: undefined,
     lazyConnect: false,
