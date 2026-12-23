@@ -94,12 +94,13 @@ export function toUser(raw: ComMiloapisIamV1Alpha1User): User {
 }
 
 /**
- * Transform UserSchema to API patch payload
+ * Transform UserSchema to API patch payload. The email is left out so the merge patch
+ * keeps the stored one.
  */
 export function toUpdateUserPayload(input: UserSchema): {
   apiVersion: string;
   kind: string;
-  spec: { familyName: string; givenName: string; email: string };
+  spec: { familyName: string; givenName: string };
 } {
   return {
     apiVersion: 'iam.miloapis.com/v1alpha1',
@@ -107,7 +108,6 @@ export function toUpdateUserPayload(input: UserSchema): {
     spec: {
       familyName: input.lastName,
       givenName: input.firstName,
-      email: input.email,
     },
   };
 }

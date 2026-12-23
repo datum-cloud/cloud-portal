@@ -31,7 +31,6 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
 
     return {
       userId: sub,
-      email: user.email ?? '',
       givenName: user.givenName ?? '',
       lastLoginProvider: user.lastLoginProvider,
       hasExistingOrgs,
@@ -45,14 +44,12 @@ export const loader = async ({ request, context }: LoaderFunctionArgs) => {
 };
 
 export default function OnboardingProfileRoute() {
-  const { userId, email, givenName, lastLoginProvider, hasExistingOrgs } =
-    useLoaderData<typeof loader>();
+  const { userId, givenName, lastLoginProvider, hasExistingOrgs } = useLoaderData<typeof loader>();
 
   return (
     <OnboardingLayout>
       <ProfilePage
         userId={userId}
-        email={email}
         givenName={givenName}
         lastLoginProvider={lastLoginProvider}
         hasExistingOrgs={hasExistingOrgs}
