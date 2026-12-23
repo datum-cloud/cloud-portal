@@ -25,13 +25,11 @@ import {
   readNewestRotation,
   readRedisPayload,
   readRotationLink,
+  recordRotationLink,
   RedisCoordinationError,
   redisLockKey,
   refreshLocks,
   releaseRedisLockIfOwned,
-  ROTATION_LINK_TTL_MS,
-  rotationLinks,
-  setCookiesOf,
   toRefreshErrPayload,
   waitForRedisPayload,
 } from './refresh-store.server';
@@ -338,15 +336,13 @@ export class AuthService {
     // Fast path: this token already rotated. Return the newest session in the
     // chain, not this hop's, whose refresh token may have rotated again since.
     const existing = await readRedisPayload(key);
-    if (existing) {
-      if (existing.kind === 'ok') {
-        logger.debug('[auth] Reusing Redis refresh result');
-        return okPayloadToResponse(await followRotations(existing));
-      }
-      throw errPayloadToError(existing);
+    if (existing?.kind === 'ok') {
+      logger.debug('[auth] Reusing Redis refresh result');
+      return okPayloadToResponse(await followRotations(existing));
     }
 
-    // A rotation this process made while Redis was down never reached Redis.
+    // A rotation this process made may never have reached Redis. It also beats a
+    // published error, which another pod gets for a token this one consumed.
     const linked = readRotationLink(key);
     if (linked) {
       logger.debug('[auth] Reusing in-memory rotation link');
@@ -354,6 +350,7 @@ export class AuthService {
     }
     const inFlight = refreshLocks.get(key);
     if (inFlight) return inFlight.promise;
+    if (existing) throw errPayloadToError(existing);
 
     const lockValue = randomUUID();
     let acquired: string | null;
@@ -387,13 +384,9 @@ export class AuthService {
 
     // Rotation succeeded: nothing below may throw, or a successful rotation would
     // be stranded (RT1 consumed, caller never gets RT2). Publish + release are
-    // best-effort.
-    await publishRedisPayload(key, {
-      kind: 'ok',
-      session: result.session,
-      setCookie: setCookiesOf(result.headers),
-      next: result.nextKey,
-    });
+    // best-effort, so keep the link in this process too.
+    const payload = recordRotationLink(key, result);
+    await publishRedisPayload(key, payload);
     await releaseRedisLockIfOwned(key, lockValue);
     return { session: result.session, headers: result.headers };
   }
@@ -425,11 +418,9 @@ export class AuthService {
     refreshLocks.set(key, { promise: refreshPromise, timestamp: Date.now() });
 
     try {
-      const { session, headers, nextKey } = await refreshPromise;
-      rotationLinks.set(key, {
-        payload: { kind: 'ok', session, setCookie: setCookiesOf(headers), next: nextKey },
-        expiresAt: Date.now() + ROTATION_LINK_TTL_MS,
-      });
+      const result = await refreshPromise;
+      const { session, headers } = result;
+      recordRotationLink(key, result);
       cleanupRefreshLock(key, 5000);
       return { session, headers };
     } catch (error) {

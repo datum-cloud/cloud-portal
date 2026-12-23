@@ -88,6 +88,8 @@ vi.mock('@/utils/env/env.server', () => ({ env: fakeEnv }));
 
 const { AuthService, sessionStorage, refreshTokenStorage } = await import('./auth.service');
 const { AUTH_COOKIE_KEYS } = await import('./auth.config');
+const { publishRedisPayload, deriveRefreshLockKey, refreshLocks, rotationLinks } =
+  await import('./refresh-store.server');
 
 /** A winning-pod refresh that rotates the token after a small delay. */
 function winningRefresh(delayMs = 40) {
@@ -176,6 +178,8 @@ beforeEach(() => {
   fakeRedis.flags.failGet = false;
   fakeRedis.flags.failResultSet = false;
   refreshCalls = 0;
+  refreshLocks.clear();
+  rotationLinks.clear();
 });
 
 afterEach(() => {
@@ -362,12 +366,58 @@ describe('rotation links', () => {
     const first = await rawSessions();
     await AuthService.refreshTokens('RT1-used', first.sessionRaw, first.refreshRaw);
     fakeRedis.status = 'ready';
+    // The in-flight entry lasts 5 seconds; the link must cover the rest of the 60.
+    refreshLocks.clear();
 
     const second = await rawSessions();
     const again = await AuthService.refreshTokens('RT1-used', second.sessionRaw, second.refreshRaw);
 
     expect(refreshCalls).toBe(1);
     expect(await refreshTokenIn(again.headers)).toBe('RT1-used>next');
+  });
+
+  test('a rotation whose publish failed is not sent again by the same pod', async () => {
+    refreshImpl = rotatingRefresh();
+    fakeRedis.flags.failResultSet = true;
+    const first = await rawSessions();
+    await AuthService.refreshTokens('RT1-unpublished', first.sessionRaw, first.refreshRaw);
+    fakeRedis.flags.failResultSet = false;
+
+    const second = await rawSessions();
+    const again = await AuthService.refreshTokens(
+      'RT1-unpublished',
+      second.sessionRaw,
+      second.refreshRaw
+    );
+
+    expect(refreshCalls).toBe(1);
+    expect(await refreshTokenIn(again.headers)).toBe('RT1-unpublished>next');
+  });
+
+  test('a good link in this pod beats an error another pod published', async () => {
+    refreshImpl = rotatingRefresh();
+    fakeRedis.status = 'reconnecting';
+    const first = await rawSessions();
+    await AuthService.refreshTokens('RT1-raced', first.sessionRaw, first.refreshRaw);
+    fakeRedis.status = 'ready';
+    refreshLocks.clear();
+    await publishRedisPayload(deriveRefreshLockKey('RT1-raced'), {
+      kind: 'err',
+      message: 'invalid_grant',
+      code: 'invalid_grant',
+    });
+
+    const second = await rawSessions();
+    const again = await AuthService.refreshTokens(
+      'RT1-raced',
+      second.sessionRaw,
+      second.refreshRaw
+    );
+    const resolved = await AuthService.resolveRotatedSession(await cookieHeaderFor('RT1-raced'));
+
+    expect(refreshCalls).toBe(1);
+    expect(await refreshTokenIn(again.headers)).toBe('RT1-raced>next');
+    expect(resolved).not.toBeNull();
   });
 
   test('a refresh still running when Redis returns is shared', async () => {

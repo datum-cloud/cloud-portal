@@ -240,6 +240,20 @@ export async function waitForRedisPayload(key: string): Promise<RedisRefreshPayl
  */
 export const rotationLinks = new Map<string, { payload: RedisRefreshOk; expiresAt: number }>();
 
+export function recordRotationLink(
+  key: string,
+  result: { session: IAccessTokenSession; headers: Headers; nextKey: string }
+): RedisRefreshOk {
+  const payload: RedisRefreshOk = {
+    kind: 'ok',
+    session: result.session,
+    setCookie: setCookiesOf(result.headers),
+    next: result.nextKey,
+  };
+  rotationLinks.set(key, { payload, expiresAt: Date.now() + ROTATION_LINK_TTL_MS });
+  return payload;
+}
+
 export function readRotationLink(key: string): RedisRefreshOk | null {
   const entry = rotationLinks.get(key);
   if (!entry) return null;
@@ -255,8 +269,10 @@ export function readRotationLink(key: string): RedisRefreshOk | null {
 async function readRotationPayload(key: string): Promise<RedisRefreshPayload | null> {
   if (isRedisReadyForLocks()) {
     try {
-      // A rotation made while Redis was down only exists in this process's links.
-      return (await readRedisPayload(key)) ?? readRotationLink(key);
+      // A rotation Redis never received only exists in this process's links, and
+      // it beats an error another pod published for the same token.
+      const shared = await readRedisPayload(key);
+      return shared?.kind === 'ok' ? shared : (readRotationLink(key) ?? shared);
     } catch (error) {
       if (!(error instanceof RedisCoordinationError)) throw error;
     }
