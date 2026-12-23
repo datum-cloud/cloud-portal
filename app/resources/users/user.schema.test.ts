@@ -2,7 +2,7 @@ import { userSchema } from './user.schema';
 import { describe, expect, it } from 'vitest';
 
 const parseName = (firstName: string, lastName: string) =>
-  userSchema.safeParse({ firstName, lastName, email: 'jane@example.com' });
+  userSchema.safeParse({ firstName, lastName });
 
 describe('userSchema name fields', () => {
   it.each([

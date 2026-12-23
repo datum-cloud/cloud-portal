@@ -19,7 +19,6 @@ import { useQueryClient } from '@tanstack/react-query';
 
 export interface ProfilePageProps {
   userId: string;
-  email: string;
   givenName: string;
   /** How the user last signed in; only GitHub gets the username joke. */
   lastLoginProvider?: LastLoginProviderValue;
@@ -34,7 +33,6 @@ const userAfterSuccessfulNameSave = (updated: User): User => ({
 
 export const ProfilePage = ({
   userId,
-  email,
   givenName,
   lastLoginProvider,
   hasExistingOrgs = false,
@@ -84,7 +82,6 @@ export const ProfilePage = ({
             id="onboarding-profile-form"
             schema={userSchema}
             mode="onSubmit"
-            defaultValues={{ email }}
             isSubmitting={isNavigating ? true : undefined}
             onSubmit={(data) =>
               submitAndNavigate(
@@ -92,7 +89,6 @@ export const ProfilePage = ({
                   updateMutation.mutateAsync({
                     firstName: data.firstName,
                     lastName: data.lastName,
-                    email: data.email,
                   }),
                 hasExistingOrgs ? paths.home : paths.onboarding.account,
                 { replace: true }
@@ -107,9 +103,6 @@ export const ProfilePage = ({
                 <Form.Input placeholder="e.g. Doe" />
               </Form.Field>
             </div>
-            <Form.Field name="email" label="Email" className="sr-only hidden">
-              <Form.Input readOnly tabIndex={-1} autoComplete="off" className="hidden" />
-            </Form.Field>
 
             <Form.Submit
               className="w-full"
