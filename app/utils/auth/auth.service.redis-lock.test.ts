@@ -420,6 +420,30 @@ describe('rotation links', () => {
     expect(resolved).not.toBeNull();
   });
 
+  test('a refresh still running in this pod beats an error another pod published', async () => {
+    refreshImpl = winningRefresh();
+    fakeRedis.status = 'reconnecting';
+    const first = await rawSessions();
+    const running = AuthService.refreshTokens('RT1-racing', first.sessionRaw, first.refreshRaw);
+    fakeRedis.status = 'ready';
+    await publishRedisPayload(deriveRefreshLockKey('RT1-racing'), {
+      kind: 'err',
+      message: 'invalid_grant',
+      code: 'invalid_grant',
+    });
+
+    const second = await rawSessions();
+    const again = await AuthService.refreshTokens(
+      'RT1-racing',
+      second.sessionRaw,
+      second.refreshRaw
+    );
+    await running;
+
+    expect(refreshCalls).toBe(1);
+    expect(await refreshTokenIn(again.headers)).toBe('RT2-rotated');
+  });
+
   test('a refresh still running when Redis returns is shared', async () => {
     refreshImpl = winningRefresh();
     fakeRedis.status = 'reconnecting';
