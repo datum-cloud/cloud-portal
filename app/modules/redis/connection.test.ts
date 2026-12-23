@@ -1,4 +1,6 @@
-import { redisClient } from './connection';
+import { checkRedisHealth, redisClient } from './connection';
+import { logger } from '@/modules/logger';
+import { createTtlCache } from '@/server/routes/website/ttl-cache';
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { afterAll, expect, test, vi } from 'vitest';
 
@@ -47,11 +49,11 @@ afterAll(async () => {
   await stopRedis();
 });
 
-test('reconnects by itself after an outage longer than the retry limit', async () => {
+test('fails fast during an outage, logs one error, and reconnects after the retry limit', async () => {
   const client = redisClient!;
   const port = await startRedis(0);
   client.options.port = port;
-  await client.ping();
+  expect((await checkRedisHealth()).available).toBe(true);
   expect(client.status).toBe('ready');
 
   let attempts = 0;
@@ -61,7 +63,14 @@ test('reconnects by itself after an outage longer than the retry limit', async (
     timeout: 8000,
     interval: 50,
   });
-  await expect(client.ping()).rejects.toThrow();
+
+  const cache = createTtlCache<string>(client, 'latency:');
+  const started = performance.now();
+  await expect(client.incr('counter')).rejects.toThrow();
+  await expect(cache.get('key')).resolves.toBeNull();
+  await cache.set('key', 'value', 60);
+  expect(performance.now() - started).toBeLessThan(250);
+  expect(logger.error).toHaveBeenCalledTimes(1);
 
   await startRedis(port);
   await vi.waitFor(() => expect(client.status).toBe('ready'), { timeout: 8000, interval: 50 });

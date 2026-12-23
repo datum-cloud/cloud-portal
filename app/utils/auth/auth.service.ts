@@ -346,6 +346,15 @@ export class AuthService {
       throw errPayloadToError(existing);
     }
 
+    // A rotation this process made while Redis was down never reached Redis.
+    const linked = readRotationLink(key);
+    if (linked) {
+      logger.debug('[auth] Reusing in-memory rotation link');
+      return okPayloadToResponse(await followRotations(linked));
+    }
+    const inFlight = refreshLocks.get(key);
+    if (inFlight) return inFlight.promise;
+
     const lockValue = randomUUID();
     let acquired: string | null;
     try {

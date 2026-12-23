@@ -356,6 +356,34 @@ describe('rotation links', () => {
     expect(resolved).not.toBeNull();
   });
 
+  test('a token rotated while Redis was down is not sent again once Redis is back', async () => {
+    refreshImpl = rotatingRefresh();
+    fakeRedis.status = 'reconnecting';
+    const first = await rawSessions();
+    await AuthService.refreshTokens('RT1-used', first.sessionRaw, first.refreshRaw);
+    fakeRedis.status = 'ready';
+
+    const second = await rawSessions();
+    const again = await AuthService.refreshTokens('RT1-used', second.sessionRaw, second.refreshRaw);
+
+    expect(refreshCalls).toBe(1);
+    expect(await refreshTokenIn(again.headers)).toBe('RT1-used>next');
+  });
+
+  test('a refresh still running when Redis returns is shared', async () => {
+    refreshImpl = winningRefresh();
+    fakeRedis.status = 'reconnecting';
+    const first = await rawSessions();
+    const running = AuthService.refreshTokens('RT1-running', first.sessionRaw, first.refreshRaw);
+    fakeRedis.status = 'ready';
+
+    const second = await rawSessions();
+    await AuthService.refreshTokens('RT1-running', second.sessionRaw, second.refreshRaw);
+    await running;
+
+    expect(refreshCalls).toBe(1);
+  });
+
   test('the refresh hook fires for the leader and for resolveRotatedSession', async () => {
     refreshImpl = rotatingRefresh();
     const hook = vi.fn((_event: { userId: string; accessToken: string }) => undefined);

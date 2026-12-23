@@ -1,5 +1,5 @@
 import { redisConfig } from './config';
-import { reconnectDelay } from './retry';
+import { relayRetryDelay } from './retry';
 import { logger } from '@/modules/logger';
 import Redis, { type RedisOptions } from 'ioredis';
 
@@ -22,18 +22,37 @@ export const redisClient: Redis | null = redisConfig.enabled
       commandTimeout: redisConfig.commandTimeout,
       keyPrefix: redisConfig.keyPrefix,
       lazyConnect: true, // Won't connect until first command
-      // Briefly queue commands issued before the initial handshake completes.
-      // Fail-fast on a down server is still enforced via maxRetriesPerRequest.
-      enableOfflineQueue: true,
+      // Reject commands at once while disconnected, so callers use their fallback
+      // instead of holding a request until Redis returns.
+      enableOfflineQueue: false,
       enableReadyCheck: true, // Wait for Redis to be ready
 
       retryStrategy(times) {
-        const delayMs = reconnectDelay(times);
-        logger.warn('[redis] Retrying connection', { attempt: times, delayMs });
+        const delayMs = Math.min(times * 50, 2000);
+        if (times === 1) logger.warn('[redis] Connection lost, reconnecting', { delayMs });
+        else logger.debug('[redis] Retrying connection', { attempt: times, delayMs });
         return delayMs;
       },
     })
   : null;
+
+/** Logs the first error of an outage as an error and the repeats as debug. */
+function logConnectionErrors(connection: Redis, message: string): Redis {
+  let reported = false;
+  connection.on('ready', () => {
+    reported = false;
+  });
+  connection.on('error', (err: NodeJS.ErrnoException) => {
+    // Skip the empty errors ioredis emits while it retries.
+    const error = err.message || err.toString();
+    if (!error || error === 'Connection is closed.') return;
+    const data = { error, code: err.code, syscall: err.syscall };
+    if (reported) logger.debug(message, data);
+    else logger.error(message, data);
+    reported = true;
+  });
+  return connection;
+}
 
 // Setup event listeners for observability
 if (redisClient) {
@@ -45,24 +64,14 @@ if (redisClient) {
     logger.info('[redis] Ready to accept commands');
   });
 
-  redisClient.on('error', (err) => {
-    // Only log meaningful errors (not empty connection errors during retry)
-    const errorMessage = err.message || err.toString();
-    if (errorMessage && errorMessage !== 'Connection is closed.') {
-      logger.error('[redis] Connection error', {
-        error: errorMessage,
-        code: (err as any).code,
-        syscall: (err as any).syscall,
-      });
-    }
-  });
+  logConnectionErrors(redisClient, '[redis] Connection error');
 
   redisClient.on('close', () => {
-    logger.warn('[redis] Connection closed');
+    logger.debug('[redis] Connection closed');
   });
 
   redisClient.on('reconnecting', () => {
-    logger.info('[redis] Reconnecting');
+    logger.debug('[redis] Reconnecting');
   });
 
   redisClient.on('end', () => {
@@ -70,42 +79,33 @@ if (redisClient) {
   });
 }
 
-/** Log connection errors from one of the watch relay's connections. */
-function logRelayErrors(connection: Redis, label: string): Redis {
-  connection.on('error', (err) => {
-    const errorMessage = err.message || err.toString();
-    if (errorMessage && errorMessage !== 'Connection is closed.') {
-      logger.error(`[redis] ${label} connection error`, { error: errorMessage });
-    }
-  });
-  return connection;
-}
-
 /**
- * Relay command connection, separate from the shared client so it can connect
- * eagerly and fail a command after one reconnect.
+ * Relay command connection, separate from the shared client because it connects
+ * eagerly and queues commands while disconnected.
  */
 export function createRelayClient(): Redis | null {
   if (!redisClient) return null;
   const client: Redis = redisClient.duplicate<Partial<RedisOptions>>({
-    retryStrategy: reconnectDelay,
+    retryStrategy: relayRetryDelay,
     maxRetriesPerRequest: 1,
     // The relay waits for `ready` before sending, so it must connect eagerly.
     lazyConnect: false,
+    enableOfflineQueue: true,
   });
-  return logRelayErrors(client, 'Relay');
+  return logConnectionErrors(client, '[redis] Relay connection error');
 }
 
 /** Pub/sub connection: ioredis subscriber mode cannot run other commands. */
 export function createSubscriber(): Redis | null {
   if (!redisClient) return null;
   const subscriber: Redis = redisClient.duplicate<Partial<RedisOptions>>({
-    retryStrategy: reconnectDelay,
+    retryStrategy: relayRetryDelay,
     maxRetriesPerRequest: null,
     commandTimeout: undefined,
     lazyConnect: false,
+    enableOfflineQueue: true,
   });
-  return logRelayErrors(subscriber, 'Subscriber');
+  return logConnectionErrors(subscriber, '[redis] Subscriber connection error');
 }
 
 /**
@@ -131,7 +131,10 @@ export async function checkRedisHealth(): Promise<{
   try {
     const start = Date.now();
     await Promise.race([
-      redisClient.ping(),
+      // The first command would be rejected while the lazy client is unconnected.
+      (redisClient.status === 'wait' ? redisClient.connect() : Promise.resolve()).then(() =>
+        redisClient.ping()
+      ),
       new Promise((_, reject) => setTimeout(() => reject(new Error('Health check timeout')), 3000)),
     ]);
     const latency = Date.now() - start;
