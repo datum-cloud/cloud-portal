@@ -12,6 +12,7 @@
  *     "postalCode"], select[name="country"]
  * @see https://tryzerocheck.com/guides/test-stripe-checkout/
  */
+import { createdOrgId } from './e2e-orgs';
 
 const STRIPE_CARD = {
   number: '4242424242424242',
@@ -62,7 +63,7 @@ function fillStripeInput(label: string, selector: string, value: string): void {
       const hasField = $frames
         .toArray()
         .some((f) => frameContains(f as HTMLIFrameElement, selector));
-      expect(hasField, `Stripe iframe containing ${label}`).to.be.true;
+      expect(hasField, `Stripe iframe containing ${label}`).to.equal(true);
     })
     .then(($frames) => {
       const index = $frames
@@ -96,7 +97,7 @@ function selectStripeCountry(value: string): void {
       const hasField = $frames
         .toArray()
         .some((f) => frameContains(f as HTMLIFrameElement, selector));
-      expect(hasField, 'Stripe country select').to.be.true;
+      expect(hasField, 'Stripe country select').to.equal(true);
     })
     .then(($frames) => {
       const index = $frames
@@ -115,7 +116,7 @@ function selectStripeCountry(value: string): void {
     });
 }
 
-export function completeOrgContactInfo(): void {
+export function completeOrgContactInfo(afterSave?: () => void): void {
   cy.get('[data-e2e="org-billing-contact-open"]', { timeout: 30_000 }).should('be.visible').click();
 
   cy.get('[data-e2e="org-contact-email"]', { timeout: 30_000 }).should('be.visible');
@@ -131,6 +132,7 @@ export function completeOrgContactInfo(): void {
   });
 
   cy.get('[data-e2e="org-contact-save"]').click();
+  afterSave?.();
 
   // Wait for the save to actually land. It creates the billing account, and
   // nothing downstream works without one — the payment step stays disabled
@@ -185,6 +187,18 @@ export function completeOrgBillingSetup(displayName?: string): void {
       .type(displayName);
   }
 
-  completeOrgContactInfo();
+  // Saving contact info is what creates the org. Record it for cleanup right
+  // then, so a failure in a later step can't leave it behind, and stop with the
+  // API's own message if the create is refused.
+  cy.intercept('POST', '**/resourcemanager.miloapis.com/v1alpha1/organizations').as('createOrg');
+  completeOrgContactInfo(() => {
+    cy.wait('@createOrg', { timeout: 60_000 }).then(({ response }) => {
+      const orgId = createdOrgId(
+        response?.statusCode ?? 0,
+        response?.body as Parameters<typeof createdOrgId>[1]
+      );
+      cy.task('registerTestOrg', orgId, { log: false });
+    });
+  });
   completeOrgPaymentMethod();
 }

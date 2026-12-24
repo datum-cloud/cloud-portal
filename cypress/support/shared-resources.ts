@@ -14,6 +14,7 @@
  *
  * Requires `API_URL` and `ACCESS_TOKEN` in the environment (see `.env.example`).
  */
+import { findStaleOrgIds, type OrgMembership } from './e2e-orgs';
 
 export interface SharedResources {
   orgId: string;
@@ -138,6 +139,52 @@ async function cleanupAllTestResources(): Promise<void> {
   clearSharedResources();
 }
 
+/** Every organization membership of the test user, following pagination. */
+async function listTestUserMemberships(): Promise<OrgMembership[]> {
+  const credentials = getApiCredentials();
+  if (!credentials) return [];
+
+  const url = new URL(
+    `${credentials.apiUrl}/apis/iam.miloapis.com/v1alpha1/users/me/control-plane/apis/resourcemanager.miloapis.com/v1alpha1/organizationmemberships`
+  );
+  const memberships: OrgMembership[] = [];
+  let next: string | undefined;
+
+  do {
+    if (next) url.searchParams.set('continue', next);
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${credentials.accessToken}` },
+    });
+    if (!response.ok) throw new Error(`Listing memberships returned ${response.status}`);
+
+    const page = (await response.json()) as {
+      items?: OrgMembership[];
+      metadata?: { continue?: string };
+    };
+    memberships.push(...(page.items ?? []));
+    next = page.metadata?.continue;
+  } while (next);
+
+  return memberships;
+}
+
+/**
+ * Delete organizations earlier runs left behind, so they can't use up the test
+ * account's quota. `after:run` never fires for a cancelled job, so a run has to
+ * clear up after its predecessors. A failure here never fails the run.
+ */
+async function sweepStaleE2eOrgs(): Promise<void> {
+  try {
+    const orgIds = findStaleOrgIds(await listTestUserMemberships(), Date.now());
+    console.log(`[shared-resources] Sweeping ${orgIds.length} stale e2e org(s)`);
+    for (const orgId of orgIds) {
+      await deleteOrgViaApi(orgId);
+    }
+  } catch (error) {
+    console.warn('[shared-resources] Stale org sweep failed:', error);
+  }
+}
+
 /**
  * Returns the cached shared resources (or null if not yet created).
  */
@@ -203,6 +250,10 @@ export function registerSharedResourceTasks(on: Cypress.PluginEvents): void {
     cleanupAllTestResources(): Promise<null> {
       return cleanupAllTestResources().then(() => null);
     },
+  });
+
+  on('before:run', async () => {
+    await sweepStaleE2eOrgs();
   });
 
   // Cleanup after ALL specs in this shard complete — fires in Node even if tests crash.
