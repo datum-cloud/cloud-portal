@@ -9,6 +9,7 @@ import { AuthService, readEmailVerified } from '@/utils/auth';
 import {
   clearRedirectIntent,
   destroyIdTokenSession,
+  getLastProject,
   getRedirectIntent,
   getSession,
   setIdTokenSession,
@@ -50,6 +51,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     clearIdTokenSession: destroyIdTokenSession,
     getRedirectIntent,
     clearRedirectIntent,
+    getLastProject,
     allowedOrigins: env.server.websiteOrigins,
     accessFor: accessAs,
   });
