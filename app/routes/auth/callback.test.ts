@@ -150,6 +150,17 @@ describe('handleAuthCallback', () => {
     expect(d.reads.getProject).toHaveBeenCalledWith('alpha');
   });
 
+  test('returns to the last project when sign-in started at /', async () => {
+    const d = deps({
+      getRedirectIntent: vi.fn(async () => ({ path: '/', sub: undefined })),
+      getLastProject: vi.fn(async () => ({ projectId: 'alpha', sub: SUB })),
+    });
+
+    const response = await run(d);
+
+    expect(response.headers.get('Location')).toBe('/project/alpha/home');
+  });
+
   test('ignores the last project of another user', async () => {
     const d = deps({
       getLastProject: vi.fn(async () => ({ projectId: 'alpha', sub: 'someone-else' })),

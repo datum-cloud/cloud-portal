@@ -1,9 +1,18 @@
+import { optionalSessionSub } from '@/utils/auth/require-session.server';
 import { paths } from '@/utils/config/paths.config';
-import { getOrgSession, getProjectSession } from '@/utils/cookies';
+import { getOrgSession, getProjectSession, isAuthenticated } from '@/utils/cookies';
 import { combineHeaders, getPathWithParams } from '@/utils/helpers/path.helper';
 import { LoaderFunctionArgs, redirect } from 'react-router';
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export const loader = async ({ request, context }: LoaderFunctionArgs) => {
+  // This route has no component, so the private layout's auth check never runs
+  // for it. Without one here a signed-out visitor is redirected to the org
+  // list, and login then restores that list over their last project.
+  if (!optionalSessionSub(context)) {
+    const auth = await isAuthenticated(request);
+    if (auth instanceof Response) return auth;
+  }
+
   // Get active org and project from cookies (parallel for faster redirects)
   const [orgResult, projectResult] = await Promise.all([
     getOrgSession(request),
