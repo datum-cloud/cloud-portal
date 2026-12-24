@@ -17,6 +17,13 @@ describe('findStaleOrgIds', () => {
     }
   );
 
+  it.each([`e2e-test-members-${OLD}`, `e2e-test-org-${OLD}-updated`])(
+    'picks up an old %s, as the members and rename specs name theirs',
+    (name) => {
+      expect(findStaleOrgIds([membership(name)], NOW)).toEqual(['org-abc12']);
+    }
+  );
+
   it('leaves an organization a run in progress may still be using', () => {
     const recent = NOW - STALE_ORG_AGE_MS + 1;
 
@@ -30,6 +37,8 @@ describe('findStaleOrgIds', () => {
     `my-e2e-shared-org-${OLD}`,
     `e2e-shared-org-${OLD}-keep`,
     `e2e-shared-org-123`,
+    `e2e-test-members-${OLD}-updated-again`,
+    `e2e-test-project-${OLD}`,
     undefined,
   ])('never touches an organization named %s', (name) => {
     expect(findStaleOrgIds([membership(name)], NOW)).toEqual([]);

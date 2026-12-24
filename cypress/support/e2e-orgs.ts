@@ -6,8 +6,11 @@
 /** Old enough that no run still in progress can own the organization. */
 export const STALE_ORG_AGE_MS = 2 * 60 * 60 * 1_000;
 
-/** `e2e-…-org-<Date.now()>`, the shape every spec that creates an org uses. */
-const E2E_ORG_NAME = /^e2e-(?:[a-z]+-)*org-(\d{13})$/;
+/**
+ * The names specs give their organizations: `e2e-…-org-<Date.now()>`, or
+ * `e2e-…-members-<Date.now()>`, with `-updated` once the rename test has run.
+ */
+const E2E_ORG_NAME = /^e2e-(?:[a-z]+-)*(?:org|members)-(\d{13})(?:-updated)?$/;
 
 export interface OrgMembership {
   spec?: { organizationRef?: { name?: string } };
