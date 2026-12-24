@@ -12,7 +12,7 @@
  * In CI with cypress-split, each shard is its own process — so each shard
  * gets its own org + project with no cross-shard conflicts.
  *
- * Requires `API_URL` and `ACCESS_TOKEN` in the environment (see `.env.example`).
+ * Requires `API_URL`, `ACCESS_TOKEN` and `SUB` in the environment (see `.env.example`).
  */
 import { findStaleOrgIds, type OrgMembership } from './e2e-orgs';
 
@@ -139,13 +139,24 @@ async function cleanupAllTestResources(): Promise<void> {
   clearSharedResources();
 }
 
-/** Every organization membership of the test user, following pagination. */
+/**
+ * Every organization membership of the test user, following pagination.
+ *
+ * Takes the user ID from `SUB`: `users/me` is an alias the portal rewrites
+ * before forwarding. The API answers it with an empty list.
+ */
 async function listTestUserMemberships(): Promise<OrgMembership[]> {
   const credentials = getApiCredentials();
   if (!credentials) return [];
 
+  const userId = process.env.SUB;
+  if (!userId) {
+    console.warn('[shared-resources] Cannot list organizations: SUB not set');
+    return [];
+  }
+
   const url = new URL(
-    `${credentials.apiUrl}/apis/iam.miloapis.com/v1alpha1/users/me/control-plane/apis/resourcemanager.miloapis.com/v1alpha1/organizationmemberships`
+    `${credentials.apiUrl}/apis/iam.miloapis.com/v1alpha1/users/${encodeURIComponent(userId)}/control-plane/apis/resourcemanager.miloapis.com/v1alpha1/organizationmemberships`
   );
   const memberships: OrgMembership[] = [];
   let next: string | undefined;
@@ -175,8 +186,11 @@ async function listTestUserMemberships(): Promise<OrgMembership[]> {
  */
 async function sweepStaleE2eOrgs(): Promise<void> {
   try {
-    const orgIds = findStaleOrgIds(await listTestUserMemberships(), Date.now());
-    console.log(`[shared-resources] Sweeping ${orgIds.length} stale e2e org(s)`);
+    const memberships = await listTestUserMemberships();
+    const orgIds = findStaleOrgIds(memberships, Date.now());
+    console.log(
+      `[shared-resources] Sweeping ${orgIds.length} stale e2e org(s) of ${memberships.length} listed`
+    );
     for (const orgId of orgIds) {
       await deleteOrgViaApi(orgId);
     }
