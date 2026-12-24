@@ -50,14 +50,14 @@ export default defineConfig({
         './SampleHomeCard': './src/cards/sample-home-card.tsx',
         './PlatformData': './src/pages/platform-data.tsx',
       },
-      // Host-pinned singletons. requiredVersion tracks the host's majors
-      // (react 19, react-router 7, react-query 5). singleton:true guarantees
-      // one instance — the host provides all of these, so plugin queries share
-      // the host's QueryClient cache.
+      // Host-pinned singletons. requiredVersion lists the host majors the plugin
+      // works with (react 19, react-router 7 or 8, react-query 5).
+      // singleton:true guarantees one instance — the host provides all of these,
+      // so plugin queries share the host's QueryClient cache.
       shared: {
         react: { singleton: true, requiredVersion: '^19.0.0' },
         'react-dom': { singleton: true, requiredVersion: '^19.0.0' },
-        'react-router': { singleton: true, requiredVersion: '^7.0.0' },
+        'react-router': { singleton: true, requiredVersion: '^7.0.0 || ^8.0.0' },
         '@tanstack/react-query': { singleton: true, requiredVersion: '^5.0.0' },
         // The SDK's hooks read a Context only the host's copy provides, so this
         // MUST resolve to the host's instance. requiredVersion:false — SDK
