@@ -58,6 +58,7 @@ function deps(overrides: Partial<AuthCallbackDeps> = {}) {
     })),
     allowedOrigins: ['https://www.datum.net'],
     accessFor: vi.fn(() => reads),
+    getLastProject: vi.fn<AuthCallbackDeps['getLastProject']>(async () => null),
   };
   return { ...base, ...overrides, reads };
 }
@@ -138,6 +139,61 @@ describe('handleAuthCallback', () => {
       '[auth] callback received tokens',
       expect.objectContaining({ requestId: REQUEST_ID, hasRefreshToken: true })
     );
+  });
+
+  test('returns a user to their last project when no page was saved', async () => {
+    const d = deps({ getLastProject: vi.fn(async () => ({ projectId: 'alpha', sub: SUB })) });
+
+    const response = await run(d);
+
+    expect(response.headers.get('Location')).toBe('/project/alpha/home');
+    expect(d.reads.getProject).toHaveBeenCalledWith('alpha');
+  });
+
+  test('returns to the last project when sign-in started at /', async () => {
+    const d = deps({
+      getRedirectIntent: vi.fn(async () => ({ path: '/', sub: undefined })),
+      getLastProject: vi.fn(async () => ({ projectId: 'alpha', sub: SUB })),
+    });
+
+    const response = await run(d);
+
+    expect(response.headers.get('Location')).toBe('/project/alpha/home');
+  });
+
+  test('ignores the last project of another user', async () => {
+    const d = deps({
+      getLastProject: vi.fn(async () => ({ projectId: 'alpha', sub: 'someone-else' })),
+    });
+
+    const response = await run(d);
+
+    expect(response.headers.get('Location')).toBe(paths.account.organizations.root);
+    expect(d.reads.getProject).not.toHaveBeenCalled();
+  });
+
+  test('falls back when the last project can no longer be read', async () => {
+    const reads = access(false);
+    const d = deps({
+      getLastProject: vi.fn(async () => ({ projectId: 'gone', sub: SUB })),
+      accessFor: vi.fn(() => reads),
+    });
+
+    const response = await run(d);
+
+    expect(response.headers.get('Location')).toBe(paths.account.organizations.root);
+  });
+
+  test('prefers a saved page over the last project', async () => {
+    const d = deps({
+      getRedirectIntent: vi.fn(async () => ({ path: '/account/profile', sub: SUB })),
+      getLastProject: vi.fn(async () => ({ projectId: 'alpha', sub: SUB })),
+    });
+
+    const response = await run(d);
+
+    expect(response.headers.get('Location')).toBe('/account/profile');
+    expect(d.getLastProject).not.toHaveBeenCalled();
   });
 
   test('redirects to a reachable saved intent and clears it', async () => {
