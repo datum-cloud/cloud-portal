@@ -1,4 +1,8 @@
-import { generateHtpasswd, parseHtpasswdHashes } from './http-proxy.adapter';
+import {
+  generateHtpasswd,
+  parseHtpasswdHashes,
+  toSecurityPolicyPayload,
+} from './http-proxy.adapter';
 import { basicAuthSchema } from './http-proxy.schema';
 import { describe, expect, it } from 'vitest';
 
@@ -79,5 +83,17 @@ describe('basicAuthSchema', () => {
       users: [{ username: 'kev', password: 'ab', originalUsername: 'kev' }],
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('toSecurityPolicyPayload', () => {
+  it('targets the proxy route so the certificate challenge stays unauthenticated', () => {
+    const payload = toSecurityPolicyPayload('my-app') as {
+      spec: { targetRefs: Array<{ group: string; kind: string; name: string }> };
+    };
+
+    expect(payload.spec.targetRefs).toEqual([
+      { group: 'gateway.networking.k8s.io', kind: 'HTTPRoute', name: 'my-app' },
+    ]);
   });
 });
