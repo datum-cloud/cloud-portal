@@ -24,7 +24,7 @@ import { networkKeys } from '@/resources/networks/network.service';
 import { listActiveServiceEntitlementIds } from '@/resources/service-entitlements/service-entitlement.queries';
 import { serviceEntitlementKeys } from '@/resources/service-entitlements/service-entitlement.service';
 import NotFound from '@/routes/not-found';
-import { settle } from '@/server/routes/website/settle';
+import { settle } from '@/utils/helpers/settle.helper';
 import { Icon } from '@datum-cloud/datum-ui/icons';
 import { Skeleton } from '@datum-cloud/datum-ui/skeleton';
 import { Text, Title } from '@datum-cloud/datum-ui/typography';

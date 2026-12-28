@@ -1,6 +1,6 @@
-import { settle } from './settle';
 import { paths } from '@/utils/config/paths.config';
 import { getPathWithParams } from '@/utils/helpers/path.helper';
+import { settle } from '@/utils/helpers/settle.helper';
 
 export type SessionStatus =
   | { signedIn: false }

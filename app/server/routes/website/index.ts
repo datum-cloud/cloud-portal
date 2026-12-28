@@ -15,7 +15,6 @@ import {
   type SessionStatus,
   type SessionStatusDeps,
 } from './session-status.builder';
-import { settle } from './settle';
 import { createTtlCache, type TtlCache } from './ttl-cache';
 import { logger } from '@/modules/logger';
 import { redisClient } from '@/modules/redis';
@@ -31,6 +30,7 @@ import type { Variables } from '@/server/types';
 import { getOrgSession } from '@/utils/cookies/org.server';
 import { getProjectSession } from '@/utils/cookies/project.server';
 import { env } from '@/utils/env/env.server';
+import { settle } from '@/utils/helpers/settle.helper';
 import { Hono, type MiddlewareHandler } from 'hono';
 
 const STATUS_TTL_SECONDS = 60;
