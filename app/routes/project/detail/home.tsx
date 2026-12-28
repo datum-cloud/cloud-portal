@@ -24,6 +24,7 @@ import { networkKeys } from '@/resources/networks/network.service';
 import { listActiveServiceEntitlementIds } from '@/resources/service-entitlements/service-entitlement.queries';
 import { serviceEntitlementKeys } from '@/resources/service-entitlements/service-entitlement.service';
 import NotFound from '@/routes/not-found';
+import { settle } from '@/server/routes/website/settle';
 import { Icon } from '@datum-cloud/datum-ui/icons';
 import { Skeleton } from '@datum-cloud/datum-ui/skeleton';
 import { Text, Title } from '@datum-cloud/datum-ui/typography';
@@ -48,6 +49,9 @@ type CommunityLink = {
 // ---------------------------------------------------------------------------
 
 const NEW_USER_THRESHOLD_MS = 15 * 60 * 1000; // 15 minutes
+
+/** The longest the page response waits for any of the home page's lists. */
+const HOME_SEED_TIMEOUT_MS = 150;
 
 const COMMUNITY_LINKS: CommunityLink[] = [
   {
@@ -80,7 +84,8 @@ export const handle = {
 
 /**
  * The lists the home page's first requests read, keyed as its queries cache
- * them. A list that failed to load is left out, so its query reads it as usual.
+ * them. A list that failed to load or was too slow is left out, so its query
+ * reads it as usual.
  */
 type HomeSeeds = {
   networks?: Awaited<ReturnType<typeof listProjectNetworks>>;
@@ -94,9 +99,6 @@ type HomeSeeds = {
 
 type HomeLoaderData = { seeds: HomeSeeds };
 
-const settledValue = <T,>(outcome: PromiseSettledResult<T>): T | undefined =>
-  outcome.status === 'fulfilled' ? outcome.value : undefined;
-
 /**
  * Reads the home page's lists on the server, alongside the project layout's
  * own loader, so they reach the browser with the page instead of after
@@ -106,26 +108,27 @@ export async function loader({ params }: LoaderFunctionArgs): Promise<HomeLoader
   const projectId = params.projectId;
   if (!projectId) return { seeds: {} };
 
+  const seed = <T,>(read: Promise<T>) => settle(read, HOME_SEED_TIMEOUT_MS);
   const [networks, workloads, networkServices, httpProxies, domains, activeServiceIds, plugins] =
-    await Promise.allSettled([
-      listProjectNetworks(projectId),
-      listProjectComputeWorkloads(projectId),
-      listProjectNetworkServices(projectId),
-      createHttpProxyService().listWithVersion(projectId),
-      createDomainService().listWithVersion(projectId),
-      listActiveServiceEntitlementIds(projectId),
-      listPublicPlugins(projectId),
+    await Promise.all([
+      seed(listProjectNetworks(projectId)),
+      seed(listProjectComputeWorkloads(projectId)),
+      seed(listProjectNetworkServices(projectId)),
+      seed(createHttpProxyService().listWithVersion(projectId)),
+      seed(createDomainService().listWithVersion(projectId)),
+      seed(listActiveServiceEntitlementIds(projectId)),
+      seed(listPublicPlugins(projectId)),
     ]);
 
   return {
     seeds: {
-      networks: settledValue(networks),
-      workloads: settledValue(workloads),
-      networkServices: settledValue(networkServices),
-      httpProxies: settledValue(httpProxies),
-      domains: settledValue(domains),
-      activeServiceIds: settledValue(activeServiceIds),
-      plugins: settledValue(plugins),
+      networks,
+      workloads,
+      networkServices,
+      httpProxies,
+      domains,
+      activeServiceIds,
+      plugins,
     },
   };
 }
