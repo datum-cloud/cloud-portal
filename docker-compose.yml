@@ -10,7 +10,7 @@ services:
     depends_on:
       - otel-collector
   grafana:
-    image: grafana/grafana:13.2.8@sha256:21cd774902828eb975f41b9364031b109bddd60f497f7372162eb7727aaccbc4
+    image: grafana/grafana:13.2.9@sha256:94711c873c74528fde082ed745937deb3fbea9f281d4b5793368b259cd7c0e18
     depends_on:
       - prometheus
       - jaeger
