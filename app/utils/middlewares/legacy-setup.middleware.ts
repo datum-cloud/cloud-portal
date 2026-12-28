@@ -2,6 +2,7 @@ import { type MiddlewareContext, type NextFunction } from './middleware';
 import { isOrgSetupCompleteCached } from '@/features/onboarding/legacy-setup/org-setup-status.server';
 import { isOnboardingDevBypassEnabled } from '@/features/onboarding/onboarding-dev-bypass';
 import { isUserOrgOwner } from '@/resources/members/member-owner';
+import { listMembershipsForRequest } from '@/resources/organizations/organization-request-cache.server';
 import { getProjectForRequest } from '@/resources/projects/project-request-cache.server';
 import { paths } from '@/utils/config/paths.config';
 import { getDocumentPathname, getPathWithParams } from '@/utils/helpers/path.helper';
@@ -109,6 +110,11 @@ export async function projectLegacySetupMiddleware(
   if (!projectId) {
     return next();
   }
+
+  // The layout loaders need this list and it does not depend on the project, so
+  // it starts alongside the project read; after it, the page waits on the list.
+  // They share this call, and handle its failure: a rejection is not cached.
+  void listMembershipsForRequest().catch(() => {});
 
   try {
     // Cached on the request context, so the project detail layout loader reuses

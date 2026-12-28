@@ -1,6 +1,7 @@
 import { orgLegacySetupMiddleware, projectLegacySetupMiddleware } from './legacy-setup.middleware';
 import type { MiddlewareContext } from './middleware';
 import { withRequestContext } from '@/modules/axios/request-context';
+import { listMembershipsForRequest } from '@/resources/organizations/organization-request-cache.server';
 import { getProjectForRequest } from '@/resources/projects/project-request-cache.server';
 import { paths } from '@/utils/config/paths.config';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,13 +12,19 @@ let orgComplete = false;
 let isOwner = true;
 let projectOrg: string | null = 'acme';
 
-const { bypassEnabled, isOrgSetupComplete, isUserOrgOwner, projectGet } = vi.hoisted(() => ({
-  bypassEnabled: vi.fn(() => bypass),
-  isOrgSetupComplete: vi.fn(async () => orgComplete),
-  isUserOrgOwner: vi.fn(async () => isOwner),
-  projectGet: vi.fn(async (name: string) => ({ name, organizationId: projectOrg })),
-}));
+const { bypassEnabled, isOrgSetupComplete, isUserOrgOwner, projectGet, fetchMembershipPage } =
+  vi.hoisted(() => ({
+    fetchMembershipPage: vi.fn(async () => ({ items: [] })),
+    bypassEnabled: vi.fn(() => bypass),
+    isOrgSetupComplete: vi.fn(async () => orgComplete),
+    isUserOrgOwner: vi.fn(async () => isOwner),
+    projectGet: vi.fn(async (name: string) => ({ name, organizationId: projectOrg })),
+  }));
 
+vi.mock('@/resources/organizations/organization.service', () => ({
+  createOrganizationService: () => ({ fetchMembershipPage }),
+  toOrganizationList: () => ({ items: [] }),
+}));
 vi.mock('@/features/onboarding/onboarding-dev-bypass', () => ({
   isOnboardingDevBypassEnabled: bypassEnabled,
 }));
@@ -52,6 +59,7 @@ beforeEach(() => {
   isOrgSetupComplete.mockClear();
   isUserOrgOwner.mockClear();
   projectGet.mockClear();
+  fetchMembershipPage.mockClear();
   projectGet.mockImplementation(async (name: string) => ({ name, organizationId: projectOrg }));
   next.mockClear();
 });
@@ -173,6 +181,39 @@ describe('legacy-setup gate unchanged when the dev bypass is off (prod behavior)
       const project = await getProjectForRequest('p1');
       expect(project.name).toBe('p1');
       expect(projectGet).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('project gate starts the membership list without waiting for the project', async () => {
+    // Read one after the other, the list is the last call a project document
+    // request finishes, and the page waits for it.
+    orgComplete = true;
+    let resolveProject: (value: { name: string; organizationId: string }) => void = () => {};
+    projectGet.mockImplementation(() => new Promise((resolve) => (resolveProject = resolve)));
+
+    await withRequestContext({ requestId: 'r1', token: 't' }, async () => {
+      const pending = projectLegacySetupMiddleware(ctx('http://localhost/project/p1/home'), next);
+      expect(fetchMembershipPage).toHaveBeenCalledTimes(1);
+
+      resolveProject({ name: 'p1', organizationId: 'acme' });
+      await pending;
+
+      // The loader behind the gate joins the same read.
+      await listMembershipsForRequest();
+      expect(fetchMembershipPage).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('a failed early membership list leaves the gate open and the loader free to retry', async () => {
+    orgComplete = true;
+    fetchMembershipPage.mockRejectedValueOnce(new Error('upstream down'));
+
+    await withRequestContext({ requestId: 'r1', token: 't' }, async () => {
+      const res = await projectLegacySetupMiddleware(ctx('http://localhost/project/p1/home'), next);
+      expect(res).toBe(NEXT);
+
+      await listMembershipsForRequest();
+      expect(fetchMembershipPage).toHaveBeenCalledTimes(2);
     });
   });
 
