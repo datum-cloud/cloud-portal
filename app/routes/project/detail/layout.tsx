@@ -33,7 +33,12 @@ import { useActiveServiceEntitlements } from '@/resources/service-entitlements';
 import type { loader as pluginMountLoader } from '@/routes/project/detail/services/plugin-mount';
 import { paths } from '@/utils/config/paths.config';
 import { QUERY_STALE_TIME } from '@/utils/config/query.config';
-import { setOrgSession, setProjectSession } from '@/utils/cookies';
+import {
+  getSession,
+  serializeLastProject,
+  setOrgSession,
+  setProjectSession,
+} from '@/utils/cookies';
 import { transformControlPlaneStatus } from '@/utils/helpers/control-plane.helper';
 import { combineHeaders, getPathWithParams } from '@/utils/helpers/path.helper';
 import { skipRevalidateWithinSameProject } from '@/utils/helpers/revalidate.helper';
@@ -170,6 +175,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const orgSession = await setOrgSession(request, orgId);
   const projectSession = await setProjectSession(request, projectId);
   const headers = combineHeaders(orgSession.headers, projectSession.headers);
+
+  // Read by the login callback, so it has to outlive the two cookies above.
+  const { session } = await getSession(request);
+  if (session?.sub) {
+    headers.append('Set-Cookie', await serializeLastProject({ projectId, sub: session.sub }));
+  }
 
   return new Response(null, { status: 204, headers });
 };

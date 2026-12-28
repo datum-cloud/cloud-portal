@@ -9,8 +9,9 @@ import { logger } from '@/modules/logger';
 import type { IAccessTokenSession, IAuthSession } from '@/utils/auth/auth.types';
 import { readSidFromIdToken } from '@/utils/auth/sid';
 import { paths } from '@/utils/config/paths.config';
+import type { LastProject } from '@/utils/cookies/last-project.server';
 import { AuthenticationError } from '@/utils/errors';
-import { combineHeaders } from '@/utils/helpers/path.helper';
+import { combineHeaders, getPathWithParams } from '@/utils/helpers/path.helper';
 import { jwtDecode } from 'jwt-decode';
 import { redirect } from 'react-router';
 
@@ -31,6 +32,8 @@ export interface AuthCallbackDeps {
     request: Request
   ) => Promise<{ path?: string | null; sub?: string | null } | null | undefined>;
   clearRedirectIntent: (request: Request) => Promise<{ headers: Headers }>;
+  /** The project this browser last visited, and who visited it. */
+  getLastProject: (request: Request) => Promise<LastProject | null>;
   /** Absolute website origins a saved intent may point at. */
   allowedOrigins: string[];
   /** Org and project reads made with the access token that was just issued. */
@@ -39,6 +42,22 @@ export interface AuthCallbackDeps {
 
 function requestId(): string | undefined {
   return getRequestContext()?.requestId;
+}
+
+/** The user's last project if they can still read it, else the org list. */
+function defaultDestination(
+  last: LastProject | null,
+  input: { sub: string; allowedOrigins: string[]; access: ReturnToAccess }
+): Promise<string> {
+  const fallback = paths.account.organizations.root;
+  if (!last) return Promise.resolve(fallback);
+
+  return resolveReturnTo({
+    ...input,
+    intentPath: getPathWithParams(paths.project.detail.home, { projectId: last.projectId }),
+    intentSub: last.sub,
+    fallback,
+  });
 }
 
 export async function handleAuthCallback(
@@ -113,14 +132,20 @@ export async function handleAuthCallback(
     // Get the intended redirect destination: restored only for the same user
     // and when the new access token can reach it.
     const redirectIntent = await deps.getRedirectIntent(request);
-    const destination = await resolveReturnTo({
-      intentPath: redirectIntent?.path,
-      intentSub: redirectIntent?.sub,
+    const reachable = {
       sub: decoded.sub,
       allowedOrigins: deps.allowedOrigins,
-      fallback: paths.account.organizations.root,
       access: deps.accessFor(rest.accessToken, decoded.sub),
+    };
+    // Empty when there is no saved page to restore.
+    const restored = await resolveReturnTo({
+      ...reachable,
+      intentPath: redirectIntent?.path,
+      intentSub: redirectIntent?.sub,
+      fallback: '',
     });
+    const destination =
+      restored || (await defaultDestination(await deps.getLastProject(request), reachable));
 
     if (redirectIntent?.path) {
       // Clear the redirect intent (one-time use)
