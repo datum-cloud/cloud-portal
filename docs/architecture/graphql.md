@@ -261,7 +261,7 @@ app/resources/organizations/
 ├── organization.adapter.ts       # API → domain transforms (shared)
 ├── organization.service.ts       # REST service + organizationKeys
 ├── organization.gql-service.ts   # GraphQL service
-├── organization.gateway.ts       # Global-gateway queries (list with member avatars)
+├── organization.gateway.ts       # Global-gateway queries (list, member avatars)
 ├── organization.queries.ts       # REST TanStack Query hooks
 ├── organization.gql-queries.ts   # GraphQL TanStack Query hooks
 └── index.ts                      # Public exports

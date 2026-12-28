@@ -110,8 +110,16 @@ async function fetchMemberAvatarsByOrg(
   const client = createGqlClient({ type: 'global' });
   const query = buildMembersBatchQuery(orgNames);
 
-  const response = await client.query<Record<string, GatewayOrgMember[]>>(query, {}).toPromise();
-  if (response.error) throw mapApiError(response.error);
+  const response = await client
+    .query<Record<string, GatewayOrgMember[] | null>>(query, {})
+    .toPromise();
+  // Avatars that did load are still worth showing when some organizations fail.
+  if (response.error && !response.data) throw mapApiError(response.error);
+  if (response.error) {
+    logger.warn(`${SERVICE_NAME}: some member avatars failed to load`, {
+      error: response.error.message,
+    });
+  }
 
   orgNames.forEach((orgName, index) => {
     result.set(orgName, response.data?.[`org_${index}`] ?? []);
@@ -123,8 +131,8 @@ async function fetchMemberAvatarsByOrg(
 export function createOrganizationGatewayService() {
   return {
     /**
-     * Lists the caller's organizations (user-scoped memberships) and enriches
-     * each row with member avatars via the gateway organizationMembers query.
+     * Lists the caller's organizations (user-scoped memberships). Member avatars
+     * load separately (listMemberAvatars), so a members failure can't break the list.
      */
     async listAll(): Promise<OrganizationList> {
       const startTime = Date.now();
@@ -138,7 +146,7 @@ export function createOrganizationGatewayService() {
         const raw =
           data?.listResourcemanagerMiloapisComV1alpha1OrganizationMembershipForAllNamespaces;
 
-        const orgs = sortOrganizations(
+        const items = sortOrganizations(
           (
             (raw?.items ??
               []) as (ComMiloapisResourcemanagerV1Alpha1OrganizationMembership | null)[]
@@ -150,13 +158,6 @@ export function createOrganizationGatewayService() {
             .map((item) => toOrganizationFromMembership(item))
             .filter((org) => org.status === 'Active')
         );
-
-        const avatarsByOrg = await this.listMemberAvatars(orgs.map((org) => org.name));
-
-        const items = orgs.map((org) => ({
-          ...org,
-          memberAvatars: avatarsByOrg[org.name] ?? [],
-        }));
 
         logger.service(SERVICE_NAME, 'listAll', {
           input: { count: items.length },

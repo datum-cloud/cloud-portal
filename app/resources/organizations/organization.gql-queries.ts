@@ -24,8 +24,8 @@ export const organizationsListQueryKey = [...organizationKeys.lists(), 'gateway'
 /**
  * Hook to fetch the organizations list via the gateway GraphQL API.
  *
- * Uses the user's membership list for org rows, then batch-fetches member
- * avatars via the gateway `organizationMembers` query.
+ * Rows only, from the user's membership list. Use
+ * `useOrganizationMemberAvatars` for the avatar stacks.
  */
 export function useOrganizationsGql(_params?: undefined, options?: { enabled?: boolean }) {
   const query = useQuery({
@@ -45,8 +45,8 @@ export function useOrganizationsGql(_params?: undefined, options?: { enabled?: b
 
 /**
  * Hook to fetch member avatars for organizations the caller already holds,
- * keyed by org name. Lets a page render org rows from its loader and fill in
- * the avatar stacks once this single batched gateway query returns.
+ * keyed by org name. Lets a page render org rows first and fill in the avatar
+ * stacks once this single batched gateway query returns.
  */
 export function useOrganizationMemberAvatars(orgNames: string[]) {
   return useQuery({
