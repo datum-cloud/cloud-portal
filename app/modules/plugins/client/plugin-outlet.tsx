@@ -19,6 +19,8 @@ import type { PluginRemoteRef } from './federation-host';
 import { LazyPluginComponent } from './lazy-plugin-component';
 import { getPageExtensions, normalizePagePath } from './match-extension';
 import { PluginErrorBoundary } from './plugin-error-boundary';
+import { remoteEntryUrl } from './remote-entry-url';
+import { useNonce } from '@/hooks/useNonce';
 import type { PublicPlugin } from '@/modules/plugins/types';
 import { paths } from '@/utils/config/paths.config';
 import { Button } from '@datum-cloud/datum-ui/button';
@@ -28,6 +30,7 @@ import { Skeleton } from '@datum-cloud/datum-ui/skeleton';
 import { Text } from '@datum-cloud/datum-ui/typography';
 import { FileQuestion } from 'lucide-react';
 import { useMemo } from 'react';
+import { preloadModule } from 'react-dom';
 import { Link, Route, Routes, useLocation, useParams } from 'react-router';
 
 function PluginPageSkeleton() {
@@ -41,6 +44,12 @@ function PluginPageSkeleton() {
 }
 
 function PluginPage({ pluginRef, codeRef }: { pluginRef: PluginRemoteRef; codeRef: string }) {
+  const nonce = useNonce();
+  // In the server render this puts a modulepreload tag in the document, so the
+  // entry file downloads while the portal is still hydrating. The CSP is
+  // nonce-based with 'strict-dynamic': without the nonce the tag is blocked.
+  preloadModule(remoteEntryUrl(pluginRef.slug, pluginRef.remoteEntry), { as: 'script', nonce });
+
   return (
     <div data-testid="plugin-page" className="flex flex-1 flex-col">
       <LazyPluginComponent
