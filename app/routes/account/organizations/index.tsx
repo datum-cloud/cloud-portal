@@ -139,16 +139,17 @@ export default function AccountOrganizations() {
     useLoaderData<typeof loader>();
   const fallback = useOrganizationsGql(undefined, { enabled: organizations === null });
   const deletedOrgId = (useLocation().state as DeletedOrganizationState | null)?.deletedOrgId;
-  const orgNames = useMemo(() => (organizations ?? []).map((org) => org.name), [organizations]);
+  const rows = organizations ?? fallback.data?.items;
+  const orgNames = useMemo(() => (rows ?? []).map((org) => org.name), [rows]);
   const { data: avatarsByOrg } = useOrganizationMemberAvatars(orgNames);
 
-  const orgs = useMemo<Organization[]>(() => {
-    const rows =
-      organizations === null
-        ? (fallback.data?.items ?? [])
-        : organizations.map((org) => ({ ...org, memberAvatars: avatarsByOrg?.[org.name] }));
-    return rows.filter((org) => org.name !== deletedOrgId);
-  }, [organizations, avatarsByOrg, fallback.data, deletedOrgId]);
+  const orgs = useMemo<Organization[]>(
+    () =>
+      (rows ?? [])
+        .filter((org) => org.name !== deletedOrgId)
+        .map((org) => ({ ...org, memberAvatars: avatarsByOrg?.[org.name] })),
+    [rows, avatarsByOrg, deletedOrgId]
+  );
   const _isLoading = organizations === null && fallback.isLoading;
   const orgsError = organizations === null ? fallback.error : null;
   const navigate = useNavigate();
