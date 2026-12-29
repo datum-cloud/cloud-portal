@@ -14,6 +14,7 @@
  * to `/api/plugins/<slug>/`. Plugin origins are never exposed to the browser.
  */
 import { parseCodeRef, pickCodeRefExport } from './code-ref';
+import { remoteEntryUrl } from './remote-entry-url';
 import * as DatumUiBadge from '@datum-cloud/datum-ui/badge';
 import * as DatumUiBreadcrumb from '@datum-cloud/datum-ui/breadcrumb';
 import * as DatumUiButton from '@datum-cloud/datum-ui/button';
@@ -57,6 +58,8 @@ import * as ReactRouter from 'react-router';
 import reactRouterPkg from 'react-router/package.json';
 
 const HOST_NAME = 'datum-portal-host';
+
+export { remoteEntryUrl };
 
 /**
  * Curated `@datum-cloud/datum-ui` subpaths shared with plugins (the "curated,
@@ -211,11 +214,6 @@ export interface PluginRemoteRef {
 let hostInitialized = false;
 /** Remote (container) names already registered this session. */
 const registeredRemotes = new Set<string>();
-
-/** Same-origin asset-proxy remote entry URL for a plugin. */
-export function remoteEntryUrl(slug: string, remoteEntry: string): string {
-  return `/api/plugins/${slug}/${remoteEntry.replace(/^\/+/, '')}`;
-}
 
 function ensureHost(): void {
   if (hostInitialized) return;
