@@ -206,8 +206,8 @@ overrides:
   postcss-selector-parser@<6.1.5: ^6.1.5
   cross-spawn@<7.1.0: ^7.1.2
   '@graphql-tools/utils': ^12.0.2
-  minimatch: 11.0.28
-  glob: 15.0.17
+  minimatch: 11.0.29
+  glob: 15.0.18
   ws@^7: ^7.5.15
   ws@^8: ^8.23.2
   '@hey-api/json-schema-ref-parser>js-yaml': ^4.3.3
@@ -5132,8 +5132,8 @@ packages:
     resolution: {integrity: sha512-XxwI8EOhVQgWp6iDL+3b0r86f4d6AX6zSU55HfB4ydCEuXLXc5FcYeOu+nnGftS4TEju/11rt4KJPTMgbfmv4A==}
     engines: {node: '>=10.13.0'}
 
-  glob@15.0.17:
-    resolution: {integrity: sha512-ZClFXPgIQl/n2mIs2fLmWdbzqW73zXTxz3woo0+UkRHC+eN3HqP/y52rWgDtjjXdTJr/lG8gbExvZBAQKWvLHw==}
+  glob@15.0.18:
+    resolution: {integrity: sha512-H51vLx+XGHSwcERb13Q1eH43CDH/I9JvoP1w08Bpzz93O1S/EhtEA/ru7xIxWVT+UBcn8WWLA6KN4VV47eGLxA==}
     engines: {node: 20 || >=22}
 
   global-directory@4.0.1:
@@ -6160,8 +6160,8 @@ packages:
     resolution: {integrity: sha512-VP79XUPxV2CigYP3jWwAUFSku2aKqBH7uTAapFWCBqutsbmDo96KY5o8uh6U+/YSIn5OxJnXp73beVkpqMIGhA==}
     engines: {node: '>=18'}
 
-  minimatch@11.0.28:
-    resolution: {integrity: sha512-jtXG/cRrI1RoEbBqbbMYLA/+rXk52vFbsbo5wW4+YnBnUwhQHbVT0/mPgdfwTlKq2m2MGRrWKELY/UomAaL0VQ==}
+  minimatch@11.0.29:
+    resolution: {integrity: sha512-sFRjYONExg+IASitKuTR1whjxXyMrAr2ikNo05t48VXeu0r+IkgWqu1Mhmf3JczxGnDcOnCIp1vc5RlsubdL5w==}
     engines: {node: 20 || >=22}
 
   minimist@1.2.8:
@@ -8430,7 +8430,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.28
+      minimatch: 11.0.29
     transitivePeerDependencies:
       - supports-color
 
@@ -8659,7 +8659,7 @@ snapshots:
     dependencies:
       '@hono/node-server': 2.1.9(hono@4.13.28)
       hono: 4.13.28
-      minimatch: 11.0.28
+      minimatch: 11.0.29
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -10299,7 +10299,7 @@ snapshots:
       '@sentry/core': 10.78.0
       dotenv: 17.4.2
       find-up: 5.0.0
-      glob: 15.0.17
+      glob: 15.0.18
       magic-string: 0.30.21
     transitivePeerDependencies:
       - encoding
@@ -10412,7 +10412,7 @@ snapshots:
       '@sentry/node': 10.78.3(@opentelemetry/core@2.11.0(@opentelemetry/api@1.9.1))(@opentelemetry/exporter-trace-otlp-http@0.222.0(@opentelemetry/api@1.9.1))(supports-color@8.1.1)
       '@sentry/react': 10.78.3(react@19.3.1)
       '@sentry/vite-plugin': 5.4.1(supports-color@8.1.1)
-      glob: 15.0.17
+      glob: 15.0.18
       react: 19.3.1
       react-router: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     transitivePeerDependencies:
@@ -10834,7 +10834,7 @@ snapshots:
       '@babel/types': 7.29.8
       javascript-natural-sort: 0.7.1
       lodash-es: 4.18.1
-      minimatch: 11.0.28
+      minimatch: 11.0.29
       parse-imports-exports: 0.2.4
       prettier: 3.9.10
     optionalDependencies:
@@ -11053,7 +11053,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       '@typescript-eslint/visitor-keys': 8.72.1
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.28
+      minimatch: 11.0.29
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
@@ -11068,7 +11068,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.2
       '@typescript-eslint/visitor-keys': 8.72.2
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.28
+      minimatch: 11.0.29
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@6.0.3)
@@ -12340,7 +12340,7 @@ snapshots:
       hasown: 2.0.4
       jsx-ast-utils: 3.3.5
       language-tags: 1.0.9
-      minimatch: 11.0.28
+      minimatch: 11.0.29
       object.fromentries: 2.0.8
       safe-regex-test: 1.1.0
       string.prototype.includes: 2.0.1
@@ -12375,7 +12375,7 @@ snapshots:
       estraverse: 5.3.0
       hasown: 2.0.4
       jsx-ast-utils: 3.3.5
-      minimatch: 11.0.28
+      minimatch: 11.0.29
       object.entries: 1.1.9
       object.fromentries: 2.0.8
       object.values: 1.2.1
@@ -12431,7 +12431,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.28
+      minimatch: 11.0.29
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -12650,7 +12650,7 @@ snapshots:
       console.table: 0.10.0
       debug: 4.4.3(supports-color@8.1.1)
       find-test-names: 1.29.19(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1)
-      minimatch: 11.0.28
+      minimatch: 11.0.29
       pluralize: 8.0.0
       require-and-forget: 1.1.0(supports-color@8.1.1)
       shelljs: 0.10.0
@@ -12836,9 +12836,9 @@ snapshots:
     dependencies:
       is-glob: 4.0.3
 
-  glob@15.0.17:
+  glob@15.0.18:
     dependencies:
-      minimatch: 11.0.28
+      minimatch: 11.0.29
       path-scurry: 4.1.8
 
   global-directory@4.0.1:
@@ -14066,7 +14066,7 @@ snapshots:
 
   mimic-function@5.0.1: {}
 
-  minimatch@11.0.28:
+  minimatch@11.0.29:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.14
       brace-expansion: 5.1.6
