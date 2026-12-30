@@ -13,6 +13,7 @@ vi.mock('@/utils/env/env.server', () => ({
 }));
 
 const { assistantChatRoutes } = await import('./assistant-chat');
+const { upstreamUserAgent } = await import('@/modules/axios/user-agent');
 
 const CTX = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
@@ -390,4 +391,34 @@ describe('assistant-chat turn routes', () => {
       `http://assistant.internal.test/chat/conversations/${CTX}/turns/${TASK}/cancel?projectId=p1`,
     ]);
   });
+
+  const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) Test/1.0';
+  const ROUTES = [
+    ['POST', `/conversations/${CTX}/sendmessage?projectId=p1`],
+    ['GET', `/conversations/${CTX}/turns/${TASK}?projectId=p1`],
+    ['POST', `/conversations/${CTX}/turns/${TASK}/cancel?projectId=p1`],
+  ];
+
+  it.each(ROUTES)('names the portal, then the browser, upstream on %s %s', async (method, path) => {
+    const seen = trackUpstream();
+
+    await appWithSession().request(path, { method, headers: { 'User-Agent': BROWSER_UA } });
+
+    expect(seen.calls).toHaveLength(1);
+    expect(new Headers(seen.calls[0].init.headers).get('User-Agent')).toBe(
+      `${upstreamUserAgent()} ${BROWSER_UA}`
+    );
+  });
+
+  it.each(ROUTES)(
+    'names the portal alone upstream on %s %s when the browser sent none',
+    async (method, path) => {
+      const seen = trackUpstream();
+
+      await appWithSession().request(path, { method });
+
+      expect(seen.calls).toHaveLength(1);
+      expect(new Headers(seen.calls[0].init.headers).get('User-Agent')).toBe(upstreamUserAgent());
+    }
+  );
 });
