@@ -33,6 +33,7 @@
  */
 import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { logger } from '@/modules/logger';
+import { isUpstreamTimeout, upstreamSignal } from '@/server/routes/upstream-deadline';
 import type { Variables } from '@/server/types';
 import { encodePathSegments, isDns1123Label, isLowercaseUuid } from '@/server/upstream-params';
 import { env } from '@/utils/env/env.server';
@@ -77,13 +78,13 @@ function chatParams(
 /**
  * Sends one request to the assistant's chat server with the caller's bearer
  * token and streams the response back unmodified. The upstream request is
- * aborted when the browser disconnects.
+ * aborted when the browser disconnects, or by `init.signal` instead when given.
  */
 async function forwardToAssistant(
   c: AssistantChatContext,
   segments: string[],
   query: Record<string, string | undefined>,
-  init: { method: 'GET' | 'POST'; accept: string; body?: string }
+  init: { method: 'GET' | 'POST'; accept: string; body?: string; signal?: AbortSignal }
 ): Promise<Response> {
   const session = c.get('session')!;
   const upstreamUrl = new URL(`${env.server.assistantA2aUrl}${encodePathSegments(...segments)}`);
@@ -107,11 +108,15 @@ async function forwardToAssistant(
       method: init.method,
       headers,
       body: init.body,
-      signal: controller.signal,
+      signal: init.signal ?? controller.signal,
     });
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       return new Response(null, { status: 499 });
+    }
+    if (isUpstreamTimeout(error)) {
+      logger.warn('[assistant-chat] upstream timed out', { requestId: c.get('requestId') });
+      return c.json({ error: 'The assistant did not answer in time' }, 504);
     }
     logger.error('[assistant-chat] upstream fetch failed', error as Error, {
       requestId: c.get('requestId'),
@@ -147,7 +152,14 @@ assistantChatRoutes.post('/conversations/:contextId/sendmessage', async (c) => {
 
   // Read once and forward verbatim: this route doesn't need to parse the body
   // to proxy it, only the upstream does.
-  const requestBody = await c.req.text();
+  let requestBody: string;
+  try {
+    requestBody = await c.req.text();
+  } catch (error) {
+    // The browser went away partway through the upload.
+    if (c.req.raw.signal?.aborted) return new Response(null, { status: 499 });
+    throw error;
+  }
 
   // The browser may have cancelled by now, before forwardToAssistant listens
   // for it. Checked here only: a stop request (the cancel route) must still
@@ -203,6 +215,9 @@ assistantChatRoutes.get('/conversations/:contextId/turns/:taskId', async (c) => 
  * `POST /chat/conversations/:contextId/turns/:taskId/cancel`, the only call
  * that stops a running turn. Forwards `projectId` only and passes the
  * assistant's answer back unmodified.
+ *
+ * A browser that disconnects does not abort this request, so the stop still
+ * takes effect. The shared upstream deadline bounds it instead.
  */
 assistantChatRoutes.post('/conversations/:contextId/turns/:taskId/cancel', async (c) => {
   const params = chatParams(c);
@@ -217,6 +232,6 @@ assistantChatRoutes.post('/conversations/:contextId/turns/:taskId/cancel', async
     c,
     ['chat', 'conversations', params.contextId, 'turns', taskId, 'cancel'],
     { projectId: params.projectId },
-    { method: 'POST', accept: 'application/json' }
+    { method: 'POST', accept: 'application/json', signal: upstreamSignal(undefined) }
   );
 });

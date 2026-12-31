@@ -12,6 +12,9 @@ vi.mock('@/utils/env/env.server', () => ({
   env: { server: { assistantA2aUrl: 'http://assistant.internal.test' } },
 }));
 
+// Only the stop route has a deadline; the default would hold its test for a minute.
+vi.mock('@/modules/axios/upstream-timeout', () => ({ UPSTREAM_TIMEOUT_MS: 100 }));
+
 const { assistantChatRoutes } = await import('./assistant-chat');
 const { upstreamUserAgent } = await import('@/modules/axios/user-agent');
 
@@ -434,16 +437,16 @@ describe('assistant-chat browser cancel', () => {
   });
 
   /** Like fetch, rejects with the signal's reason once it aborts, even if that was before the call. */
-  function abortableUpstream(respond?: () => Response) {
+  function abortableUpstream(respond?: () => Response | Promise<Response>) {
     const seen = { sent: 0, signal: undefined as AbortSignal | null | undefined };
     globalThis.fetch = vi.fn((_url: string, init: RequestInit) => {
       const signal = init.signal;
       seen.signal = signal;
       if (signal?.aborted) return Promise.reject(signal.reason as Error);
       seen.sent += 1;
-      if (respond) return Promise.resolve(respond());
-      return new Promise((_resolve, reject) => {
+      return new Promise((resolve, reject) => {
         signal?.addEventListener('abort', () => reject(signal.reason as Error));
+        if (respond) void Promise.resolve(respond()).then(resolve);
       });
     }) as unknown as typeof fetch;
     return seen;
@@ -514,5 +517,94 @@ describe('assistant-chat browser cancel', () => {
 
     expect(seen.sent).toBe(1);
     expect(res.status).toBe(202);
+  });
+
+  /** A body whose upload breaks off with `error`, after `before` has run. */
+  function brokenUpload(error: Error, before: () => void = () => {}) {
+    return new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          before();
+          controller.error(error);
+        },
+      },
+      { highWaterMark: 0 }
+    );
+  }
+
+  it('answers 499 when the browser goes away partway through the upload', async () => {
+    const seen = abortableUpstream();
+    const browser = new AbortController();
+
+    const res = await send(
+      browser.signal,
+      brokenUpload(new Error('aborted'), () => browser.abort(DISCONNECT))
+    );
+
+    expect(res.status).toBe(499);
+    expect(seen.sent).toBe(0);
+  });
+
+  it('leaves any other failure to read the body to the error handler', async () => {
+    const seen = abortableUpstream();
+    const failure = new Error('stream broke');
+    const app = appWithSession();
+    let handled: unknown;
+    app.onError((error, c) => {
+      handled = error;
+      return c.text('', 500);
+    });
+
+    const res = await app.request(`/conversations/${CTX}/sendmessage?projectId=p1`, {
+      method: 'POST',
+      body: brokenUpload(failure),
+      signal: new AbortController().signal,
+      duplex: 'half',
+    } as RequestInit);
+
+    expect(res.status).toBe(500);
+    expect(handled).toBe(failure);
+    expect(seen.sent).toBe(0);
+  });
+
+  const TURN = `/conversations/${CTX}/turns/9f86d081884c7d659a2feaa0c55ad015`;
+
+  it('lets a stop request finish when the browser drops before the assistant answers', async () => {
+    let answer: (response: Response) => void = () => {};
+    const seen = abortableUpstream(() => new Promise((resolve) => (answer = resolve)));
+    const browser = new AbortController();
+
+    const pending = appWithSession().request(`${TURN}/cancel?projectId=p1`, {
+      method: 'POST',
+      signal: browser.signal,
+    });
+    await vi.waitFor(() => expect(seen.sent).toBe(1));
+    browser.abort(DISCONNECT);
+    expect(seen.signal?.aborted).toBe(false);
+    answer(new Response('{}', { status: 202 }));
+
+    expect((await pending).status).toBe(202);
+  });
+
+  it('gives up on a stop request the assistant never answers', async () => {
+    const seen = abortableUpstream();
+
+    const res = await appWithSession().request(`${TURN}/cancel?projectId=p1`, { method: 'POST' });
+
+    expect(res.status).toBe(504);
+    expect(await res.json()).toEqual({ error: 'The assistant did not answer in time' });
+    expect(seen.signal?.aborted).toBe(true);
+  }, 2000);
+
+  it('aborts a reconnect when the browser drops', async () => {
+    const seen = abortableUpstream();
+    const browser = new AbortController();
+
+    const pending = appWithSession().request(`${TURN}?projectId=p1`, { signal: browser.signal });
+    await vi.waitFor(() => expect(seen.sent).toBe(1));
+    browser.abort(DISCONNECT);
+
+    expect((await pending).status).toBe(499);
+    expect(seen.signal?.aborted).toBe(true);
   });
 });
