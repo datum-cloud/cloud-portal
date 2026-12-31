@@ -422,3 +422,97 @@ describe('assistant-chat turn routes', () => {
     }
   );
 });
+
+describe('assistant-chat browser cancel', () => {
+  const originalFetch = globalThis.fetch;
+  // The Node server aborts with this string, not an AbortError, so handing the
+  // browser's own signal to fetch would turn a cancel into a 502.
+  const DISCONNECT = 'Client connection prematurely closed.';
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  /** Like fetch, rejects with the signal's reason once it aborts, even if that was before the call. */
+  function abortableUpstream(respond?: () => Response) {
+    const seen = { sent: 0, signal: undefined as AbortSignal | null | undefined };
+    globalThis.fetch = vi.fn((_url: string, init: RequestInit) => {
+      const signal = init.signal;
+      seen.signal = signal;
+      if (signal?.aborted) return Promise.reject(signal.reason as Error);
+      seen.sent += 1;
+      if (respond) return Promise.resolve(respond());
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal.reason as Error));
+      });
+    }) as unknown as typeof fetch;
+    return seen;
+  }
+
+  function send(signal: AbortSignal, body: BodyInit = JSON.stringify({ text: 'hi' })) {
+    return appWithSession().request(`/conversations/${CTX}/sendmessage?projectId=p1`, {
+      method: 'POST',
+      body,
+      signal,
+      duplex: 'half',
+    } as RequestInit);
+  }
+
+  it('sends nothing upstream when the browser cancels while the body is read', async () => {
+    const seen = abortableUpstream(() => new Response('', { status: 200 }));
+    const browser = new AbortController();
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          browser.abort(DISCONNECT);
+          controller.enqueue(new TextEncoder().encode('{"text":"hi"}'));
+          controller.close();
+        },
+      },
+      // Pull only when the route reads, not when the stream is created.
+      { highWaterMark: 0 }
+    );
+
+    const res = await send(browser.signal, body);
+
+    expect(browser.signal.aborted).toBe(true);
+    expect(seen.sent).toBe(0);
+    expect(res.status).toBe(499);
+  });
+
+  it('aborts the upstream call when the browser cancels before the assistant answers', async () => {
+    const seen = abortableUpstream();
+    const browser = new AbortController();
+
+    const pending = send(browser.signal);
+    await vi.waitFor(() => expect(seen.sent).toBe(1));
+    browser.abort(DISCONNECT);
+
+    expect((await pending).status).toBe(499);
+    expect(seen.signal?.aborted).toBe(true);
+  });
+
+  it('aborts the upstream stream when the browser cancels partway through it', async () => {
+    const seen = abortableUpstream(() => new Response(new ReadableStream(), { status: 200 }));
+    const browser = new AbortController();
+
+    const res = await send(browser.signal);
+    expect(res.status).toBe(200);
+    expect(seen.signal?.aborted).toBe(false);
+    browser.abort(DISCONNECT);
+
+    expect(seen.signal?.aborted).toBe(true);
+  });
+
+  it('still sends a stop request when the browser has already gone', async () => {
+    const seen = abortableUpstream(() => new Response('{}', { status: 202 }));
+
+    const res = await appWithSession().request(
+      `/conversations/${CTX}/turns/9f86d081884c7d659a2feaa0c55ad015/cancel?projectId=p1`,
+      { method: 'POST', signal: AbortSignal.abort(DISCONNECT) }
+    );
+
+    expect(seen.sent).toBe(1);
+    expect(res.status).toBe(202);
+  });
+});

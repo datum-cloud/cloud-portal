@@ -149,6 +149,11 @@ assistantChatRoutes.post('/conversations/:contextId/sendmessage', async (c) => {
   // to proxy it, only the upstream does.
   const requestBody = await c.req.text();
 
+  // The browser may have cancelled by now, before forwardToAssistant listens
+  // for it. Checked here only: a stop request (the cancel route) must still
+  // reach the assistant after the browser has gone.
+  if (c.req.raw.signal?.aborted) return new Response(null, { status: 499 });
+
   return forwardToAssistant(
     c,
     ['chat', 'conversations', params.contextId, 'sendmessage'],
