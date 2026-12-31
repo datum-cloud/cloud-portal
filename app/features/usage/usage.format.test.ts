@@ -43,9 +43,9 @@ describe('ucumToMeterUnit', () => {
 });
 
 describe('formatByUnit', () => {
-  it('shows memory-seconds as GB-hours', () => {
+  it('shows memory-seconds as GiB-hours', () => {
     // 1 GiB held for 10 hours.
-    expect(format('By.s', 1024 ** 3 * 36000)).toBe('10 GB·h');
+    expect(format('By.s', 1024 ** 3 * 36000)).toBe('10 GiB·h');
   });
 
   it('shows millicore-seconds as vCPU time', () => {
@@ -60,9 +60,18 @@ describe('formatByUnit', () => {
     expect(format('{millicore}', 500)).toBe('0.5 vCPU');
   });
 
+  it('shows bytes in the decimal GB that data transfer is priced in', () => {
+    expect(format('By', 1e9)).toBe('1 GB');
+    expect(format('GBy', 1)).toBe('1 GB');
+    expect(format('By', 200e9)).toBe('200 GB');
+    expect(format('By', 10e12)).toBe('10 TB');
+    // A binary-prefixed unit keeps its real size: 2^30 bytes.
+    expect(format('GiBy', 1)).toBe('1.07 GB');
+  });
+
   it('drops trailing zeros without eating whole numbers', () => {
-    expect(format('By', 1024 * 40)).toBe('40 KB');
-    expect(format('By', 1024 * 1024 * 100)).toBe('100 MB');
+    expect(format('By', 40_000)).toBe('40 KB');
+    expect(format('By', 100_000_000)).toBe('100 MB');
     expect(format('s', 5400)).toBe('1.5h');
   });
 
@@ -79,7 +88,7 @@ describe('formatAxisValue', () => {
   });
 
   it('keeps a unit on the same line as its number', () => {
-    expect(formatAxisValue(ucumToMeterUnit('By'), 1024 * 1024 * 15.3)).toBe('15.3 MB');
+    expect(formatAxisValue(ucumToMeterUnit('By'), 15_300_000)).toBe('15.3 MB');
   });
 });
 
