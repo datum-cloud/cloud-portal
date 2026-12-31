@@ -81,16 +81,24 @@ function trimNumber(value: number): string {
   return fixed.includes('.') ? fixed.replace(/\.?0+$/, '') : fixed;
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${trimNumber(bytes)} B`;
-  const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
-  let v = bytes / 1024;
+/** Steps a value up through `units`, `base` of one making the next. */
+function formatSize(bytes: number, base: number, units: string[]): string {
+  if (bytes < base) return `${trimNumber(bytes)} B`;
+  let v = bytes / base;
   let i = 0;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
+  while (v >= base && i < units.length - 1) {
+    v /= base;
     i += 1;
   }
   return `${trimNumber(v)} ${units[i]}`;
+}
+
+/**
+ * Bytes in decimal units, as data transfer is priced: 1 GB is 10^9 bytes and
+ * 1 TB is 1,000 GB.
+ */
+export function formatBytes(bytes: number): string {
+  return formatSize(bytes, 1000, ['KB', 'MB', 'GB', 'TB', 'PB']);
 }
 
 export function formatDuration(seconds: number): string {
@@ -100,9 +108,9 @@ export function formatDuration(seconds: number): string {
   return `${trimNumber(seconds / 86400)}d`;
 }
 
-/** Byte-seconds as size × hours, e.g. `219 GB·h`. */
+/** Byte-seconds as size × hours in binary units, as memory is priced, e.g. `219 GiB·h`. */
 function formatByteTime(byteSeconds: number): string {
-  return `${formatBytes(byteSeconds / 3600)}·h`;
+  return `${formatSize(byteSeconds / 3600, 1024, ['KiB', 'MiB', 'GiB', 'TiB', 'PiB'])}·h`;
 }
 
 /** Core-seconds as vCPU time, e.g. `120 vCPU·h`, `35 vCPU·min`. */
