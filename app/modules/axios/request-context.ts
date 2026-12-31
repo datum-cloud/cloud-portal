@@ -15,6 +15,11 @@ export interface RequestContext {
   /** Original browser User-Agent for upstream audit logs (SSR fetch/graphql). */
   userAgent?: string;
   /**
+   * The browser's address as the trusted proxy saw it (`getClientIP`), never a
+   * value the browser chose. Recorded with an agreement acceptance.
+   */
+  clientIP?: string;
+  /**
    * Per-request user cache. Written by authMiddleware / fraudStatusMiddleware
    * after fetching the user; read by downstream loaders to avoid duplicate calls.
    */

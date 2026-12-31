@@ -5,27 +5,18 @@ export type ClientOptions = {
 };
 
 /**
- * Document is the Schema for the documents API.
- * It represents a document that can be used to create a document revision.
+ * Document names an agreement, such as the Terms of Service or the Privacy
+ * Policy. Its text lives in DocumentRevisions; the Document points to the
+ * revision currently in effect.
+ *
+ * A Document whose spec.restricted is true is hidden from every caller that
+ * isn't allowed get on the documents/hidden subresource.
  */
-export type ComMiloapisDocumentationV1Alpha1Document = {
+export type ComMiloapisAgreementsV1Alpha1Document = {
   /**
    * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
    */
   apiVersion?: string;
-  /**
-   * DocumentMetadata defines the metadata of the Document.
-   */
-  documentMetadata?: {
-    /**
-     * Category is the category of the Document.
-     */
-    category: string;
-    /**
-     * Jurisdiction is the jurisdiction of the Document.
-     */
-    jurisdiction: string;
-  };
   /**
    * Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
    */
@@ -35,19 +26,68 @@ export type ComMiloapisDocumentationV1Alpha1Document = {
    */
   metadata?: IoK8sApimachineryPkgApisMetaV1ObjectMeta;
   /**
-   * DocumentSpec defines the desired state of Document.
+   * DocumentSpec defines the desired state of Document. Only title and
+   * description can change after creation.
    */
   spec?: {
     /**
-     * Description is the description of the Document.
+     * AppliesTo limits the document to specific customers. When omitted, the
+     * document applies to every customer.
+     *
+     * Reserved for customer-specific agreements: v1 admission refuses a
+     * non-empty value.
      */
-    description: string;
+    appliesTo?: {
+      /**
+       * Organizations lists the organizations the document applies to, by name.
+       */
+      organizations?: Array<string>;
+    };
     /**
-     * DocumentType is the type of the document.
+     * Category is a free-form grouping, for example Legal.
+     */
+    category?: string;
+    /**
+     * Description says briefly what the document covers.
+     */
+    description?: string;
+    /**
+     * DocumentType groups documents of the same kind, for example
+     * TermsOfService or PrivacyPolicy. It is free-form PascalCase.
      */
     documentType: string;
     /**
-     * Title is the title of the Document.
+     * Jurisdiction is the legal jurisdiction the document is written for,
+     * for example US.
+     */
+    jurisdiction?: string;
+    /**
+     * RequiresAcceptance makes the document count toward the TermsAccepted
+     * condition of the users and organizations it applies to, limited to the
+     * subject kinds its current revision lists in expectedSubjectKinds.
+     */
+    requiresAcceptance?: boolean;
+    /**
+     * Restricted hides the document from callers that aren't allowed get on
+     * the documents/hidden subresource. The server sets it: true exactly when
+     * appliesTo lists organizations. Clients should leave it unset.
+     */
+    restricted?: boolean;
+    /**
+     * Supersedes names the standard Document that this one replaces for the
+     * organizations in appliesTo.
+     *
+     * Reserved for customer-specific agreements: v1 admission refuses a
+     * value.
+     */
+    supersedes?: {
+      /**
+       * Name is the name of the Document.
+       */
+      name: string;
+    };
+    /**
+     * Title is the human-readable name of the document.
      */
     title: string;
   };
@@ -56,7 +96,8 @@ export type ComMiloapisDocumentationV1Alpha1Document = {
    */
   status?: {
     /**
-     * Conditions represent the latest available observations of an object's current state.
+     * Conditions represent the latest available observations of the
+     * document's state.
      */
     conditions?: Array<{
       /**
@@ -93,29 +134,165 @@ export type ComMiloapisDocumentationV1Alpha1Document = {
       type: string;
     }>;
     /**
-     * LatestRevisionRef is a reference to the latest revision of the document.
+     * LatestRevisionRef points to the revision currently in effect: the
+     * highest version whose effectiveDate has passed.
      */
     latestRevisionRef?: {
-      name?: string;
-      namespace?: string;
-      publishedAt?: string;
-      version?: string;
+      /**
+       * EffectiveDate is when the revision took effect.
+       */
+      effectiveDate: string;
+      /**
+       * Name is the name of the DocumentRevision.
+       */
+      name: string;
+      /**
+       * Version is the revision's version.
+       */
+      version: string;
     };
   };
 };
 
 /**
- * DocumentList is a list of Document
+ * DocumentAcceptance records one user accepting one DocumentRevision, on
+ * their own behalf or for an organization. It can't be changed or deleted
+ * after creation.
+ *
+ * In the user and organization contexts, callers see and create only
+ * acceptances whose spec.accepterRef.name is their own user ID.
  */
-export type ComMiloapisDocumentationV1Alpha1DocumentList = {
+export type ComMiloapisAgreementsV1Alpha1DocumentAcceptance = {
   /**
    * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
    */
   apiVersion?: string;
   /**
-   * List of documents. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md
+   * Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
    */
-  items: Array<ComMiloapisDocumentationV1Alpha1Document>;
+  kind?: string;
+  /**
+   * Standard object's metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#metadata
+   */
+  metadata?: IoK8sApimachineryPkgApisMetaV1ObjectMeta;
+  /**
+   * DocumentAcceptanceSpec is the frozen record of an acceptance.
+   *
+   * accepterRef, acceptedAt, and documentRevisionRef.contentHash are optional
+   * in requests because the server fills them in, but every stored acceptance
+   * has them.
+   */
+  spec?: {
+    /**
+     * AcceptedAt is when the server recorded the acceptance. The server
+     * always sets it and overwrites any value the client sends.
+     */
+    acceptedAt?: string;
+    /**
+     * AccepterRef is the user who accepted. The server fills it in from the
+     * request when it is omitted.
+     */
+    accepterRef?: {
+      /**
+       * APIGroup is the accepter's API group.
+       */
+      apiGroup: 'iam.miloapis.com';
+      /**
+       * Kind is the accepter's kind.
+       */
+      kind: 'User';
+      /**
+       * Name is the accepter's user ID.
+       */
+      name: string;
+    };
+    /**
+     * Context describes how the acceptance was made. The values are reported
+     * by the caller.
+     */
+    context: {
+      /**
+       * IPAddress is the end user's IP address as the client saw it.
+       */
+      ipAddress?: string;
+      /**
+       * Language is the language the document was shown in, as a BCP 47 tag
+       * such as en-US.
+       */
+      language?: string;
+      /**
+       * Method is how the user reached the acceptance.
+       */
+      method: 'Web' | 'CLI' | 'API';
+      /**
+       * UserAgent is the end user's user agent as the client saw it.
+       */
+      userAgent?: string;
+    };
+    /**
+     * DocumentRevisionRef identifies the revision accepted, down to the hash
+     * of its text.
+     */
+    documentRevisionRef: {
+      /**
+       * ContentHash is SHA-256 of the text the user saw, written as
+       * sha256:<hex>. It must match the revision's content. The server fills
+       * it in when it is omitted.
+       */
+      contentHash?: string;
+      /**
+       * Name is the name of the DocumentRevision.
+       */
+      name: string;
+      /**
+       * Version is the revision's version, which must match the revision.
+       */
+      version: string;
+    };
+    /**
+     * Signature is the form the user's agreement took.
+     */
+    signature: {
+      /**
+       * Type is the kind of signature.
+       */
+      type: 'Checkbox';
+    };
+    /**
+     * SubjectRef is the user or organization the acceptance is on behalf of.
+     * In the user and organization contexts, only a user who holds the
+     * organization's owner role may accept on an organization's behalf. A
+     * platform-context caller may name any existing user as the accepter.
+     */
+    subjectRef: {
+      /**
+       * APIGroup is the subject's API group.
+       */
+      apiGroup: 'iam.miloapis.com' | 'resourcemanager.miloapis.com';
+      /**
+       * Kind is the subject's kind.
+       */
+      kind: 'User' | 'Organization';
+      /**
+       * Name is the subject's name.
+       */
+      name: string;
+    };
+  };
+};
+
+/**
+ * DocumentAcceptanceList is a list of DocumentAcceptance
+ */
+export type ComMiloapisAgreementsV1Alpha1DocumentAcceptanceList = {
+  /**
+   * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+   */
+  apiVersion?: string;
+  /**
+   * List of documentacceptances. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md
+   */
+  items: Array<ComMiloapisAgreementsV1Alpha1DocumentAcceptance>;
   /**
    * Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
    */
@@ -127,10 +304,40 @@ export type ComMiloapisDocumentationV1Alpha1DocumentList = {
 };
 
 /**
- * DocumentRevision is the Schema for the documentrevisions API.
- * It represents a revision of a document.
+ * DocumentList is a list of Document
  */
-export type ComMiloapisDocumentationV1Alpha1DocumentRevision = {
+export type ComMiloapisAgreementsV1Alpha1DocumentList = {
+  /**
+   * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+   */
+  apiVersion?: string;
+  /**
+   * List of documents. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md
+   */
+  items: Array<ComMiloapisAgreementsV1Alpha1Document>;
+  /**
+   * Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+   */
+  kind?: string;
+  /**
+   * Standard list metadata. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+   */
+  metadata?: IoK8sApimachineryPkgApisMetaV1ListMeta;
+};
+
+/**
+ * DocumentRevision freezes one version of a Document's text. Its spec can't
+ * change after creation, and it can't be deleted: acceptances point to it as
+ * the text the user saw. To replace a mistaken revision, publish a higher
+ * version whose effectiveDate is no later than the mistaken one's.
+ *
+ * A revision whose spec.restricted is true is hidden from every caller that
+ * isn't allowed get on the documentrevisions/hidden subresource.
+ * The name must be the document name, a dash, and the version with its dots
+ * replaced by dashes, for example terms-of-service-v2-0-0, so the API server
+ * stores at most one revision per document and version.
+ */
+export type ComMiloapisAgreementsV1Alpha1DocumentRevision = {
   /**
    * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
    */
@@ -144,71 +351,84 @@ export type ComMiloapisDocumentationV1Alpha1DocumentRevision = {
    */
   metadata?: IoK8sApimachineryPkgApisMetaV1ObjectMeta;
   /**
-   * DocumentRevisionSpec defines the desired state of DocumentRevision.
+   * DocumentRevisionSpec defines one version of a document's text, and who may
+   * accept it on whose behalf.
    */
   spec?: {
     /**
-     * ChangesSummary is the summary of the changes in the document revision.
+     * ChangesSummary tells users what changed since the previous revision.
      */
-    changesSummary: string;
+    changesSummary?: string;
     /**
-     * Content is the content of the document revision.
+     * Content is the revision's text.
      */
     content: {
       /**
-       * Data is the data of the document revision.
+       * Data is the text, exactly as users see it. The content hash covers
+       * these bytes with no normalization.
        */
       data: string;
       /**
-       * Format is the format of the document revision.
+       * Format is the markup the text is written in.
        */
-      format: 'html' | 'markdown';
+      format: 'Markdown' | 'HTML';
     };
     /**
-     * DocumentRef is a reference to the document that this revision is based on.
+     * DocumentRef names the Document this revision belongs to.
      */
     documentRef: {
       /**
-       * Name is the name of the Document being referenced.
+       * Name is the name of the Document.
        */
       name: string;
-      /**
-       * Namespace of the referenced Document.
-       */
-      namespace: string;
     };
     /**
-     * EffectiveDate is the date in which the document revision starts to be effective.
+     * EffectiveDate is when the revision takes effect. Users may accept it
+     * from the moment it is created.
      */
     effectiveDate: string;
     /**
-     * ExpectedAccepterKinds is the resource kinds that are expected to accept this revision.
+     * ExpectedAccepterKinds lists the kinds that may accept the revision.
      */
-    expectedAccepterKinds: Array<{
-      /**
-       * APIGroup is the group for the resource being referenced.
-       */
-      apiGroup: string;
-      /**
-       * Kind is the type of resource being referenced.
-       */
-      kind: 'User' | 'MachineAccount';
-    }>;
+    expectedAccepterKinds: [
+      {
+        /**
+         * APIGroup is the kind's API group.
+         */
+        apiGroup: 'iam.miloapis.com';
+        /**
+         * Kind is the kind's name.
+         */
+        kind: 'User';
+      },
+    ];
     /**
-     * ExpectedSubjectKinds is the resource kinds that this revision affects to.
+     * ExpectedSubjectKinds lists the kinds an acceptance may be on behalf of.
+     * It also decides whose TermsAccepted condition the document counts
+     * toward: a document that requires acceptance counts for a User or an
+     * Organization only when its current revision lists that subject's kind.
+     * For example, Terms that bind the customer list Organization, and a
+     * Privacy Policy each person accepts lists User.
      */
     expectedSubjectKinds: Array<{
       /**
-       * APIGroup is the group for the resource being referenced.
+       * APIGroup is the kind's API group.
        */
-      apiGroup: 'resourcemanager.miloapis.com';
+      apiGroup: 'iam.miloapis.com' | 'resourcemanager.miloapis.com';
       /**
-       * Kind is the type of resource being referenced.
+       * Kind is the kind's name.
        */
-      kind: 'Organization';
+      kind: 'User' | 'Organization';
     }>;
     /**
-     * Version is the version of the document revision.
+     * Restricted hides the revision from callers that aren't allowed get on
+     * the documentrevisions/hidden subresource. The server copies it from the
+     * Document at creation. Clients should leave it unset.
+     */
+    restricted?: boolean;
+    /**
+     * Version is this revision's semantic version. It must be higher than the
+     * version of every earlier revision of the same document.
      */
     version: string;
   };
@@ -217,7 +437,8 @@ export type ComMiloapisDocumentationV1Alpha1DocumentRevision = {
    */
   status?: {
     /**
-     * Conditions represent the latest available observations of an object's current state.
+     * Conditions represent the latest available observations of the
+     * revision's state.
      */
     conditions?: Array<{
       /**
@@ -254,8 +475,8 @@ export type ComMiloapisDocumentationV1Alpha1DocumentRevision = {
       type: string;
     }>;
     /**
-     * ContentHash is the hash of the content of the document revision.
-     * This is used to detect if the content of the document revision has changed.
+     * ContentHash is SHA-256 over spec.content.data, written as
+     * sha256:<hex>.
      */
     contentHash?: string;
   };
@@ -264,7 +485,7 @@ export type ComMiloapisDocumentationV1Alpha1DocumentRevision = {
 /**
  * DocumentRevisionList is a list of DocumentRevision
  */
-export type ComMiloapisDocumentationV1Alpha1DocumentRevisionList = {
+export type ComMiloapisAgreementsV1Alpha1DocumentRevisionList = {
   /**
    * APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
    */
@@ -272,7 +493,7 @@ export type ComMiloapisDocumentationV1Alpha1DocumentRevisionList = {
   /**
    * List of documentrevisions. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md
    */
-  items: Array<ComMiloapisDocumentationV1Alpha1DocumentRevision>;
+  items: Array<ComMiloapisAgreementsV1Alpha1DocumentRevision>;
   /**
    * Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
    */
@@ -352,6 +573,12 @@ export type IoK8sApimachineryPkgApisMetaV1ListMeta = {
    * Deprecated: selfLink is a legacy read-only field that is no longer populated by the system.
    */
   selfLink?: string;
+  /**
+   * shardInfo is set when the list is a filtered subset of the full collection, as selected by a shard selector on the request. It echoes back the selector so clients can verify which shard they received and merge sharded responses. Clients should not cache sharded list responses as a full representation of the collection.
+   *
+   * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+   */
+  shardInfo?: IoK8sApimachineryPkgApisMetaV1ShardInfo;
 };
 
 /**
@@ -524,6 +751,16 @@ export type IoK8sApimachineryPkgApisMetaV1Preconditions = {
 };
 
 /**
+ * ShardInfo describes the shard selector that was applied to produce a list response. Its presence on a list response indicates the list is a filtered subset.
+ */
+export type IoK8sApimachineryPkgApisMetaV1ShardInfo = {
+  /**
+   * selector is the shard selector string from the request, echoed back so clients can verify which shard they received and merge responses from multiple shards.
+   */
+  selector: string;
+};
+
+/**
  * Status is a return value for calls that don't return other objects.
  */
 export type IoK8sApimachineryPkgApisMetaV1Status = {
@@ -618,194 +855,11 @@ export type IoK8sApimachineryPkgApisMetaV1StatusDetails = {
  */
 export type IoK8sApimachineryPkgApisMetaV1Time = string;
 
-export type ListDocumentationMiloapisComV1Alpha1DocumentRevisionForAllNamespacesData = {
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentAcceptanceData = {
   body?: never;
   path?: never;
   query?: {
     /**
-     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
-     */
-    allowWatchBookmarks?: boolean;
-    /**
-     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
-     *
-     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
-     */
-    continue?: string;
-    /**
-     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
-     */
-    fieldSelector?: string;
-    /**
-     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
-     */
-    labelSelector?: string;
-    /**
-     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
-     *
-     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
-     */
-    limit?: number;
-    /**
-     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
-     */
-    pretty?: string;
-    /**
-     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
-     *
-     * Defaults to unset
-     */
-    resourceVersion?: string;
-    /**
-     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
-     *
-     * Defaults to unset
-     */
-    resourceVersionMatch?: string;
-    /**
-     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
-     *
-     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
-     * is interpreted as "data at least as new as the provided `resourceVersion`"
-     * and the bookmark event is send when the state is synced
-     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
-     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
-     * bookmark event is send when the state is synced at least to the moment
-     * when request started being processed.
-     * - `resourceVersionMatch` set to any other value or unset
-     * Invalid error is returned.
-     *
-     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
-     */
-    sendInitialEvents?: boolean;
-    /**
-     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
-     */
-    timeoutSeconds?: number;
-    /**
-     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
-     */
-    watch?: boolean;
-  };
-  url: '/apis/documentation.miloapis.com/v1alpha1/documentrevisions';
-};
-
-export type ListDocumentationMiloapisComV1Alpha1DocumentRevisionForAllNamespacesErrors = {
-  /**
-   * Unauthorized
-   */
-  401: unknown;
-};
-
-export type ListDocumentationMiloapisComV1Alpha1DocumentRevisionForAllNamespacesResponses = {
-  /**
-   * OK
-   */
-  200: ComMiloapisDocumentationV1Alpha1DocumentRevisionList;
-};
-
-export type ListDocumentationMiloapisComV1Alpha1DocumentRevisionForAllNamespacesResponse =
-  ListDocumentationMiloapisComV1Alpha1DocumentRevisionForAllNamespacesResponses[keyof ListDocumentationMiloapisComV1Alpha1DocumentRevisionForAllNamespacesResponses];
-
-export type ListDocumentationMiloapisComV1Alpha1DocumentForAllNamespacesData = {
-  body?: never;
-  path?: never;
-  query?: {
-    /**
-     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
-     */
-    allowWatchBookmarks?: boolean;
-    /**
-     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
-     *
-     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
-     */
-    continue?: string;
-    /**
-     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
-     */
-    fieldSelector?: string;
-    /**
-     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
-     */
-    labelSelector?: string;
-    /**
-     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
-     *
-     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
-     */
-    limit?: number;
-    /**
-     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
-     */
-    pretty?: string;
-    /**
-     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
-     *
-     * Defaults to unset
-     */
-    resourceVersion?: string;
-    /**
-     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
-     *
-     * Defaults to unset
-     */
-    resourceVersionMatch?: string;
-    /**
-     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
-     *
-     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
-     * is interpreted as "data at least as new as the provided `resourceVersion`"
-     * and the bookmark event is send when the state is synced
-     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
-     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
-     * bookmark event is send when the state is synced at least to the moment
-     * when request started being processed.
-     * - `resourceVersionMatch` set to any other value or unset
-     * Invalid error is returned.
-     *
-     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
-     */
-    sendInitialEvents?: boolean;
-    /**
-     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
-     */
-    timeoutSeconds?: number;
-    /**
-     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
-     */
-    watch?: boolean;
-  };
-  url: '/apis/documentation.miloapis.com/v1alpha1/documents';
-};
-
-export type ListDocumentationMiloapisComV1Alpha1DocumentForAllNamespacesErrors = {
-  /**
-   * Unauthorized
-   */
-  401: unknown;
-};
-
-export type ListDocumentationMiloapisComV1Alpha1DocumentForAllNamespacesResponses = {
-  /**
-   * OK
-   */
-  200: ComMiloapisDocumentationV1Alpha1DocumentList;
-};
-
-export type ListDocumentationMiloapisComV1Alpha1DocumentForAllNamespacesResponse =
-  ListDocumentationMiloapisComV1Alpha1DocumentForAllNamespacesResponses[keyof ListDocumentationMiloapisComV1Alpha1DocumentForAllNamespacesResponses];
-
-export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentRevisionData = {
-  body?: never;
-  path: {
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
-  };
-  query?: {
-    /**
      * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
      */
     pretty?: string;
@@ -862,6 +916,31 @@ export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentRe
      */
     sendInitialEvents?: boolean;
     /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
      * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
      */
     timeoutSeconds?: number;
@@ -870,34 +949,29 @@ export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentRe
      */
     watch?: boolean;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documentrevisions';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentacceptances';
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentRevisionErrors = {
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentAcceptanceErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentRevisionResponses = {
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentAcceptanceResponses = {
   /**
    * OK
    */
   200: IoK8sApimachineryPkgApisMetaV1Status;
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentRevisionResponse =
-  DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentRevisionResponses[keyof DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentRevisionResponses];
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentAcceptanceResponse =
+  DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentAcceptanceResponses[keyof DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentAcceptanceResponses];
 
-export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData = {
+export type ListAgreementsMiloapisComV1Alpha1DocumentAcceptanceData = {
   body?: never;
-  path: {
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
-  };
+  path?: never;
   query?: {
     /**
      * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
@@ -956,6 +1030,31 @@ export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData =
      */
     sendInitialEvents?: boolean;
     /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
      * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
      */
     timeoutSeconds?: number;
@@ -964,34 +1063,29 @@ export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData =
      */
     watch?: boolean;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documentrevisions';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentacceptances';
 };
 
-export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionErrors = {
+export type ListAgreementsMiloapisComV1Alpha1DocumentAcceptanceErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses = {
+export type ListAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1DocumentRevisionList;
+  200: ComMiloapisAgreementsV1Alpha1DocumentAcceptanceList;
 };
 
-export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponse =
-  ListDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses[keyof ListDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses];
+export type ListAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponse =
+  ListAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses[keyof ListAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses];
 
-export type CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData = {
-  body: ComMiloapisDocumentationV1Alpha1DocumentRevision;
-  path: {
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
-  };
+export type CreateAgreementsMiloapisComV1Alpha1DocumentAcceptanceData = {
+  body: ComMiloapisAgreementsV1Alpha1DocumentAcceptance;
+  path?: never;
   query?: {
     /**
      * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
@@ -1010,45 +1104,41 @@ export type CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData
      */
     fieldValidation?: string;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documentrevisions';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentacceptances';
 };
 
-export type CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionErrors = {
+export type CreateAgreementsMiloapisComV1Alpha1DocumentAcceptanceErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses = {
+export type CreateAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1DocumentRevision;
+  200: ComMiloapisAgreementsV1Alpha1DocumentAcceptance;
   /**
    * Created
    */
-  201: ComMiloapisDocumentationV1Alpha1DocumentRevision;
+  201: ComMiloapisAgreementsV1Alpha1DocumentAcceptance;
   /**
    * Accepted
    */
-  202: ComMiloapisDocumentationV1Alpha1DocumentRevision;
+  202: ComMiloapisAgreementsV1Alpha1DocumentAcceptance;
 };
 
-export type CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponse =
-  CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses[keyof CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses];
+export type CreateAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponse =
+  CreateAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses[keyof CreateAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses];
 
-export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData = {
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentAcceptanceData = {
   body?: IoK8sApimachineryPkgApisMetaV1DeleteOptions;
   path: {
     /**
-     * name of the DocumentRevision
+     * name of the DocumentAcceptance
      */
     name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
   };
   query?: {
     /**
@@ -1076,17 +1166,17 @@ export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData
      */
     propagationPolicy?: string;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documentrevisions/{name}';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentacceptances/{name}';
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionErrors = {
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentAcceptanceErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses = {
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses = {
   /**
    * OK
    */
@@ -1097,20 +1187,16 @@ export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResp
   202: IoK8sApimachineryPkgApisMetaV1Status;
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponse =
-  DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses[keyof DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses];
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponse =
+  DeleteAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses[keyof DeleteAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses];
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData = {
+export type ReadAgreementsMiloapisComV1Alpha1DocumentAcceptanceData = {
   body?: never;
   path: {
     /**
-     * name of the DocumentRevision
+     * name of the DocumentAcceptance
      */
     name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
   };
   query?: {
     /**
@@ -1124,37 +1210,33 @@ export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData =
      */
     resourceVersion?: string;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documentrevisions/{name}';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentacceptances/{name}';
 };
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionErrors = {
+export type ReadAgreementsMiloapisComV1Alpha1DocumentAcceptanceErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses = {
+export type ReadAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1DocumentRevision;
+  200: ComMiloapisAgreementsV1Alpha1DocumentAcceptance;
 };
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponse =
-  ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses[keyof ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses];
+export type ReadAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponse =
+  ReadAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses[keyof ReadAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses];
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData = {
+export type PatchAgreementsMiloapisComV1Alpha1DocumentAcceptanceData = {
   body: IoK8sApimachineryPkgApisMetaV1Patch;
   path: {
     /**
-     * name of the DocumentRevision
+     * name of the DocumentAcceptance
      */
     name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
   };
   query?: {
     /**
@@ -1178,37 +1260,33 @@ export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData 
      */
     force?: boolean;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documentrevisions/{name}';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentacceptances/{name}';
 };
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionErrors = {
+export type PatchAgreementsMiloapisComV1Alpha1DocumentAcceptanceErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses = {
+export type PatchAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1DocumentRevision;
+  200: ComMiloapisAgreementsV1Alpha1DocumentAcceptance;
 };
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponse =
-  PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses[keyof PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses];
+export type PatchAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponse =
+  PatchAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses[keyof PatchAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses];
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionData = {
-  body: ComMiloapisDocumentationV1Alpha1DocumentRevision;
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentAcceptanceData = {
+  body: ComMiloapisAgreementsV1Alpha1DocumentAcceptance;
   path: {
     /**
-     * name of the DocumentRevision
+     * name of the DocumentAcceptance
      */
     name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
   };
   query?: {
     /**
@@ -1228,190 +1306,33 @@ export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionDat
      */
     fieldValidation?: string;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documentrevisions/{name}';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentacceptances/{name}';
 };
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionErrors = {
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentAcceptanceErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses = {
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1DocumentRevision;
+  200: ComMiloapisAgreementsV1Alpha1DocumentAcceptance;
   /**
    * Created
    */
-  201: ComMiloapisDocumentationV1Alpha1DocumentRevision;
+  201: ComMiloapisAgreementsV1Alpha1DocumentAcceptance;
 };
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponse =
-  ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses[keyof ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionResponses];
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponse =
+  ReplaceAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses[keyof ReplaceAgreementsMiloapisComV1Alpha1DocumentAcceptanceResponses];
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusData = {
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentRevisionData = {
   body?: never;
-  path: {
-    /**
-     * name of the DocumentRevision
-     */
-    name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
-  };
-  query?: {
-    /**
-     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
-     */
-    pretty?: string;
-    /**
-     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
-     *
-     * Defaults to unset
-     */
-    resourceVersion?: string;
-  };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documentrevisions/{name}/status';
-};
-
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusErrors = {
-  /**
-   * Unauthorized
-   */
-  401: unknown;
-};
-
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponses = {
-  /**
-   * OK
-   */
-  200: ComMiloapisDocumentationV1Alpha1DocumentRevision;
-};
-
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponse =
-  ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponses[keyof ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponses];
-
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusData = {
-  body: IoK8sApimachineryPkgApisMetaV1Patch;
-  path: {
-    /**
-     * name of the DocumentRevision
-     */
-    name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
-  };
-  query?: {
-    /**
-     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
-     */
-    pretty?: string;
-    /**
-     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
-     */
-    dryRun?: string;
-    /**
-     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint. This field is required for apply requests (application/apply-patch) but optional for non-apply patch types (JsonPatch, MergePatch, StrategicMergePatch).
-     */
-    fieldManager?: string;
-    /**
-     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
-     */
-    fieldValidation?: string;
-    /**
-     * Force is going to "force" Apply requests. It means user will re-acquire conflicting fields owned by other people. Force flag must be unset for non-apply patch requests.
-     */
-    force?: boolean;
-  };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documentrevisions/{name}/status';
-};
-
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusErrors = {
-  /**
-   * Unauthorized
-   */
-  401: unknown;
-};
-
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponses = {
-  /**
-   * OK
-   */
-  200: ComMiloapisDocumentationV1Alpha1DocumentRevision;
-};
-
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponse =
-  PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponses[keyof PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponses];
-
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusData = {
-  body: ComMiloapisDocumentationV1Alpha1DocumentRevision;
-  path: {
-    /**
-     * name of the DocumentRevision
-     */
-    name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
-  };
-  query?: {
-    /**
-     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
-     */
-    pretty?: string;
-    /**
-     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
-     */
-    dryRun?: string;
-    /**
-     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
-     */
-    fieldManager?: string;
-    /**
-     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
-     */
-    fieldValidation?: string;
-  };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documentrevisions/{name}/status';
-};
-
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusErrors = {
-  /**
-   * Unauthorized
-   */
-  401: unknown;
-};
-
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponses = {
-  /**
-   * OK
-   */
-  200: ComMiloapisDocumentationV1Alpha1DocumentRevision;
-  /**
-   * Created
-   */
-  201: ComMiloapisDocumentationV1Alpha1DocumentRevision;
-};
-
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponse =
-  ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponses[keyof ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentRevisionStatusResponses];
-
-export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentData = {
-  body?: never;
-  path: {
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
-  };
+  path?: never;
   query?: {
     /**
      * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
@@ -1470,6 +1391,31 @@ export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentDa
      */
     sendInitialEvents?: boolean;
     /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
      * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
      */
     timeoutSeconds?: number;
@@ -1478,34 +1424,29 @@ export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentDa
      */
     watch?: boolean;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documents';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentrevisions';
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentErrors = {
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentRevisionErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentResponses = {
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentRevisionResponses = {
   /**
    * OK
    */
   200: IoK8sApimachineryPkgApisMetaV1Status;
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentResponse =
-  DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentResponses[keyof DeleteDocumentationMiloapisComV1Alpha1CollectionNamespacedDocumentResponses];
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentRevisionResponse =
+  DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentRevisionResponses[keyof DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentRevisionResponses];
 
-export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
+export type ListAgreementsMiloapisComV1Alpha1DocumentRevisionData = {
   body?: never;
-  path: {
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
-  };
+  path?: never;
   query?: {
     /**
      * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
@@ -1564,6 +1505,31 @@ export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
      */
     sendInitialEvents?: boolean;
     /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
      * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
      */
     timeoutSeconds?: number;
@@ -1572,34 +1538,29 @@ export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
      */
     watch?: boolean;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documents';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentrevisions';
 };
 
-export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentErrors = {
+export type ListAgreementsMiloapisComV1Alpha1DocumentRevisionErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses = {
+export type ListAgreementsMiloapisComV1Alpha1DocumentRevisionResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1DocumentList;
+  200: ComMiloapisAgreementsV1Alpha1DocumentRevisionList;
 };
 
-export type ListDocumentationMiloapisComV1Alpha1NamespacedDocumentResponse =
-  ListDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses[keyof ListDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses];
+export type ListAgreementsMiloapisComV1Alpha1DocumentRevisionResponse =
+  ListAgreementsMiloapisComV1Alpha1DocumentRevisionResponses[keyof ListAgreementsMiloapisComV1Alpha1DocumentRevisionResponses];
 
-export type CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
-  body: ComMiloapisDocumentationV1Alpha1Document;
-  path: {
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
-  };
+export type CreateAgreementsMiloapisComV1Alpha1DocumentRevisionData = {
+  body: ComMiloapisAgreementsV1Alpha1DocumentRevision;
+  path?: never;
   query?: {
     /**
      * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
@@ -1618,45 +1579,41 @@ export type CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
      */
     fieldValidation?: string;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documents';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentrevisions';
 };
 
-export type CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentErrors = {
+export type CreateAgreementsMiloapisComV1Alpha1DocumentRevisionErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses = {
+export type CreateAgreementsMiloapisComV1Alpha1DocumentRevisionResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1Document;
+  200: ComMiloapisAgreementsV1Alpha1DocumentRevision;
   /**
    * Created
    */
-  201: ComMiloapisDocumentationV1Alpha1Document;
+  201: ComMiloapisAgreementsV1Alpha1DocumentRevision;
   /**
    * Accepted
    */
-  202: ComMiloapisDocumentationV1Alpha1Document;
+  202: ComMiloapisAgreementsV1Alpha1DocumentRevision;
 };
 
-export type CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentResponse =
-  CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses[keyof CreateDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses];
+export type CreateAgreementsMiloapisComV1Alpha1DocumentRevisionResponse =
+  CreateAgreementsMiloapisComV1Alpha1DocumentRevisionResponses[keyof CreateAgreementsMiloapisComV1Alpha1DocumentRevisionResponses];
 
-export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentRevisionData = {
   body?: IoK8sApimachineryPkgApisMetaV1DeleteOptions;
   path: {
     /**
-     * name of the Document
+     * name of the DocumentRevision
      */
     name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
   };
   query?: {
     /**
@@ -1684,17 +1641,17 @@ export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
      */
     propagationPolicy?: string;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documents/{name}';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentrevisions/{name}';
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentErrors = {
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentRevisionErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses = {
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentRevisionResponses = {
   /**
    * OK
    */
@@ -1705,20 +1662,16 @@ export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses = 
   202: IoK8sApimachineryPkgApisMetaV1Status;
 };
 
-export type DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentResponse =
-  DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses[keyof DeleteDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses];
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentRevisionResponse =
+  DeleteAgreementsMiloapisComV1Alpha1DocumentRevisionResponses[keyof DeleteAgreementsMiloapisComV1Alpha1DocumentRevisionResponses];
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
+export type ReadAgreementsMiloapisComV1Alpha1DocumentRevisionData = {
   body?: never;
   path: {
     /**
-     * name of the Document
+     * name of the DocumentRevision
      */
     name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
   };
   query?: {
     /**
@@ -1732,37 +1685,33 @@ export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
      */
     resourceVersion?: string;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documents/{name}';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentrevisions/{name}';
 };
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentErrors = {
+export type ReadAgreementsMiloapisComV1Alpha1DocumentRevisionErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses = {
+export type ReadAgreementsMiloapisComV1Alpha1DocumentRevisionResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1Document;
+  200: ComMiloapisAgreementsV1Alpha1DocumentRevision;
 };
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentResponse =
-  ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses[keyof ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses];
+export type ReadAgreementsMiloapisComV1Alpha1DocumentRevisionResponse =
+  ReadAgreementsMiloapisComV1Alpha1DocumentRevisionResponses[keyof ReadAgreementsMiloapisComV1Alpha1DocumentRevisionResponses];
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
+export type PatchAgreementsMiloapisComV1Alpha1DocumentRevisionData = {
   body: IoK8sApimachineryPkgApisMetaV1Patch;
   path: {
     /**
-     * name of the Document
+     * name of the DocumentRevision
      */
     name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
   };
   query?: {
     /**
@@ -1786,37 +1735,33 @@ export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
      */
     force?: boolean;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documents/{name}';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentrevisions/{name}';
 };
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentErrors = {
+export type PatchAgreementsMiloapisComV1Alpha1DocumentRevisionErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses = {
+export type PatchAgreementsMiloapisComV1Alpha1DocumentRevisionResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1Document;
+  200: ComMiloapisAgreementsV1Alpha1DocumentRevision;
 };
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentResponse =
-  PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses[keyof PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses];
+export type PatchAgreementsMiloapisComV1Alpha1DocumentRevisionResponse =
+  PatchAgreementsMiloapisComV1Alpha1DocumentRevisionResponses[keyof PatchAgreementsMiloapisComV1Alpha1DocumentRevisionResponses];
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
-  body: ComMiloapisDocumentationV1Alpha1Document;
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionData = {
+  body: ComMiloapisAgreementsV1Alpha1DocumentRevision;
   path: {
     /**
-     * name of the Document
+     * name of the DocumentRevision
      */
     name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
   };
   query?: {
     /**
@@ -1836,41 +1781,37 @@ export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentData = {
      */
     fieldValidation?: string;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documents/{name}';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentrevisions/{name}';
 };
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentErrors = {
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses = {
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1Document;
+  200: ComMiloapisAgreementsV1Alpha1DocumentRevision;
   /**
    * Created
    */
-  201: ComMiloapisDocumentationV1Alpha1Document;
+  201: ComMiloapisAgreementsV1Alpha1DocumentRevision;
 };
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentResponse =
-  ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses[keyof ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentResponses];
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionResponse =
+  ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionResponses[keyof ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionResponses];
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusData = {
+export type ReadAgreementsMiloapisComV1Alpha1DocumentRevisionStatusData = {
   body?: never;
   path: {
     /**
-     * name of the Document
+     * name of the DocumentRevision
      */
     name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
   };
   query?: {
     /**
@@ -1884,37 +1825,33 @@ export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusData = {
      */
     resourceVersion?: string;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documents/{name}/status';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentrevisions/{name}/status';
 };
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusErrors = {
+export type ReadAgreementsMiloapisComV1Alpha1DocumentRevisionStatusErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponses = {
+export type ReadAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1Document;
+  200: ComMiloapisAgreementsV1Alpha1DocumentRevision;
 };
 
-export type ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponse =
-  ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponses[keyof ReadDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponses];
+export type ReadAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponse =
+  ReadAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponses[keyof ReadAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponses];
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusData = {
+export type PatchAgreementsMiloapisComV1Alpha1DocumentRevisionStatusData = {
   body: IoK8sApimachineryPkgApisMetaV1Patch;
   path: {
     /**
-     * name of the Document
+     * name of the DocumentRevision
      */
     name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
   };
   query?: {
     /**
@@ -1938,37 +1875,33 @@ export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusData = 
      */
     force?: boolean;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documents/{name}/status';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentrevisions/{name}/status';
 };
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusErrors = {
+export type PatchAgreementsMiloapisComV1Alpha1DocumentRevisionStatusErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponses = {
+export type PatchAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1Document;
+  200: ComMiloapisAgreementsV1Alpha1DocumentRevision;
 };
 
-export type PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponse =
-  PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponses[keyof PatchDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponses];
+export type PatchAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponse =
+  PatchAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponses[keyof PatchAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponses];
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusData = {
-  body: ComMiloapisDocumentationV1Alpha1Document;
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionStatusData = {
+  body: ComMiloapisAgreementsV1Alpha1DocumentRevision;
   path: {
     /**
-     * name of the Document
+     * name of the DocumentRevision
      */
     name: string;
-    /**
-     * object name and auth scope, such as for teams and projects
-     */
-    namespace: string;
   };
   query?: {
     /**
@@ -1988,26 +1921,641 @@ export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusData 
      */
     fieldValidation?: string;
   };
-  url: '/apis/documentation.miloapis.com/v1alpha1/namespaces/{namespace}/documents/{name}/status';
+  url: '/apis/agreements.miloapis.com/v1alpha1/documentrevisions/{name}/status';
 };
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusErrors = {
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionStatusErrors = {
   /**
    * Unauthorized
    */
   401: unknown;
 };
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponses = {
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponses = {
   /**
    * OK
    */
-  200: ComMiloapisDocumentationV1Alpha1Document;
+  200: ComMiloapisAgreementsV1Alpha1DocumentRevision;
   /**
    * Created
    */
-  201: ComMiloapisDocumentationV1Alpha1Document;
+  201: ComMiloapisAgreementsV1Alpha1DocumentRevision;
 };
 
-export type ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponse =
-  ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponses[keyof ReplaceDocumentationMiloapisComV1Alpha1NamespacedDocumentStatusResponses];
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponse =
+  ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponses[keyof ReplaceAgreementsMiloapisComV1Alpha1DocumentRevisionStatusResponses];
+
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
+     */
+    allowWatchBookmarks?: boolean;
+    /**
+     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
+     *
+     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
+     */
+    continue?: string;
+    /**
+     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
+     */
+    fieldSelector?: string;
+    /**
+     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
+     */
+    labelSelector?: string;
+    /**
+     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
+     *
+     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
+     */
+    limit?: number;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+    /**
+     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersionMatch?: string;
+    /**
+     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
+     *
+     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
+     * is interpreted as "data at least as new as the provided `resourceVersion`"
+     * and the bookmark event is send when the state is synced
+     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
+     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
+     * bookmark event is send when the state is synced at least to the moment
+     * when request started being processed.
+     * - `resourceVersionMatch` set to any other value or unset
+     * Invalid error is returned.
+     *
+     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
+     */
+    sendInitialEvents?: boolean;
+    /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
+     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
+     */
+    timeoutSeconds?: number;
+    /**
+     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
+     */
+    watch?: boolean;
+  };
+  url: '/apis/agreements.miloapis.com/v1alpha1/documents';
+};
+
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentResponses = {
+  /**
+   * OK
+   */
+  200: IoK8sApimachineryPkgApisMetaV1Status;
+};
+
+export type DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentResponse =
+  DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentResponses[keyof DeleteAgreementsMiloapisComV1Alpha1CollectionDocumentResponses];
+
+export type ListAgreementsMiloapisComV1Alpha1DocumentData = {
+  body?: never;
+  path?: never;
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * allowWatchBookmarks requests watch events with type "BOOKMARK". Servers that do not implement bookmarks may ignore this flag and bookmarks are sent at the server's discretion. Clients should not assume bookmarks are returned at any specific interval, nor may they assume the server will send any BOOKMARK event during a session. If this is not a watch, this field is ignored.
+     */
+    allowWatchBookmarks?: boolean;
+    /**
+     * The continue option should be set when retrieving more results from the server. Since this value is server defined, clients may only use the continue value from a previous query result with identical query parameters (except for the value of continue) and the server may reject a continue value it does not recognize. If the specified continue value is no longer valid whether due to expiration (generally five to fifteen minutes) or a configuration change on the server, the server will respond with a 410 ResourceExpired error together with a continue token. If the client needs a consistent list, it must restart their list without the continue field. Otherwise, the client may send another list request with the token received with the 410 error, the server will respond with a list starting from the next key, but from the latest snapshot, which is inconsistent from the previous list results - objects that are created, modified, or deleted after the first list request will be included in the response, as long as their keys are after the "next key".
+     *
+     * This field is not supported when watch is true. Clients may start a watch from the last resourceVersion value returned by the server and not miss any modifications.
+     */
+    continue?: string;
+    /**
+     * A selector to restrict the list of returned objects by their fields. Defaults to everything.
+     */
+    fieldSelector?: string;
+    /**
+     * A selector to restrict the list of returned objects by their labels. Defaults to everything.
+     */
+    labelSelector?: string;
+    /**
+     * limit is a maximum number of responses to return for a list call. If more items exist, the server will set the `continue` field on the list metadata to a value that can be used with the same initial query to retrieve the next set of results. Setting a limit may return fewer than the requested amount of items (up to zero items) in the event all requested objects are filtered out and clients should only use the presence of the continue field to determine whether more results are available. Servers may choose not to support the limit argument and will return all of the available results. If limit is specified and the continue field is empty, clients may assume that no more results are available. This field is not supported if watch is true.
+     *
+     * The server guarantees that the objects returned when using continue will be identical to issuing a single list call without a limit - that is, no objects created, modified, or deleted after the first request is issued will be included in any subsequent continued requests. This is sometimes referred to as a consistent snapshot, and ensures that a client that is using limit to receive smaller chunks of a very large result can ensure they see all possible objects. If objects are updated during a chunked list the version of the object that was present at the time the first list result was calculated is returned.
+     */
+    limit?: number;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+    /**
+     * resourceVersionMatch determines how resourceVersion is applied to list calls. It is highly recommended that resourceVersionMatch be set for list calls where resourceVersion is set See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersionMatch?: string;
+    /**
+     * `sendInitialEvents=true` may be set together with `watch=true`. In that case, the watch stream will begin with synthetic events to produce the current state of objects in the collection. Once all such events have been sent, a synthetic "Bookmark" event  will be sent. The bookmark will report the ResourceVersion (RV) corresponding to the set of objects, and be marked with `"k8s.io/initial-events-end": "true"` annotation. Afterwards, the watch stream will proceed as usual, sending watch events corresponding to changes (subsequent to the RV) to objects watched.
+     *
+     * When `sendInitialEvents` option is set, we require `resourceVersionMatch` option to also be set. The semantic of the watch request is as following: - `resourceVersionMatch` = NotOlderThan
+     * is interpreted as "data at least as new as the provided `resourceVersion`"
+     * and the bookmark event is send when the state is synced
+     * to a `resourceVersion` at least as fresh as the one provided by the ListOptions.
+     * If `resourceVersion` is unset, this is interpreted as "consistent read" and the
+     * bookmark event is send when the state is synced at least to the moment
+     * when request started being processed.
+     * - `resourceVersionMatch` set to any other value or unset
+     * Invalid error is returned.
+     *
+     * Defaults to true if `resourceVersion=""` or `resourceVersion="0"` (for backward compatibility reasons) and to false otherwise.
+     */
+    sendInitialEvents?: boolean;
+    /**
+     * shardSelector restricts the list of returned objects using a CEL-based shard selector expression. The format uses the shardRange() function combined with || (logical OR) to specify one or more hash ranges:
+     *
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000')
+     * shardRange(object.metadata.uid, '0x0', '0x8000000000000000') || shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     *
+     * Field paths use CEL-style object-rooted syntax (e.g. "object.metadata.uid"), NOT the fieldSelector format ("metadata.uid"). Currently supported paths:
+     * - object.metadata.uid
+     * - object.metadata.namespace
+     *
+     * hexStart and hexEnd are single-quoted CEL string literals with a '0x' prefix, defining the inclusive lower and exclusive upper bounds over the 64-bit FNV-1a hash space. The full range is [0x0, 0x10000000000000000), where the exclusive upper bound equals 2^64.
+     *
+     * Examples:
+     * 2-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x8000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x8000000000000000', '0x10000000000000000')
+     * 4-shard split:
+     * shard 0: shardRange(object.metadata.uid, '0x0000000000000000', '0x4000000000000000')
+     * shard 1: shardRange(object.metadata.uid, '0x4000000000000000', '0x8000000000000000')
+     * shard 2: shardRange(object.metadata.uid, '0x8000000000000000', '0xc000000000000000')
+     * shard 3: shardRange(object.metadata.uid, '0xc000000000000000', '0x10000000000000000')
+     *
+     * This is an alpha field and requires enabling the ShardedListAndWatch feature gate.
+     */
+    shardSelector?: string;
+    /**
+     * Timeout for the list/watch call. This limits the duration of the call, regardless of any activity or inactivity.
+     */
+    timeoutSeconds?: number;
+    /**
+     * Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion.
+     */
+    watch?: boolean;
+  };
+  url: '/apis/agreements.miloapis.com/v1alpha1/documents';
+};
+
+export type ListAgreementsMiloapisComV1Alpha1DocumentErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ListAgreementsMiloapisComV1Alpha1DocumentResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisAgreementsV1Alpha1DocumentList;
+};
+
+export type ListAgreementsMiloapisComV1Alpha1DocumentResponse =
+  ListAgreementsMiloapisComV1Alpha1DocumentResponses[keyof ListAgreementsMiloapisComV1Alpha1DocumentResponses];
+
+export type CreateAgreementsMiloapisComV1Alpha1DocumentData = {
+  body: ComMiloapisAgreementsV1Alpha1Document;
+  path?: never;
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/agreements.miloapis.com/v1alpha1/documents';
+};
+
+export type CreateAgreementsMiloapisComV1Alpha1DocumentErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type CreateAgreementsMiloapisComV1Alpha1DocumentResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisAgreementsV1Alpha1Document;
+  /**
+   * Created
+   */
+  201: ComMiloapisAgreementsV1Alpha1Document;
+  /**
+   * Accepted
+   */
+  202: ComMiloapisAgreementsV1Alpha1Document;
+};
+
+export type CreateAgreementsMiloapisComV1Alpha1DocumentResponse =
+  CreateAgreementsMiloapisComV1Alpha1DocumentResponses[keyof CreateAgreementsMiloapisComV1Alpha1DocumentResponses];
+
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentData = {
+  body?: IoK8sApimachineryPkgApisMetaV1DeleteOptions;
+  path: {
+    /**
+     * name of the Document
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * The duration in seconds before the object should be deleted. Value must be non-negative integer. The value zero indicates delete immediately. If this value is nil, the default grace period for the specified type will be used. Defaults to a per object value if not specified. zero means delete immediately.
+     */
+    gracePeriodSeconds?: number;
+    /**
+     * if set to true, it will trigger an unsafe deletion of the resource in case the normal deletion flow fails with a corrupt object error. A resource is considered corrupt if it can not be retrieved from the underlying storage successfully because of a) its data can not be transformed e.g. decryption failure, or b) it fails to decode into an object. NOTE: unsafe deletion ignores finalizer constraints, skips precondition checks, and removes the object from the storage. WARNING: This may potentially break the cluster if the workload associated with the resource being unsafe-deleted relies on normal deletion flow. Use only if you REALLY know what you are doing. The default value is false, and the user must opt in to enable it
+     */
+    ignoreStoreReadErrorWithClusterBreakingPotential?: boolean;
+    /**
+     * Deprecated: please use the PropagationPolicy, this field will be deprecated in 1.7. Should the dependent objects be orphaned. If true/false, the "orphan" finalizer will be added to/removed from the object's finalizers list. Either this field or PropagationPolicy may be set, but not both.
+     */
+    orphanDependents?: boolean;
+    /**
+     * Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground.
+     */
+    propagationPolicy?: string;
+  };
+  url: '/apis/agreements.miloapis.com/v1alpha1/documents/{name}';
+};
+
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentResponses = {
+  /**
+   * OK
+   */
+  200: IoK8sApimachineryPkgApisMetaV1Status;
+  /**
+   * Accepted
+   */
+  202: IoK8sApimachineryPkgApisMetaV1Status;
+};
+
+export type DeleteAgreementsMiloapisComV1Alpha1DocumentResponse =
+  DeleteAgreementsMiloapisComV1Alpha1DocumentResponses[keyof DeleteAgreementsMiloapisComV1Alpha1DocumentResponses];
+
+export type ReadAgreementsMiloapisComV1Alpha1DocumentData = {
+  body?: never;
+  path: {
+    /**
+     * name of the Document
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+  };
+  url: '/apis/agreements.miloapis.com/v1alpha1/documents/{name}';
+};
+
+export type ReadAgreementsMiloapisComV1Alpha1DocumentErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReadAgreementsMiloapisComV1Alpha1DocumentResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisAgreementsV1Alpha1Document;
+};
+
+export type ReadAgreementsMiloapisComV1Alpha1DocumentResponse =
+  ReadAgreementsMiloapisComV1Alpha1DocumentResponses[keyof ReadAgreementsMiloapisComV1Alpha1DocumentResponses];
+
+export type PatchAgreementsMiloapisComV1Alpha1DocumentData = {
+  body: IoK8sApimachineryPkgApisMetaV1Patch;
+  path: {
+    /**
+     * name of the Document
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint. This field is required for apply requests (application/apply-patch) but optional for non-apply patch types (JsonPatch, MergePatch, StrategicMergePatch).
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+    /**
+     * Force is going to "force" Apply requests. It means user will re-acquire conflicting fields owned by other people. Force flag must be unset for non-apply patch requests.
+     */
+    force?: boolean;
+  };
+  url: '/apis/agreements.miloapis.com/v1alpha1/documents/{name}';
+};
+
+export type PatchAgreementsMiloapisComV1Alpha1DocumentErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type PatchAgreementsMiloapisComV1Alpha1DocumentResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisAgreementsV1Alpha1Document;
+};
+
+export type PatchAgreementsMiloapisComV1Alpha1DocumentResponse =
+  PatchAgreementsMiloapisComV1Alpha1DocumentResponses[keyof PatchAgreementsMiloapisComV1Alpha1DocumentResponses];
+
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentData = {
+  body: ComMiloapisAgreementsV1Alpha1Document;
+  path: {
+    /**
+     * name of the Document
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/agreements.miloapis.com/v1alpha1/documents/{name}';
+};
+
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisAgreementsV1Alpha1Document;
+  /**
+   * Created
+   */
+  201: ComMiloapisAgreementsV1Alpha1Document;
+};
+
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentResponse =
+  ReplaceAgreementsMiloapisComV1Alpha1DocumentResponses[keyof ReplaceAgreementsMiloapisComV1Alpha1DocumentResponses];
+
+export type ReadAgreementsMiloapisComV1Alpha1DocumentStatusData = {
+  body?: never;
+  path: {
+    /**
+     * name of the Document
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * resourceVersion sets a constraint on what resource versions a request may be served from. See https://kubernetes.io/docs/reference/using-api/api-concepts/#resource-versions for details.
+     *
+     * Defaults to unset
+     */
+    resourceVersion?: string;
+  };
+  url: '/apis/agreements.miloapis.com/v1alpha1/documents/{name}/status';
+};
+
+export type ReadAgreementsMiloapisComV1Alpha1DocumentStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReadAgreementsMiloapisComV1Alpha1DocumentStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisAgreementsV1Alpha1Document;
+};
+
+export type ReadAgreementsMiloapisComV1Alpha1DocumentStatusResponse =
+  ReadAgreementsMiloapisComV1Alpha1DocumentStatusResponses[keyof ReadAgreementsMiloapisComV1Alpha1DocumentStatusResponses];
+
+export type PatchAgreementsMiloapisComV1Alpha1DocumentStatusData = {
+  body: IoK8sApimachineryPkgApisMetaV1Patch;
+  path: {
+    /**
+     * name of the Document
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint. This field is required for apply requests (application/apply-patch) but optional for non-apply patch types (JsonPatch, MergePatch, StrategicMergePatch).
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+    /**
+     * Force is going to "force" Apply requests. It means user will re-acquire conflicting fields owned by other people. Force flag must be unset for non-apply patch requests.
+     */
+    force?: boolean;
+  };
+  url: '/apis/agreements.miloapis.com/v1alpha1/documents/{name}/status';
+};
+
+export type PatchAgreementsMiloapisComV1Alpha1DocumentStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type PatchAgreementsMiloapisComV1Alpha1DocumentStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisAgreementsV1Alpha1Document;
+};
+
+export type PatchAgreementsMiloapisComV1Alpha1DocumentStatusResponse =
+  PatchAgreementsMiloapisComV1Alpha1DocumentStatusResponses[keyof PatchAgreementsMiloapisComV1Alpha1DocumentStatusResponses];
+
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentStatusData = {
+  body: ComMiloapisAgreementsV1Alpha1Document;
+  path: {
+    /**
+     * name of the Document
+     */
+    name: string;
+  };
+  query?: {
+    /**
+     * If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget).
+     */
+    pretty?: string;
+    /**
+     * When present, indicates that modifications should not be persisted. An invalid or unrecognized dryRun directive will result in an error response and no further processing of the request. Valid values are: - All: all dry run stages will be processed
+     */
+    dryRun?: string;
+    /**
+     * fieldManager is a name associated with the actor or entity that is making these changes. The value must be less than or 128 characters long, and only contain printable characters, as defined by https://golang.org/pkg/unicode/#IsPrint.
+     */
+    fieldManager?: string;
+    /**
+     * fieldValidation instructs the server on how to handle objects in the request (POST/PUT/PATCH) containing unknown or duplicate fields. Valid values are: - Ignore: This will ignore any unknown fields that are silently dropped from the object, and will ignore all but the last duplicate field that the decoder encounters. This is the default behavior prior to v1.23. - Warn: This will send a warning via the standard warning response header for each unknown field that is dropped from the object, and for each duplicate field that is encountered. The request will still succeed if there are no other errors, and will only persist the last of any duplicate fields. This is the default in v1.23+ - Strict: This will fail the request with a BadRequest error if any unknown fields would be dropped from the object, or if any duplicate fields are present. The error returned from the server will contain all unknown and duplicate fields encountered.
+     */
+    fieldValidation?: string;
+  };
+  url: '/apis/agreements.miloapis.com/v1alpha1/documents/{name}/status';
+};
+
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentStatusErrors = {
+  /**
+   * Unauthorized
+   */
+  401: unknown;
+};
+
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentStatusResponses = {
+  /**
+   * OK
+   */
+  200: ComMiloapisAgreementsV1Alpha1Document;
+  /**
+   * Created
+   */
+  201: ComMiloapisAgreementsV1Alpha1Document;
+};
+
+export type ReplaceAgreementsMiloapisComV1Alpha1DocumentStatusResponse =
+  ReplaceAgreementsMiloapisComV1Alpha1DocumentStatusResponses[keyof ReplaceAgreementsMiloapisComV1Alpha1DocumentStatusResponses];
