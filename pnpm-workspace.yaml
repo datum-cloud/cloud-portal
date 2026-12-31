@@ -62,11 +62,14 @@ overrides:
   cross-spawn@<7.1.0: ^7.1.2
   '@graphql-tools/utils': ^12.0.2
   # GHSA-g3hv-75wg-m249: glob 13 bundles minimatch 10, so both move.
-  minimatch: 11.0.28
-  glob: 14.0.9
-  # react-router-hono-server's peer floor; npm never enforced it.
-  ws@^8: ^8.21.3
-  '@hey-api/json-schema-ref-parser>js-yaml': ^4.3.2
+  minimatch: 11.0.29
+  # GHSA-ph72-6qx5-m2gq is only fixed in glob 15.
+  glob: 15.0.18
+  # GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr: floor both ws majors at the fix.
+  ws@^7: ^7.5.15
+  ws@^8: ^8.23.2
+  # GHSA-2xrw-5p2q-h55j
+  '@hey-api/json-schema-ref-parser>js-yaml': ^4.3.3
   '@datum-cloud/activity-ui>monaco-editor': 'catalog:'
   eslint-plugin-jsx-a11y>eslint: 'catalog:'
   eslint-plugin-react>eslint: 'catalog:'
