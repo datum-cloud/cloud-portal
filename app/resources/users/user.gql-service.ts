@@ -19,6 +19,7 @@ const sessionSelection: ExtendedSessionRequest = {
   fingerprintID: true,
   createdAt: true,
   lastUpdatedAt: true,
+  expiresAt: true,
   userAgent: { browser: true, os: true, formatted: true },
   location: { city: true, country: true, countryCode: true, formatted: true },
 };
@@ -34,6 +35,7 @@ function toUserActiveSession(node: ExtendedSession): UserActiveSession {
     fingerprintID: node.fingerprintID ?? null,
     createdAt: node.createdAt,
     lastUpdatedAt: node.lastUpdatedAt ?? null,
+    expiresAt: node.expiresAt ?? null,
     userAgent: node.userAgent
       ? {
           browser: node.userAgent.browser ?? null,

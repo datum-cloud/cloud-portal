@@ -3,6 +3,7 @@ import {
   describeSession,
   includeCurrentSession,
   otherSessionsSignOutCounts,
+  sessionExpiryStatus,
 } from './user.sessions';
 import { AppError } from '@/utils/errors/app-error';
 import { mapApiError } from '@/utils/errors/error-mapper';
@@ -148,5 +149,33 @@ describe('otherSessionsSignOutCounts', () => {
     });
 
     expect(otherSessionsSignOutCounts(error)).toBeNull();
+  });
+});
+
+describe('sessionExpiryStatus', () => {
+  const now = new Date('2026-12-16T12:00:00Z');
+
+  it('reports no expiry when the provider sent none', () => {
+    expect(sessionExpiryStatus(null, now)).toEqual({ state: 'none' });
+    expect(sessionExpiryStatus(undefined, now)).toEqual({ state: 'none' });
+  });
+
+  it('reports no expiry for a value that is not a date', () => {
+    expect(sessionExpiryStatus('not-a-date', now)).toEqual({ state: 'none' });
+  });
+
+  it('reports an expiry still ahead as active', () => {
+    expect(sessionExpiryStatus('2026-12-16T18:00:00Z', now)).toEqual({
+      state: 'active',
+      at: new Date('2026-12-16T18:00:00Z'),
+    });
+  });
+
+  it('reports an expiry in the past, or exactly now, as expired', () => {
+    expect(sessionExpiryStatus('2026-12-16T09:00:00Z', now)).toEqual({
+      state: 'expired',
+      at: new Date('2026-12-16T09:00:00Z'),
+    });
+    expect(sessionExpiryStatus('2026-12-16T12:00:00Z', now).state).toBe('expired');
   });
 });

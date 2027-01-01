@@ -15,5 +15,7 @@ export {
 export {
   describeSession,
   otherSessionsSignOutCounts,
+  sessionExpiryStatus,
   type OtherSessionsSignOutCounts,
+  type SessionExpiryStatus,
 } from './user.sessions';
