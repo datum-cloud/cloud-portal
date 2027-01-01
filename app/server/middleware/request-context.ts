@@ -1,4 +1,5 @@
 import { type RequestContext, withRequestContext } from '@/modules/axios/request-context';
+import { getClientIP } from '@/server/middleware/client-ip';
 import type { Variables } from '@/server/types';
 import { createMiddleware } from 'hono/factory';
 
@@ -17,6 +18,7 @@ export function requestContextMiddleware() {
       token: session?.accessToken ?? '',
       userId: session?.sub ?? '',
       userAgent: c.req.header('User-Agent') || undefined,
+      clientIP: getClientIP(c),
       cookieHeader: c.req.header('Cookie') ?? null,
     };
 
