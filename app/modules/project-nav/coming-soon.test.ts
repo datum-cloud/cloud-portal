@@ -19,15 +19,10 @@ describe('resolveComingSoonService', () => {
     expect(service?.roadmapUrl).toBe('https://github.com/datum-cloud/enhancements/issues/837');
   });
 
-  test('links planned services to their enhancement issues', () => {
-    expect(resolveComingSoonService('edge-apps')?.roadmapUrl).toBe(
-      'https://github.com/datum-cloud/enhancements/issues/826'
-    );
-  });
-
-  test('no longer lists GSLB or Interconnects', () => {
+  test('no longer lists GSLB, Interconnects or Edge Apps', () => {
     expect(resolveComingSoonService('gslb')).toBeUndefined();
     expect(resolveComingSoonService('interconnects')).toBeUndefined();
+    expect(resolveComingSoonService('edge-apps')).toBeUndefined();
   });
 
   test('resolves plugin nav entries by id', () => {

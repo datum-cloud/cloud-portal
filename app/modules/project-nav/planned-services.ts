@@ -1,5 +1,5 @@
 import type { ProjectNavSection } from './types';
-import { AppWindowIcon, HardDriveIcon, type LucideIcon } from 'lucide-react';
+import { HardDriveIcon, type LucideIcon } from 'lucide-react';
 
 /**
  * Planned (not-yet-live) services shown in the project sidebar with a
@@ -37,15 +37,6 @@ export const PLANNED_SERVICES: PlannedService[] = [
     roadmapUrl: 'https://github.com/datum-cloud/enhancements/issues/837',
     order: 20,
     icon: HardDriveIcon,
-  },
-  {
-    id: 'edge-apps',
-    title: 'Edge Apps',
-    section: 'build',
-    description: 'Deploy applications at the edge, close to your users.',
-    roadmapUrl: 'https://github.com/datum-cloud/enhancements/issues/826',
-    order: 30,
-    icon: AppWindowIcon,
   },
 ];
 

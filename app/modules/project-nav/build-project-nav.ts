@@ -2,8 +2,8 @@
  * Build the project sidebar as service categories (Deliver / Build / Connect /
  * Observe) plus a collapsible Manage project section pinned to the bottom of
  * the sidebar, for enhancement #849.
- * Service categories are always-open `group` sections; nested items with
- * children (e.g. a plugin's Compute) stay collapsible.
+ * Service categories are always-open `group` sections; a plugin entry with
+ * children stays collapsible.
  *
  * Service category headers are text-only; their items carry the icons.
  * Manage project is a collapsible parent with an icon and text-only children.
