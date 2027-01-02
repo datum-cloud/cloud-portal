@@ -108,12 +108,7 @@ describe('mergePluginNavIntoTree', () => {
     expect(objectStorage?.href).toBe('/project/proj-1/coming-soon/object-storage');
     expect(objectStorage?.icon).toBeDefined();
     expect(build?.children?.some((c) => c.title === 'Compute')).toBe(false);
-
-    const edgeApps = build?.children?.find((c) => c.title === 'Edge Apps');
-    expect(edgeApps?.type).toBe('link');
-    expect(edgeApps?.badge?.label).toBe('Soon');
-    expect(edgeApps?.href).toBe('/project/proj-1/coming-soon/edge-apps');
-    expect(edgeApps?.disabled).not.toBe(true);
+    expect(build?.children?.some((c) => c.title === 'Edge Apps')).toBe(false);
   });
 
   test('service categories are always-open groups; settings stays collapsible', () => {
