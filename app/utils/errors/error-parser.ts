@@ -1,3 +1,4 @@
+import { isUnapprovedUserMessage, UNAPPROVED_USER_MESSAGE } from './unapproved-user-denial';
 import { getResourceLabel } from '@/utils/helpers/resource-labels';
 
 /**
@@ -117,6 +118,7 @@ function lastMeaningfulSegment(segments: string[]): string {
  */
 export function parseK8sMessage(raw: string): string {
   if (!raw) return raw;
+  if (isUnapprovedUserMessage(raw)) return UNAPPROVED_USER_MESSAGE;
 
   const segments = raw.split(': ').map((segment) => segment.trim());
 
