@@ -1,4 +1,5 @@
 import { parseK8sMessage } from './error-parser';
+import { UNAPPROVED_USER_MESSAGE } from './unapproved-user-denial';
 import { describe, expect, it } from 'vitest';
 
 // Field errors are what Milo's admission webhooks return through
@@ -70,5 +71,18 @@ describe('parseK8sMessage unrecognised prefixes', () => {
     const raw =
       'Secret "s" is invalid: data[k k]: Invalid value: "k k": a valid config key must consist of alphanumeric characters';
     expect(parseK8sMessage(raw)).toBe('A valid config key must consist of alphanumeric characters');
+  });
+});
+
+describe('parseK8sMessage admission policies', () => {
+  const refusedBy = (policy: string) =>
+    `users.iam.miloapis.com "u1" is forbidden: ValidatingAdmissionPolicy '${policy}' with binding '${policy}' denied request: User registration is not approved.`;
+
+  it('explains a refusal for an unapproved user in plain words', () => {
+    expect(parseK8sMessage(refusedBy('deny-unapproved-user'))).toBe(UNAPPROVED_USER_MESSAGE);
+  });
+
+  it("keeps another policy's own message", () => {
+    expect(parseK8sMessage(refusedBy('some-other-policy'))).toContain('some-other-policy');
   });
 });

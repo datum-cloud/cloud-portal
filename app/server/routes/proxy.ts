@@ -5,6 +5,7 @@ import {
   upstreamSignal,
 } from './upstream-deadline';
 import { isEmailNotVerifiedDenial } from '@/features/account/email-verification/email-verification-error';
+import { getRequestContext } from '@/modules/axios/request-context';
 import { upstreamFetch } from '@/modules/axios/upstream-agent.server';
 import { upstreamUserAgent } from '@/modules/axios/user-agent';
 import { logger } from '@/modules/logger';
@@ -14,6 +15,7 @@ import type { Variables } from '@/server/types';
 import { AuthService } from '@/utils/auth';
 import { env } from '@/utils/env/env.server';
 import { AppError, AuthenticationError } from '@/utils/errors/app-error';
+import { isUnapprovedUserDenial } from '@/utils/errors/unapproved-user-denial';
 import { Hono } from 'hono';
 
 /**
@@ -62,17 +64,20 @@ proxyRoutes.all('/*', async (c) => {
       upstreamHeaders['X-Forwarded-For'] = clientIP;
     }
 
-    // Read once: a verification retry below re-sends the same body, and
-    // c.req.text() is not guaranteed to survive a second call.
+    // Read once: the retries below re-send the same body, and c.req.text() is
+    // not guaranteed to survive a second call.
     const requestBody = c.req.method !== 'GET' ? await c.req.text() : undefined;
 
-    const callUpstream = (accessToken: string) =>
-      upstreamFetch(`${env.public.apiUrl}${path}${queryString}`, {
+    let sentToken = session.accessToken;
+    const callUpstream = (accessToken: string) => {
+      sentToken = accessToken;
+      return upstreamFetch(`${env.public.apiUrl}${path}${queryString}`, {
         method: c.req.method,
         headers: { ...upstreamHeaders, Authorization: `Bearer ${accessToken}` },
         body: requestBody,
         signal,
       });
+    };
 
     let response = await callUpstream(session.accessToken);
     let rotatedCookies: Headers | undefined;
@@ -93,6 +98,42 @@ proxyRoutes.all('/*', async (c) => {
         await response.body?.cancel();
         response = retried.result;
         rotatedCookies = retried.headers;
+      }
+    }
+
+    // The approval state is part of the token review the apiserver caches, so a
+    // user approved moments ago can still be refused on the token they were
+    // approved with. A new token is reviewed afresh. The refused write changed
+    // nothing, so sending it again is safe. Once only: a user who is still not
+    // approved is refused again, and that answer stands.
+    let retriedUnapproved = false;
+    if (response.status === 422 && !isWatch) {
+      const text = await response.text();
+      const refreshed = isUnapprovedUserDenial(text)
+        ? await refreshSession(c.req.header('Cookie') ?? null)
+        : null;
+      if (refreshed) rotatedCookies = refreshed.cookies;
+
+      // A concurrent refresh can hand back the token that was just refused.
+      if (refreshed && refreshed.accessToken !== sentToken) {
+        // Outside refreshSession's catch: if this call fails, the write may have
+        // landed, so the failure must not be reported as the earlier refusal.
+        try {
+          response = await callUpstream(refreshed.accessToken);
+        } catch (error) {
+          // The old refresh token is spent, so the browser needs the new cookies
+          // on the error response too. requestContextMiddleware adds these.
+          const ctx = getRequestContext();
+          if (ctx) ctx.rotatedCookies = refreshed.cookies;
+          throw error;
+        }
+        retriedUnapproved = true;
+        logger.info('[proxy] Retried a write refused as unapproved', {
+          status: response.status,
+          requestId: c.get('requestId'),
+        });
+      } else {
+        response = new Response(text, { status: response.status, headers: response.headers });
       }
     }
 
@@ -119,7 +160,9 @@ proxyRoutes.all('/*', async (c) => {
       //
       // Once only. If it survives a fresh introspection the account really is
       // unverified, and the client redirects to /verify-email on the cause.
-      if (isEmailNotVerifiedDenial(text)) {
+      //
+      // Skipped when the approval retry above already used a new token.
+      if (isEmailNotVerifiedDenial(text) && !retriedUnapproved) {
         const retried = await retryAfterRefresh(c.req.header('Cookie') ?? null, callUpstream);
         if (retried) {
           response = retried.response;
@@ -184,6 +227,23 @@ async function retryAfterRefresh(
   cookieHeader: string | null,
   callUpstream: (accessToken: string) => Promise<Response>
 ): Promise<{ response: Response; cookies: Headers } | null> {
+  const refreshed = await refreshSession(cookieHeader);
+  if (!refreshed) return null;
+
+  try {
+    return { response: await callUpstream(refreshed.accessToken), cookies: refreshed.cookies };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Get a new access token, and the cookies the browser must receive with it.
+ * Returns null when there is no refresh token or the refresh fails.
+ */
+async function refreshSession(
+  cookieHeader: string | null
+): Promise<{ accessToken: string; cookies: Headers } | null> {
   const { refreshToken, rawSession: refreshRaw } = await AuthService.getRefreshToken(cookieHeader);
   if (!refreshToken) return null;
 
@@ -195,7 +255,7 @@ async function retryAfterRefresh(
       sessionRaw,
       refreshRaw
     );
-    return { response: await callUpstream(session.accessToken), cookies: headers };
+    return { accessToken: session.accessToken, cookies: headers };
   } catch {
     return null;
   }

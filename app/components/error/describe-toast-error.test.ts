@@ -1,8 +1,10 @@
 import { describeToastError } from './describe-toast-error';
 import { ProjectReadOnlyError } from '@/features/project/read-only/project-read-only-error';
+import { parseK8sStatusError } from '@/modules/axios/k8s-error';
 import { AppError } from '@/utils/errors/app-error';
 import { PERMISSION_DENIED_MESSAGE } from '@/utils/errors/authorization-message';
 import { rbacDenial } from '@/utils/errors/rbac-denial.fixture';
+import { UNAPPROVED_USER_MESSAGE } from '@/utils/errors/unapproved-user-denial';
 import { AxiosError } from 'axios';
 import { describe, expect, it } from 'vitest';
 
@@ -35,6 +37,22 @@ describe('describeToastError', () => {
     const description = describeToastError(labelled403());
     expect(description.title).toBe('Permission denied for changes to DNS.');
     expect(description.message).toBe(ADVICE);
+  });
+
+  it('explains a refusal for an unapproved user without the policy text', () => {
+    const raw =
+      "users.iam.miloapis.com \"u1\" is forbidden: ValidatingAdmissionPolicy 'deny-unapproved-user' with binding 'deny-unapproved-user' denied request: Not approved.";
+    const { message, ...rest } = parseK8sStatusError(
+      { kind: 'Status', apiVersion: 'v1', status: 'Failure', message: raw, code: 422 },
+      422
+    );
+    const error = new AppError(message, { ...rest, status: 422 });
+
+    expect(describeToastError(error, { title: 'Account information' })).toEqual({
+      title: 'Account information',
+      message: UNAPPROVED_USER_MESSAGE,
+      detail: raw,
+    });
   });
 
   it('matches today for a plain error', () => {
